@@ -56,6 +56,13 @@ test('normalizes unknown thrown values instead of swallowing them', () => {
   assert.deepEqual(normalized.details, { sourceValue: 'unexpected failure' });
 });
 
+test('preserves message and code from a plain thrown object', () => {
+  const normalized = normalizeContractError({ name: 'StorageFault', message: 'disk unavailable', code: 'DISK_OFFLINE' });
+  assert.equal(normalized.message, 'disk unavailable');
+  assert.equal(normalized.causeCode, 'DISK_OFFLINE');
+  assert.deepEqual(normalized.details, { sourceValue: { name: 'StorageFault', message: 'disk unavailable', code: 'DISK_OFFLINE' } });
+});
+
 test('preserves an existing Contract Error', () => {
   const source = createContractError('FORBIDDEN', 'Access denied', { target: 'module-x' });
   const normalized = normalizeContractError(source);
