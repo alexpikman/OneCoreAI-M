@@ -80,6 +80,22 @@ test('isolates subscriber failures and preserves event context', async () => {
   });
 });
 
+test('isolates rejected subscriber promises', async () => {
+  const bus = new EventBus();
+  bus.subscribe('storage.file.created', async () => {
+    await Promise.resolve();
+    throw new Error('async subscriber rejected');
+  });
+  bus.subscribe('storage.file.created', () => undefined);
+
+  const result = await bus.publish(createEvent());
+
+  assert.equal(result.delivered, 1);
+  assert.equal(result.failed, 1);
+  assert.equal(result.errors[0]?.error.message, 'async subscriber rejected');
+  assert.equal(result.errors[0]?.error.details !== undefined, true);
+});
+
 test('times out a subscriber without blocking other subscribers', async () => {
   const bus = new EventBus({ handlerTimeoutMs: 15 });
   bus.subscribe('storage.file.created', () => new Promise<void>(() => undefined));
