@@ -91,8 +91,8 @@ test('diagnostics topology maps manifest inputs and outputs and links matching c
   assert.deepEqual(topology.links, [
     {
       kind: 'sync',
-      fromModuleId: 'contract-provider',
-      toModuleId: 'contract-consumer',
+      fromModuleId: 'contract-consumer',
+      toModuleId: 'contract-provider',
       contractName: 'inference.local.complete',
     },
     {

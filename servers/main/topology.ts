@@ -48,26 +48,28 @@ export type ModuleAvailabilityByService = Readonly<Record<ModuleService, Omit<Mo
 function buildLinks(modules: readonly RegisteredModule[]): DiagnosticsTopologyLink[] {
   const links: DiagnosticsTopologyLink[] = [];
 
-  for (const provider of modules) {
-    for (const contract of provider.manifest.provides) {
-      for (const consumer of modules) {
-        if (consumer.manifest.consumes.some(reference => reference.name === contract.name)) {
+  for (const consumer of modules) {
+    for (const contract of consumer.manifest.consumes) {
+      for (const provider of modules) {
+        if (provider.manifest.provides.some(reference => reference.name === contract.name)) {
           links.push({
             kind: 'sync',
-            fromModuleId: provider.manifest.id,
-            toModuleId: consumer.manifest.id,
+            fromModuleId: consumer.manifest.id,
+            toModuleId: provider.manifest.id,
             contractName: contract.name,
           });
         }
       }
     }
+  }
 
-    for (const event of provider.manifest.publishes) {
+  for (const publisher of modules) {
+    for (const event of publisher.manifest.publishes) {
       for (const subscriber of modules) {
         if (subscriber.manifest.subscribes.some(reference => reference.name === event.name)) {
           links.push({
             kind: 'event',
-            fromModuleId: provider.manifest.id,
+            fromModuleId: publisher.manifest.id,
             toModuleId: subscriber.manifest.id,
             eventName: event.name,
           });
