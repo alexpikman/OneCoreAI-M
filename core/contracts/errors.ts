@@ -180,9 +180,10 @@ function describeUnknown(value: unknown): JsonValue {
   }
   if (typeof value === 'undefined') return 'undefined';
   if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
     const description: { [key: string]: JsonValue } = {};
     for (const key of ['name', 'message', 'code']) {
-      if (key in value && typeof value[key] === 'string') description[key] = value[key];
+      if (typeof record[key] === 'string') description[key] = record[key];
     }
     if (Object.keys(description).length > 0) return description;
   }
