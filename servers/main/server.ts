@@ -34,10 +34,25 @@ const STANDARD_ERROR_CODES = new Set([
   'NOT_FOUND', 'FORBIDDEN', 'INTERNAL_ERROR',
 ]);
 
+const VERSION_COMPATIBILITY_ERROR_CODES = new Set([
+  'MAJOR_MISMATCH', 'REQUIRED_MINOR_UNAVAILABLE', 'PRERELEASE_MISMATCH',
+]);
+
 function safeRemoteResponse(value: unknown, requestId: string): SyncApiResponse {
   assertSyncApiResponse(value);
   if (value.requestId !== requestId) {
     throw new TypeError('Remote Sync API response requestId does not match the request');
+  }
+  if (!value.ok && VERSION_COMPATIBILITY_ERROR_CODES.has(value.error.code)) {
+    return {
+      requestId,
+      ok: false,
+      error: createContractError('UNSUPPORTED_VERSION', value.error.message, {
+        retryable: value.error.retryable,
+        target: value.error.target ?? 'remote-sync-api',
+        details: { remoteCode: value.error.code, remoteDetails: value.error.details ?? null },
+      }),
+    };
   }
   if (!value.ok && !STANDARD_ERROR_CODES.has(value.error.code)) {
     return {
