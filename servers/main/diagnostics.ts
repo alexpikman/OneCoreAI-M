@@ -45,8 +45,8 @@ export function diagnosticsHtml(): string {
   for(const module of rows){const m=module.manifest??{},tr=document.createElement('tr');for(const value of [m.id,m.name,m.version,m.apiVersion,module.status,(m.dependencies??[]).map(d=>d.id+'@'+d.version).join(', ')||'—']){const td=document.createElement('td');td.textContent=esc(value);if(value===module.status){const pill=document.createElement('span');pill.className='pill '+module.status;pill.textContent=value;td.replaceChildren(pill);}tr.append(td);}body.append(tr);}
  }
  async function refresh(){
-  const started=performance.now();
-  try{const response=await fetch('/status',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);statusData=await response.json();lastMainLatency=performance.now()-started;renderStatus(statusData);renderModules();$('updated').textContent='Updated '+new Date().toLocaleTimeString();}
+  const mainCheck=(async()=>{const started=performance.now();const health=await fetch('/health',{cache:'no-store'});if(!health.ok)throw new Error('Main health HTTP '+health.status);return performance.now()-started;})();
+  try{const [response,mainLatency]=await Promise.all([fetch('/status',{cache:'no-store'}),mainCheck]);if(!response.ok)throw new Error('HTTP '+response.status);statusData=await response.json();lastMainLatency=mainLatency;renderStatus(statusData);renderModules();$('updated').textContent='Updated '+new Date().toLocaleTimeString();}
   catch(error){$('updated').textContent='Status refresh failed: '+error.message;}
   await refreshFeed();
  }
