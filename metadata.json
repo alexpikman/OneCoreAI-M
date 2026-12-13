@@ -1,0 +1,5 @@
+{
+  "name": "OneCoreAI-M",
+  "description": "Modular AI Core architecture system with registry, event bus, sync API, and multi-service server infrastructure.",
+  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
