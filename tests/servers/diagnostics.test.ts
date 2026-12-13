@@ -121,8 +121,9 @@ test('diagnostics feed records ingress events, delivery errors and normalized Ma
     const cleared = await fetch(`http://127.0.0.1:${main.port}/api/diagnostics/events`, { method: 'DELETE' });
     assert.deepEqual(await cleared.json(), { cleared: true });
     const afterClear = await fetch(`http://127.0.0.1:${main.port}/api/diagnostics/events`);
-    assert.deepEqual((await afterClear.json() as { entries: unknown[]; count: number }).entries, []);
-    assert.equal((await afterClear.json().catch(() => null)), null);
+    const clearedFeed = await afterClear.json() as { entries: unknown[]; count: number };
+    assert.deepEqual(clearedFeed.entries, []);
+    assert.equal(clearedFeed.count, 0);
   } finally { await main.close(); }
 });
 
