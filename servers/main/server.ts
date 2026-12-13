@@ -299,7 +299,9 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       }
       return;
     }
-    sendFailure(response, 'unknown', notFoundError(path), 404);
+    const routeError = notFoundError(path);
+    recordError(routeError, 'http-route', { path, method: request.method ?? 'unknown' });
+    sendFailure(response, 'unknown', routeError, 404);
   }, options.port, options.host);
   mainPort = server.port;
   return server;
