@@ -1,0 +1,9 @@
+export interface Dependency { id: string; version: string }
+export interface ContractReference { name: string; version: string }
+export interface EventReference { name: string }
+export interface ModuleResources { memoryMb: number; worker: boolean; isolation: 'shared' | 'worker' | 'process' }
+export interface ModuleManifest { id: string; version: string; apiVersion: string; name: string; description: string; dependencies: Dependency[]; provides: ContractReference[]; consumes: ContractReference[]; publishes: EventReference[]; subscribes: EventReference[]; permissions: string[]; resources: ModuleResources }
+export type ModuleStatus = 'registered' | 'starting' | 'running' | 'stopped' | 'failed';
+export interface RegisteredModule { manifest: ModuleManifest; status: ModuleStatus; registeredAt: string; updatedAt: string }
+export interface BootstrapConfig { manifestsDirectory: string; autoStart: boolean }
+export interface ModuleAdapter { start(): Promise<void> | void; stop(): Promise<void> | void }

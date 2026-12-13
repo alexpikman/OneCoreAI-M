@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BootstrapHost } from '../core/bootstrap/host.js';
+import type { ModuleManifest } from '../core/types.js';
+const manifest: ModuleManifest = { id: 'system.sample', version: '1.0.0', apiVersion: '1.0.0', name: 'Sample', description: '', dependencies: [], provides: [], consumes: [], publishes: [], subscribes: [], permissions: [], resources: { memoryMb: 8, worker: false, isolation: 'shared' } };
+test('loads, registers, starts and stops modules', async () => { const dir = await mkdtemp(join(tmpdir(), 'onecore-')); let started = 0; let stopped = 0; try { await mkdir(dir, { recursive: true }); await writeFile(join(dir, 'sample.json'), JSON.stringify(manifest)); const host = new BootstrapHost({ manifestsDirectory: dir, autoStart: true }, { [manifest.id]: { start: () => { started++; }, stop: () => { stopped++; } } }); await host.run(); assert.equal(host.registry.get(manifest.id)?.status, 'running'); assert.equal(started, 1); await host.stop(); assert.equal(host.registry.get(manifest.id)?.status, 'stopped'); assert.equal(stopped, 1); } finally { await rm(dir, { recursive: true, force: true }); } });
+test('marks a module failed when its adapter cannot start', async () => { const dir = await mkdtemp(join(tmpdir(), 'onecore-')); try { await writeFile(join(dir, 'sample.json'), JSON.stringify(manifest)); const host = new BootstrapHost({ manifestsDirectory: dir, autoStart: true }, { [manifest.id]: { start: () => { throw new Error('failure'); }, stop: () => {} } }); await assert.rejects(() => host.run()); assert.equal(host.registry.get(manifest.id)?.status, 'failed'); } finally { await rm(dir, { recursive: true, force: true }); } });

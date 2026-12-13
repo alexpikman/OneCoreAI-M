@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveDependencyOrder, satisfiesVersion } from '../core/lifecycle/dependency-order.js';
+import type { ModuleManifest } from '../core/types.js';
+const make = (id: string, dependencies: ModuleManifest['dependencies'] = []): ModuleManifest => ({ id, version: '1.2.0', apiVersion: '1.0.0', name: id, description: '', dependencies, provides: [], consumes: [], publishes: [], subscribes: [], permissions: [], resources: { memoryMb: 16, worker: false, isolation: 'shared' } });
+test('orders dependencies before dependents and checks constraints', () => { const ordered = resolveDependencyOrder([make('module.b', [{ id: 'module.a', version: '^1.0.0' }]), make('module.a')]); assert.deepEqual(ordered.map(m => m.id), ['module.a', 'module.b']); assert.equal(satisfiesVersion('1.2.0', '^1.0.0'), true); assert.equal(satisfiesVersion('2.0.0', '^1.0.0'), false); });
+test('rejects missing dependencies, incompatible versions and cycles', () => { assert.throws(() => resolveDependencyOrder([make('module.b', [{ id: 'module.missing', version: '*' }])])); assert.throws(() => resolveDependencyOrder([make('module.b', [{ id: 'module.a', version: '^2.0.0' }]), make('module.a')])); assert.throws(() => resolveDependencyOrder([make('module.a', [{ id: 'module.b', version: '*' }]), make('module.b', [{ id: 'module.a', version: '*' }])])); });
