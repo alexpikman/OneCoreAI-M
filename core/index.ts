@@ -6,3 +6,5 @@ export * from './lifecycle/dependency-order.js';
 export * from './bootstrap/config.js';
 export * from './bootstrap/host.js';
 export * from './contracts/index.js';
+export * from './event-bus/index.js';
+export * from './sync-api/index.js';
