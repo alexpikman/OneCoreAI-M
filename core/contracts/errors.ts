@@ -37,6 +37,12 @@ export function createContractError(
 ): ContractError {
   if (code.trim().length === 0) throw new TypeError('Contract error code must not be blank');
   if (message.trim().length === 0) throw new TypeError('Contract error message must not be blank');
+  if (options.causeCode !== undefined && options.causeCode.trim().length === 0) {
+    throw new TypeError('Contract error causeCode must not be blank');
+  }
+  if (options.target !== undefined && options.target.trim().length === 0) {
+    throw new TypeError('Contract error target must not be blank');
+  }
 
   const result: ContractError = {
     code,
@@ -67,7 +73,7 @@ function readOwnErrorCode(value: unknown): string | undefined {
 }
 
 function readErrorMessage(value: unknown): string | undefined {
-  if (value instanceof Error) return value.message;
+  if (value instanceof Error && value.message.trim().length > 0) return value.message;
   if (typeof value === 'string' && value.trim().length > 0) return value;
   return undefined;
 }
