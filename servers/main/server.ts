@@ -8,6 +8,8 @@ import { createServiceSyncApi } from '../shared/sync-api.js';
 import { invalidRequestError, notFoundError, readJsonBody, requestIdFrom, sendFailure, sendJson, startHttpServer } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
 import { diagnosticsHtml } from './diagnostics.js';
+import { buildDiagnosticsTopology } from './topology.js';
+import type { ModuleService } from './topology.js';
 
 export interface MainServerOptions {
   port: number;
@@ -19,6 +21,7 @@ export interface MainServerOptions {
   statusTimeoutMs?: number;
   syncTimeoutMs?: number;
   host?: string;
+  moduleServiceMap?: Readonly<Record<string, ModuleService>>;
 }
 
 interface ContourStatus {
@@ -217,6 +220,29 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         modules: options.registry.list(),
         contours: { builder, runtime },
       });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/topology') {
+      const [builder, runtime] = await Promise.all([
+        checkContour('builder', options.builderPort, timeoutMs),
+        checkContour('runtime', options.runtimePort, timeoutMs),
+      ]);
+      const generatedAt = new Date().toISOString();
+      sendJson(response, 200, buildDiagnosticsTopology(options.registry, {
+        main: { reachable: true, latencyMs: 0, lastCheckedAt: generatedAt, errorCode: null },
+        builder: {
+          reachable: builder.status === 'online',
+          latencyMs: builder.latencyMs,
+          lastCheckedAt: generatedAt,
+          errorCode: builder.error?.code ?? null,
+        },
+        runtime: {
+          reachable: runtime.status === 'online',
+          latencyMs: runtime.latencyMs,
+          lastCheckedAt: generatedAt,
+          errorCode: runtime.error?.code ?? null,
+        },
+      }, options.moduleServiceMap, generatedAt));
       return;
     }
     if (request.method === 'GET' && path === '/api/diagnostics/events') {
