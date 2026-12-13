@@ -75,6 +75,10 @@ function readOwnErrorCode(value: unknown): string | undefined {
 function readErrorMessage(value: unknown): string | undefined {
   if (value instanceof Error && value.message.trim().length > 0) return value.message;
   if (typeof value === 'string' && value.trim().length > 0) return value;
+  if (typeof value === 'object' && value !== null && 'message' in value) {
+    const message = value.message;
+    if (typeof message === 'string' && message.trim().length > 0) return message;
+  }
   return undefined;
 }
 
@@ -175,5 +179,12 @@ function describeUnknown(value: unknown): JsonValue {
     return value;
   }
   if (typeof value === 'undefined') return 'undefined';
+  if (typeof value === 'object') {
+    const description: { [key: string]: JsonValue } = {};
+    for (const key of ['name', 'message', 'code']) {
+      if (key in value && typeof value[key] === 'string') description[key] = value[key];
+    }
+    if (Object.keys(description).length > 0) return description;
+  }
   return Object.prototype.toString.call(value);
 }
