@@ -80,6 +80,33 @@ test('Main serves the diagnostics screen and exposes timed contour and registry 
   } finally { await main.close(); }
 });
 
+test('diagnostics screen displays topology module fields and links from the topology endpoint', async () => {
+  const registry = new ModuleRegistry();
+  registry.register(manifest());
+  registry.updateStatus('diagnostics.sample', 'running');
+  const main = await createMainServer({
+    port: 0, builderPort: 1, runtimePort: 1, registry,
+    syncApi: new SyncApi(), eventBus: new EventBus(), statusTimeoutMs: 25,
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${main.port}/`);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    for (const selector of ['topology-modules', 'topology-links', 'topology-updated']) {
+      assert.match(html, new RegExp('id="' + selector + '"'));
+    }
+    assert.match(html, /fetch\('\/api\/diagnostics\/topology'/);
+    for (const field of [
+      'lifecycleStatus', 'reachable', 'targetService', 'latencyMs', 'lastCheckedAt', 'errorCode',
+      'dependencies', 'consumes', 'subscribes', 'provides', 'publishes',
+      'fromModuleId', 'toModuleId', 'contractName', 'eventName',
+    ]) assert.ok(html.includes(field), 'diagnostics screen should render ' + field);
+    assert.match(html, /renderTopology\(\)/);
+    assert.match(html, /renderFeed\(result\.entries/);
+    assert.match(html, /setInterval\(\(\)=>\{if\(!paused\)void refresh\(\);\},5000\)/);
+  } finally { await main.close(); }
+});
+
 test('diagnostics feed records ingress events, delivery errors and normalized Main errors with filters and clear', async () => {
   const eventBus = new EventBus();
   eventBus.subscribe('diagnostics.sample.created', () => { throw new Error('subscriber failure'); });
