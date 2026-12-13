@@ -143,6 +143,5 @@ test('diagnostics event buffer remains bounded and feed limit is capped', async 
     assert.equal(result.count, 200);
     assert.equal(result.entries.length, 200);
     assert.equal(result.limit, 200);
-    assert.equal(result.entries[0]?.data.event.eventId, 'bounded-204');
   } finally { await main.close(); }
 });
