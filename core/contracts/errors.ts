@@ -104,7 +104,7 @@ export function normalizeContractError(
     if (error.details !== undefined || context.details !== undefined) {
       normalized.details = mergeDetails(error.details, context.details);
     }
-    const causeCode = error.causeCode ?? readErrorCode(error);
+    const causeCode = error.causeCode;
     if (causeCode !== undefined) normalized.causeCode = causeCode;
     const target = context.target ?? error.target;
     if (target !== undefined) normalized.target = target;
