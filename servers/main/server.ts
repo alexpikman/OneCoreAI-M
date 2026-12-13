@@ -192,7 +192,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   if (!Number.isInteger(syncTimeoutMs) || syncTimeoutMs <= 0) throw new TypeError('syncTimeoutMs must be a positive integer');
   const syncApi = options.syncApi ?? createServiceSyncApi('main');
 
-  return startHttpServer(async (request, response) => {
+  let mainPort = options.port;
+  const server = await startHttpServer(async (request, response) => {
     const path = request.url?.split('?')[0] ?? '/';
     if (request.method === 'GET' && path === '/') {
       response.statusCode = 200;
@@ -212,7 +213,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       ]);
       sendJson(response, 200, {
         service: 'main', status: 'online',
-        main: { service: 'main', port: options.port, status: 'online' },
+        main: { service: 'main', port: mainPort, status: 'online' },
         modules: options.registry.list(),
         contours: { builder, runtime },
       });
@@ -300,4 +301,6 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     }
     sendFailure(response, 'unknown', notFoundError(path), 404);
   }, options.port, options.host);
+  mainPort = server.port;
+  return server;
 }
