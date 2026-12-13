@@ -1,1 +1,9 @@
-{"manifestsDirectory":"./examples/modules","autoStart":true}
+{
+  "manifestsDirectory": "./examples/modules",
+  "autoStart": true,
+  "ports": {
+    "mainServer": 3001,
+    "builder": 3002,
+    "runtime": 3003
+  }
+}

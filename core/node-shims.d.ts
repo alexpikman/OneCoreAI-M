@@ -3,4 +3,5 @@ declare module 'node:path' { export function join(...parts: string[]): string; e
 declare module 'node:os' { export function tmpdir(): string; }
 declare module 'node:test' { const test: (name: string, fn: () => void | Promise<void>) => void; export default test; }
 declare module 'node:assert/strict' { const assert: any; export default assert; }
+declare const process: { env: Record<string, string | undefined> };
 interface ImportMeta { url: string }
