@@ -7,6 +7,7 @@ import type { SyncApi } from '../../core/sync-api/sync-api.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { invalidRequestError, notFoundError, readJsonBody, requestIdFrom, sendFailure, sendJson, startHttpServer } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
+import { diagnosticsHtml } from './diagnostics.js';
 
 export interface MainServerOptions {
   port: number;
@@ -24,9 +25,38 @@ interface ContourStatus {
   service: 'builder' | 'runtime';
   port: number;
   status: 'online' | 'offline';
+  latencyMs: number;
   httpStatus?: number;
   data?: unknown;
   error?: ReturnType<typeof createContractError>;
+}
+
+interface DiagnosticEntry {
+  id: number;
+  type: 'event' | 'error';
+  timestamp: string;
+  name: string;
+  data: unknown;
+}
+
+const DIAGNOSTIC_BUFFER_LIMIT = 200;
+const diagnostics: DiagnosticEntry[] = [];
+let nextDiagnosticId = 1;
+
+function recordDiagnostic(type: DiagnosticEntry['type'], name: string, data: unknown): void {
+  diagnostics.push({ id: nextDiagnosticId++, type, timestamp: new Date().toISOString(), name, data });
+  if (diagnostics.length > DIAGNOSTIC_BUFFER_LIMIT) diagnostics.splice(0, diagnostics.length - DIAGNOSTIC_BUFFER_LIMIT);
+}
+
+function recordError(error: ReturnType<typeof createContractError>, name: string, context?: Record<string, unknown>): void {
+  recordDiagnostic('error', name, { ...context, ...error });
+}
+
+function diagnosticEntries(type: string, limit: number): DiagnosticEntry[] {
+  return diagnostics
+    .filter(entry => type === 'all' || entry.type === type)
+    .slice(-limit)
+    .reverse();
 }
 
 const STANDARD_ERROR_CODES = new Set([
@@ -68,23 +98,26 @@ function safeRemoteResponse(value: unknown, requestId: string): SyncApiResponse 
 }
 
 async function checkContour(service: 'builder' | 'runtime', port: number, timeoutMs: number): Promise<ContourStatus> {
+  const started = performance.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: controller.signal });
     let data: unknown;
     try { data = await response.json() as unknown; } catch { data = null; }
+    const latencyMs = performance.now() - started;
     if (!response.ok) {
       return {
-        service, port, status: 'offline', httpStatus: response.status,
+        service, port, status: 'offline', latencyMs, httpStatus: response.status,
         error: createContractError('INTERNAL_ERROR', `${service} health endpoint returned HTTP ${response.status}`, { target: service }),
       };
     }
-    return { service, port, status: 'online', httpStatus: response.status, data };
+    return { service, port, status: 'online', latencyMs, httpStatus: response.status, data };
   } catch (error) {
+    const latencyMs = performance.now() - started;
     const timedOut = controller.signal.aborted || (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'));
     return {
-      service, port, status: 'offline',
+      service, port, status: 'offline', latencyMs,
       error: createContractError(
         timedOut ? 'TIMEOUT' : 'INTERNAL_ERROR',
         timedOut ? `${service} health check timed out after ${timeoutMs}ms` : `${service} is unavailable`,
@@ -161,6 +194,13 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
 
   return startHttpServer(async (request, response) => {
     const path = request.url?.split('?')[0] ?? '/';
+    if (request.method === 'GET' && path === '/') {
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
+      response.end(diagnosticsHtml());
+      return;
+    }
     if (request.method === 'GET' && path === '/health') {
       sendJson(response, 200, { service: 'main', status: 'online' });
       return;
@@ -171,37 +211,63 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         checkContour('runtime', options.runtimePort, timeoutMs),
       ]);
       sendJson(response, 200, {
-        service: 'main', status: 'online', modules: options.registry.list(),
+        service: 'main', status: 'online',
+        main: { service: 'main', port: options.port, status: 'online' },
+        modules: options.registry.list(),
         contours: { builder, runtime },
       });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/events') {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const requestedType = url.searchParams.get('type') ?? 'all';
+      const type = ['all', 'event', 'error'].includes(requestedType) ? requestedType : 'all';
+      const requestedLimit = Number(url.searchParams.get('limit') ?? 100);
+      const limit = Number.isInteger(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 100;
+      sendJson(response, 200, { entries: diagnosticEntries(type, limit), count: diagnostics.length, limit });
+      return;
+    }
+    if (request.method === 'DELETE' && path === '/api/diagnostics/events') {
+      diagnostics.length = 0;
+      sendJson(response, 200, { cleared: true });
       return;
     }
     if (request.method === 'POST' && path === '/api/sync') {
       let body: unknown;
       try { body = await readJsonBody(request); }
       catch (error) {
-        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body'));
+        const normalized = invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body');
+        recordError(normalized, 'sync-api');
+        sendFailure(response, 'unknown', normalized);
         return;
       }
       const requestId = requestIdFrom(body);
       try { assertSyncApiRequest(body); }
       catch (error) {
-        sendFailure(response, requestId, normalizeContractError(error, { target: 'sync-api', details: { requestId } }));
+        const normalized = normalizeContractError(error, { target: 'sync-api', details: { requestId } });
+        recordError(normalized, 'sync-api', { requestId });
+        sendFailure(response, requestId, normalized);
         return;
       }
       const syncRequest = body as SyncApiRequest;
       const target = syncRequest.meta?.targetService;
+      let result: SyncApiResponse;
       if (target !== undefined) {
         if (target !== 'builder' && target !== 'runtime') {
-          sendFailure(response, requestId, invalidRequestError('meta.targetService must be "builder" or "runtime"'));
+          const normalized = invalidRequestError('meta.targetService must be "builder" or "runtime"');
+          recordError(normalized, 'sync-api', { requestId });
+          sendFailure(response, requestId, normalized);
           return;
         }
         const port = target === 'builder' ? options.builderPort : options.runtimePort;
-        const result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs);
-        sendJson(response, 200, result);
-        return;
+        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs);
+      } else {
+        try { result = await syncApi.execute(syncRequest); }
+        catch (error) {
+          result = { requestId, ok: false, error: normalizeContractError(error, { target: 'sync-api', details: { requestId } }) };
+        }
       }
-      const result: SyncApiResponse = await syncApi.execute(syncRequest);
+      if (!result.ok) recordError(result.error, 'sync-api', { requestId });
       sendJson(response, 200, result);
       return;
     }
@@ -209,15 +275,26 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       let body: unknown;
       try { body = await readJsonBody(request); }
       catch (error) {
-        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body'));
+        const normalized = invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body');
+        recordError(normalized, 'event-ingress');
+        sendFailure(response, 'unknown', normalized);
         return;
       }
       try {
         assertEventEnvelope(body);
-        const result = await options.eventBus.publish(body as EventEnvelope);
+        const event = body as EventEnvelope;
+        const result = await options.eventBus.publish(event);
+        recordDiagnostic('event', event.eventName, { event, delivery: result });
+        for (const deliveryError of result.errors) {
+          recordError(deliveryError.error, 'event-delivery', {
+            eventId: event.eventId, eventName: event.eventName, subscriptionId: deliveryError.subscriptionId,
+          });
+        }
         sendJson(response, 200, result);
       } catch (error) {
-        sendFailure(response, requestIdFrom(body), normalizeContractError(error, { target: 'event-bus' }), 400);
+        const normalized = normalizeContractError(error, { target: 'event-bus' });
+        recordError(normalized, 'event-ingress', { eventId: (body as { eventId?: unknown } | null)?.eventId });
+        sendFailure(response, requestIdFrom(body), normalized, 400);
       }
       return;
     }
