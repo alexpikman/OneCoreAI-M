@@ -10,27 +10,34 @@
 ## 2. Границы ядра, серверных единиц и модулей
 - **Bootstrap / Host:** минимальный доверенный загрузчик процесса (чтение стартового конфига и переменных окружения, валидация манифестов и параметров, расчёт порядка зависимостей, регистрация и базовый запуск/остановка). Не является доменным модулем.
 - **Системные модули ядра:** `Module Registry` (включает базовый lookup сервисов без отдельного `Service Discovery` до доказанной необходимости), `Module Lifecycle`, `API Gateway`, `Event Bus`, `Identity & Access`, `Configuration`, `State Manager`, `Task Orchestrator` (только системные фоновые задачи/ретраи/восстановление), `Observability`, `Policy Engine`.
-- **Серверные единицы и порты (конфигурация):**
-  - Основной сервер проекта: порт по умолчанию `3001` (`MAIN_SERVER_PORT`).
-  - Конструктор: порт по умолчанию `3002` (`BUILDER_PORT`).
-  - Runtime: порт по умолчанию `3003` (`RUNTIME_PORT`).
+- **Серверные единицы и порты (`servers/`, независимые процессы поверх ядра):**
+  - **Main (`3001` по умолчанию, `MAIN_SERVER_PORT`):** `GET /health`, `GET /status` (реестр модулей и опросы статусов Builder/Runtime с ограниченным тайм-аутом без взаимной блокировки), `POST /api/sync`, `POST /api/events`.
+  - **Builder (`3002` по умолчанию, `BUILDER_PORT`):** отдельный процесс контура конструктора с `GET /health` и `POST /api/sync`.
+  - **Runtime (`3003` по умолчанию, `RUNTIME_PORT`):** отдельный процесс контура исполнения с `GET /health` и `POST /api/sync`.
 - **Доменные модули (строго вне ядра):** `Agents`, `Models`, `Model Routing`, `Tools`, `Skills`, `Planning`, `Memory`, `Interface`, `Analytics`, `Evaluation`, `Storage`.
 
 ## 3. Принятые решения (ADR-мини)
-- **Стек технологий:** TypeScript + Node.js (Express в связке с Vite в dev-режиме, сборка через `esbuild`, встроенный test runner Node.js, проверка типов `tsc`; фронтенд — React, TypeScript, Tailwind CSS, Lucide Icons, Vite). Без лишних сторонних зависимостей в базовом ядре.
-- **Изоляция:** гибридная (единый контракт; лёгкие модули могут работать в общем процессе, тяжёлые/изолируемые — в отдельных процессах/воркерах).
+- **Стек технологий:** TypeScript + Node.js (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; Express в связке с Vite в dev-режиме, сборка через `esbuild`, встроенный test runner Node.js `node:test`, проверка типов `tsc`; фронтенд — React, TypeScript, Tailwind CSS, Lucide Icons, Vite). Без лишних сторонних зависимостей в базовом ядре и HTTP-адаптерах.
+- **Изоляция:** гибридная (единый контракт; лёгкие модули могут работать в общем процессе, тяжёлые/изолируемые — в отдельных процессах/воркерах). Три серверных контура (`Main`, `Builder`, `Runtime`) работают как отдельные процессы с независимыми HTTP-слушателями и graceful shutdown.
 - **Взаимодействие:** синхронный API (запрос-ответ) + асинхронная шина событий.
 - **Данные и файлы:** каждый модуль владеет собственным хранилищем; файлы/артефакты — через доменный модуль `Storage` по правам.
 - **Discovery внутри Registry:** отдельный сервис обнаружения не создаём, пока модули не выходят за пределы текущей топологии и не требуют отдельного слоя.
-- **Конфигурация портов (первый слой):** `MAIN_SERVER_PORT=3001`, `BUILDER_PORT=3002`, `RUNTIME_PORT=3003` заданы в `config/bootstrap.example.json` и `.env.example`, типизированы (`ServicePorts` в `core/types.ts`), переменные окружения имеют приоритет над JSON с проверкой целого числа в диапазоне `1..65535`. Фактический запуск серверов на этих портах вынесен в отдельный этап.
+- **Конфигурация и запуск серверов:** `MAIN_SERVER_PORT=3001`, `BUILDER_PORT=3002`, `RUNTIME_PORT=3003` заданы в конфигурации (`env → JSON → defaults`, целое число `1..65535`). HTTP-слой в `servers/` работает как тонкий адаптер над готовым ядром (`BootstrapHost`, `ModuleRegistry`, `SyncApi`, `EventBus`) и возвращает ошибки в едином формате `ContractError` (включая `TIMEOUT` при превышении времени ожидания контура).
 
-## 4. Контракты и первый слой
-- Первый слой (манифест, реестр, расчёт порядка зависимостей, конфигурация с портами, базовый bootstrap и тесты) заложен в `main`.
-- Единые форматы синхронного API, событий, ошибок и SemVer-правил: *следующий этап*.
+## 4. Контракты, шина событий и синхронный API
+- **Sync API Envelope (`core/contracts/`):**
+  - Запрос (`SyncApiRequest`): `requestId`, `contractName`, `apiVersion`, `action`, `payload`, опционально `timeoutMs`, `callerId`, `meta`, `trace`.
+  - Успешный ответ (`SyncApiSuccess`): `requestId`, `ok: true`, `data`, опционально `meta`.
+  - Ошибочный ответ (`SyncApiFailure`): `requestId`, `ok: false`, `error: ContractError`.
+- **Event Envelope (`core/contracts/`):** единое поле `contractVersion` (без дублирующего `version`), `eventId`, `eventName`, `timestamp` (ISO), `sourceModuleId`, `payload`, опционально `correlationId`, `causationId`.
+- **Contract Error (`core/contracts/`):** коды `VALIDATION_ERROR`, `UNSUPPORTED_VERSION`, `TIMEOUT`, `NOT_FOUND`, `FORBIDDEN`, `INTERNAL_ERROR`; поля `code`, `message`, `retryable`, опционально `details` (`JsonValue`), `causeCode`, `target`. Нормализация сохраняет `cause` и контекст, неизвестные исключения сводятся к `INTERNAL_ERROR`.
+- **SemVer и совместимость (`core/contracts/semver.ts`):** поддержка `MAJOR.MINOR.PATCH`, prerelease и build metadata (build metadata не влияет на порядок). Несовместимы разные `MAJOR` и завышенный `MINOR` при том же `MAJOR`; `PATCH`-различия и меньший/равный `MINOR` в рамках одного `MAJOR` совместимы. Prerelease совместим только с prerelease, стабильная версия — только со стабильной (`PRERELEASE_MISMATCH` при смешении; коды причин отказа: `MAJOR_MISMATCH`, `REQUIRED_MINOR_UNAVAILABLE`, `PRERELEASE_MISMATCH`, `INVALID_VERSION`).
+- **Event Bus (`core/event-bus/`):** подписки `subscribe()`, `on()`, `once()` с функцией отписки; валидация `EventEnvelope` при `publish()` до доставки подписчикам; параллельная доставка с ожиданием всех обработчиков; тайм-аут обработчика по умолчанию `30000` мс (30 сек) с очисткой таймера; изоляция ошибок подписчиков и нормализация через `normalizeContractError()`.
+- **Sync API (`core/sync-api/`):** регистрация по паре `contractName + action` с запретом дубликатов (`SyncApiRegistrationError`, без тихой перезаписи); входящая и исходящая валидация конвертов; проверка SemVer-совместимости; контроль `timeoutMs` с возвратом `TIMEOUT` и нормализация ошибок с сохранением `requestId` и контекста.
 
 ## 5. Чек-лист ревизора перед приёмкой кода
-- [ ] Нет доменной логики в ядре и `Bootstrap`.
+- [ ] Нет доменной логики в ядре, `Bootstrap` и HTTP-слое (`servers/`).
 - [ ] Нет прямого обращения одного модуля к внутренностям/БД другого.
 - [ ] Настройки (включая порты `3001` / `3002` / `3003`) и оперативное состояние не смешаны.
-- [ ] Все внешние вызовы и фоновые операции защищены тайм-аутами и обработкой ошибок.
-- [ ] Тесты прогнаны и зелёные, код соответствует контракту без лишних абстракций.
+- [ ] Все внешние вызовы, опросы контуров (`3002`/`3003`), обработчики событий и фоновые операции защищены тайм-аутами и нормализованной обработкой ошибок.
+- [ ] Тесты прогнаны и зелёные (`npm run typecheck`, сборка, `npm test`), код соответствует контракту без лишних абстракций.
