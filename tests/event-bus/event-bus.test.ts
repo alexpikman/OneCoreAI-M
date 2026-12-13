@@ -18,10 +18,10 @@ function createEvent(eventName = 'storage.file.created'): EventEnvelope<{ fileId
 test('delivers an event to all matching subscribers', async () => {
   const bus = new EventBus();
   const received: string[] = [];
-  bus.subscribe('storage.file.created', (event) => {
+  bus.subscribe<{ fileId: string }>('storage.file.created', (event) => {
     received.push(`first:${event.payload.fileId}`);
   });
-  bus.on('storage.file.created', async (event) => {
+  bus.on<{ fileId: string }>('storage.file.created', async (event) => {
     await Promise.resolve();
     received.push(`second:${event.payload.fileId}`);
   });
