@@ -319,31 +319,42 @@ async function stopServices(requested) {
   if (errors.length) throw new Error(errors.length + ' service(s) could not be stopped');
 }
 
-async function showStatus() {
+async function showStatus(jsonOutput = false) {
   const ports = readPorts();
   const state = readState();
+  const results = [];
   for (const service of ORDER) {
     const record = state.services[service];
     const result = await health(service, ports[service]);
-    const managed = record && isExpectedProcess(service, record);
-    const status = result.online ? (managed ? 'ONLINE' : 'ONLINE (external)') : 'OFFLINE';
-    const pid = managed ? 'PID ' + record.pid : '';
-    console.log(service.padEnd(8) + ' ' + status.padEnd(18) + ' port ' + String(ports[service]).padEnd(5) + ' ' + pid);
+    const managed = Boolean(record && isExpectedProcess(service, record));
+    const status = result.online ? (managed ? 'online' : 'external') : 'offline';
+    results.push({
+      service, status, port: ports[service], pid: managed ? record.pid : null,
+      managed, startedAt: managed ? record.startedAt : null,
+      uptimeSeconds: managed && record.startedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(record.startedAt)) / 1000)) : null,
+      logFile: managed ? record.logFile : join(LOG_DIR, service + '.log'),
+      detail: result.detail ?? null,
+    });
+  }
+  if (jsonOutput) console.log(JSON.stringify({ services: results }));
+  else for (const item of results) {
+    const status = item.status === 'online' ? 'ONLINE' : item.status === 'external' ? 'ONLINE (external)' : 'OFFLINE';
+    const pid = item.pid ? 'PID ' + item.pid : '';
+    console.log(item.service.padEnd(8) + ' ' + status.padEnd(18) + ' port ' + String(item.port).padEnd(5) + ' ' + pid);
   }
 }
 
-function showLogs(requested) {
+function showLogs(requested, jsonOutput = false) {
   const targets = requested ? [requested] : ORDER;
+  const logs = {};
   for (const service of targets) {
     const logFile = join(LOG_DIR, service + '.log');
-    console.log('\n===== ' + service + ' =====');
-    if (!existsSync(logFile)) {
-      console.log('(no log file yet)');
-      continue;
-    }
-    const lines = readFileSync(logFile, 'utf8').split(/\r?\n/);
-    console.log(lines.slice(-40).join('\n') || '(empty)');
+    logs[service] = existsSync(logFile)
+      ? readFileSync(logFile, 'utf8').split(/\r?\n/).slice(-100).join('\n')
+      : '';
   }
+  if (jsonOutput) console.log(JSON.stringify({ logs }));
+  else for (const service of targets) console.log('\n===== ' + service + ' =====\n' + (logs[service] || '(no log file yet)'));
 }
 
 function parseService(value) {
@@ -369,7 +380,8 @@ async function main() {
   const options = args.filter(argument => argument.startsWith('--'));
   const positionals = args.filter(argument => !argument.startsWith('--'));
   if (positionals.length > 1) throw new Error('Only one service can be specified at a time.');
-  if (options.some(option => option !== '--verify')) throw new Error('Unknown option: ' + options.join(' '));
+  if (options.some(option => !['--verify', '--json'].includes(option))) throw new Error('Unknown option: ' + options.join(' '));
+  if (options.includes('--json') && !['status', 'logs'].includes(command)) throw new Error('--json is supported only by status and logs.');
   if (options.includes('--verify') && !['start', 'restart'].includes(command)) {
     throw new Error('--verify is supported only by start and restart.');
   }
@@ -377,11 +389,11 @@ async function main() {
   if (command === 'status' && serviceArg !== undefined) throw new Error('status does not accept a service name.');
   const requested = command === 'status' ? null : parseService(serviceArg);
   if (command === 'logs') {
-    showLogs(requested);
+    showLogs(requested, options.includes('--json'));
     return;
   }
   if (command === 'status') {
-    await showStatus();
+    await showStatus(options.includes('--json'));
     return;
   }
   const verify = options.includes('--verify');
