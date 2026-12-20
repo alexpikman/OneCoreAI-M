@@ -27,7 +27,7 @@ export function diagnosticsHtml(): string {
  $('theme').addEventListener('click',()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('onecore-theme',root.dataset.theme)}catch{}});
  const esc=value=>String(value??'');
  function renderStatus(data){
-  const cards=[{service:'main',port:data.main?.port??3001,status:'online',latencyMs:lastMainLatency},{...data.contours.builder},{...data.contours.runtime}];
+  const cards=[{service:'main',port:data.main?.port??3101,status:'online',latencyMs:lastMainLatency},{...data.contours.builder},{...data.contours.runtime}];
   $('contours').replaceChildren(...cards.map(item=>{
    const card=document.createElement('div');card.className='panel status-card';
    const left=document.createElement('div');const name=document.createElement('div');name.className='status-name';name.textContent=item.service.toUpperCase()+' · '+item.port;
