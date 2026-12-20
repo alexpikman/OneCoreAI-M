@@ -4,6 +4,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
+    thread,
+    time::Duration,
 };
 use sysinfo::{Pid, System};
 use tauri::{AppHandle, Manager};
@@ -159,6 +161,7 @@ async fn get_dashboard_data(app: AppHandle) -> Result<Value, String> {
             .unwrap_or_else(|_| json!({"logs": {}}));
 
         let mut system = System::new_all();
+        thread::sleep(Duration::from_millis(200));
         system.refresh_all();
         if let Some(services) = status.get_mut("services").and_then(Value::as_array_mut) {
             for service in services {
