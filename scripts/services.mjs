@@ -27,8 +27,8 @@ function printHelp() {
     '  start [service] [--verify]  Build and start all services or one service\n' +
     '  stop [service]              Stop all managed services or one service\n' +
     '  restart [service] [--verify] Restart all managed services or one service\n' +
-    '  status                      Show process and HTTP health status\n' +
-    '  logs [service]              Show the last log lines (all services by default)\n' +
+    '  status [--json]             Show process and HTTP health status\n' +
+    '  logs [service] [--json]     Show recent logs (all services by default)\n' +
     '  check                       Run TypeScript checks\n' +
     '  test                        Run the test suite\n' +
     '  build                       Build all server entry points\n' +
