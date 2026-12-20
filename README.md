@@ -1,57 +1,58 @@
 # OneCoreAI-M
 
-A modular Node.js service foundation for the OneCoreAI architecture.
+Модульная серверная основа для архитектуры OneCoreAI.
 
-## Requirements
+## Требования
 
-- Node.js 22.6.0 or newer
+- Node.js 22.6.0 или новее
 - npm
 
-## First launch
+## Первый запуск
 
-From the repository root:
+В корне репозитория выполните:
 
 ```bash
 npm install
 npm run check
-npm run build
 ```
 
-Start the three implemented services in separate terminals:
+Команда `npm run check` проверяет типы, запускает тесты и выполняет сборку.
 
-Terminal 1, Builder:
+Запустите три реализованных сервиса в отдельных терминалах:
+
+Терминал 1, Builder:
 
 ```bash
 npm run start:builder
 ```
 
-Terminal 2, Runtime:
+Терминал 2, Runtime:
 
 ```bash
 npm run start:runtime
 ```
 
-Terminal 3, Main:
+Терминал 3, Main:
 
 ```bash
 npm run start:main
 ```
 
-Main serves the diagnostics page at [http://127.0.0.1:3101/](http://127.0.0.1:3101/).
+Диагностическая страница Main: [http://127.0.0.1:3101/](http://127.0.0.1:3101/).
 
-The `npm run dev` command builds the project and starts Main only. Builder and Runtime remain separate processes and must be started separately when needed.
+Команда `npm run dev` выполняет сборку и запускает только Main. Builder и Runtime остаются отдельными процессами и при необходимости запускаются отдельно.
 
-## Service ports
+## Порты сервисов
 
 - Main: 3101
 - Builder: 3102
 - Runtime: 3103
-- HUB: 3100 reserved for a future integration; no HUB service is included in this repository yet.
+- HUB: 3100 зарезервирован для будущей интеграции. Реализации и запуска HUB в этом репозитории пока нет.
 
-See [PORTS.md](PORTS.md) for configuration precedence and environment-variable details.
+Подробности о назначении портов и настройке см. в [PORTS.md](PORTS.md).
 
-## Configuration
+## Конфигурация
 
-The default configuration is `config/bootstrap.example.json`. Set `BOOTSTRAP_CONFIG` to use another bootstrap configuration file. Environment variables `MAIN_SERVER_PORT`, `BUILDER_PORT`, and `RUNTIME_PORT` override the corresponding JSON values.
+Конфигурация по умолчанию находится в `config/bootstrap.example.json`. Чтобы использовать другой файл, задайте переменную `BOOTSTRAP_CONFIG`. Переменные окружения `MAIN_SERVER_PORT`, `BUILDER_PORT` и `RUNTIME_PORT` имеют приоритет над значениями JSON.
 
-The repository includes `.env.example` as a reference. It does not currently load `.env` files automatically.
+Файл `.env.example` содержит справочные значения. Проект пока не загружает файлы `.env` автоматически.
