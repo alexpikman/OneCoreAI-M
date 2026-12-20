@@ -105,6 +105,10 @@ async function withLock(action) {
     if (error.code === 'EEXIST') {
       let lockPid = 'unknown';
       try { lockPid = readFileSync(LOCK_FILE, 'utf8').trim() || 'unknown'; } catch {}
+      if (/^\\d+$/.test(lockPid) && !isProcessAlive(Number(lockPid))) {
+        try { unlinkSync(LOCK_FILE); } catch {}
+        return withLock(action);
+      }
       throw new Error('Another service-manager command is running (lock PID: ' + lockPid + '). If it crashed, remove ' + LOCK_FILE + ' and retry.');
     }
     throw error;
@@ -204,16 +208,18 @@ function launchService(service, port, state) {
   return child.pid;
 }
 
-async function startServices(requested, verify) {
+async function startServices(requested, verify, prepared = false) {
   const ports = readPorts();
   const targets = requested ? [requested] : ORDER;
   const state = readState();
   const startedNow = [];
 
-  if (verify) {
-    if (!runNpm('check')) throw new Error('Verification failed; services were not started');
-  } else if (!runNpm('build')) {
-    throw new Error('Build failed; services were not started');
+  if (!prepared) {
+    if (verify) {
+      if (!runNpm('check')) throw new Error('Verification failed; services were not started');
+    } else if (!runNpm('build')) {
+      throw new Error('Build failed; services were not started');
+    }
   }
 
   try {
@@ -332,7 +338,7 @@ function showLogs(requested) {
       continue;
     }
     const lines = readFileSync(logFile, 'utf8').split(/\r?\n/);
-    console.log(lines.slice(-41, -1).join('\n') || '(empty)');
+    console.log(lines.slice(-40).join('\n') || '(empty)');
   }
 }
 
@@ -376,8 +382,10 @@ async function main() {
     return;
   }
   await withLock(async () => {
+    const ready = verify ? runNpm('check') : runNpm('build');
+    if (!ready) throw new Error('Pre-restart checks failed; running services were left untouched');
     await stopServices(requested);
-    await startServices(requested, verify);
+    await startServices(requested, false, true);
   });
 }
 
