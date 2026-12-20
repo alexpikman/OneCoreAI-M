@@ -1,0 +1,63 @@
+name: Build Control Center (Windows)
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-control-center:
+    name: Build Control Center installers
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Control Center build dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check Control Center frontend
+        run: |
+          node --check desktop/dev-server.mjs
+          node --check desktop/ui/app.js
+
+      # This script builds only the Tauri desktop shell.
+      # Do not replace it with npm run build, npm test, or npm run check:
+      # those commands also build/test the OneCoreAI-M server project.
+      - name: Build Windows installers
+        run: npm run control-center:build:windows
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneCoreAI-M-Control-Center-Windows
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Attach installers to GitHub Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+          fail_on_unmatched_files: true
