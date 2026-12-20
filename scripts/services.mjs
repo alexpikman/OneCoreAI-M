@@ -26,7 +26,7 @@ function printHelp() {
     'Commands:\n' +
     '  start [service] [--verify]  Build and start all services or one service\n' +
     '  stop [service]              Stop all managed services or one service\n' +
-    '  restart [service]           Restart all managed services or one service\n' +
+    '  restart [service] [--verify] Restart all managed services or one service\n' +
     '  status                      Show process and HTTP health status\n' +
     '  logs [service]              Show the last log lines (all services by default)\n' +
     '  check                       Run TypeScript checks\n' +
@@ -96,7 +96,7 @@ function writeState(state) {
   renameSync(temporary, STATE_FILE);
 }
 
-function withLock(action) {
+async function withLock(action) {
   ensureDirectories();
   let descriptor;
   try {
@@ -111,7 +111,7 @@ function withLock(action) {
   }
   try {
     writeFileSync(descriptor, String(process.pid));
-    return action();
+    return await action();
   } finally {
     closeSync(descriptor);
     try { unlinkSync(LOCK_FILE); } catch {}
@@ -366,7 +366,7 @@ async function main() {
     return;
   }
   if (options.some(option => option !== '--verify')) throw new Error('Unknown option: ' + options.join(' '));
-  const verify = command === 'start' && options.includes('--verify');
+  const verify = (command === 'start' || command === 'restart') && options.includes('--verify');
   if (command === 'start') {
     await withLock(() => startServices(requested, verify));
     return;
