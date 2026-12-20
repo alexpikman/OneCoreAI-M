@@ -32,7 +32,8 @@ function setBusy(value) {
 function renderServices(items) {
   const root = byId("service-grid");
   root.replaceChildren();
-  for (const service of items) {
+  const ordered = services.map((name) => items.find((item) => item.service === name)).filter(Boolean);
+  for (const service of ordered) {
     const status = service.status || "offline";
     const metrics = service.metrics || {};
     const cpu = Number(metrics.cpuPercent);
