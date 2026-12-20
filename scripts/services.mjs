@@ -256,11 +256,15 @@ async function startServices(requested, verify, prepared = false) {
     }
   } catch (error) {
     for (const service of startedNow.reverse()) {
-      const record = state.services[service];
-      if (record && isExpectedProcess(service, record)) {
-        try { process.kill(record.pid, 'SIGTERM'); } catch {}
+      try {
+        await stopOne(service, state);
+      } catch {
+        const record = state.services[service];
+        if (record && isExpectedProcess(service, record)) {
+          try { process.kill(record.pid, 'SIGKILL'); } catch {}
+        }
+        delete state.services[service];
       }
-      delete state.services[service];
     }
     writeState(state);
     throw error;
