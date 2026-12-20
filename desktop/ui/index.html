@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>OneCoreAI-M Control Center</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">OC</div><div><strong>ONECORE</strong><span>CONTROL CENTER</span></div></div>
+      <div class="side-label">WORKSPACE</div>
+      <div class="side-link active"><span class="side-icon">◈</span> Overview</div>
+      <div class="side-link"><span class="side-icon">⌘</span> Services</div>
+      <div class="side-link"><span class="side-icon">▤</span> Diagnostics</div>
+      <div class="side-link"><span class="side-icon">▧</span> Logs</div>
+      <div class="sidebar-bottom"><span class="pulse"></span><span id="connection-label">Connecting to local manager</span></div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">ONECOREAI-M / SYSTEM</div><h1>Control Center</h1></div>
+        <div class="top-actions"><span class="live"><i></i> LOCAL SYSTEM</span><button class="icon-button" id="refresh" title="Refresh">↻</button></div>
+      </header>
+      <section class="project-bar">
+        <div class="project-icon">⌂</div><div class="project-info"><span>PROJECT ROOT</span><strong id="project-path">Detecting project folder…</strong></div>
+        <button class="button secondary" id="choose-project">Choose folder</button>
+      </section>
+      <section class="section-head"><div><div class="eyebrow">LIVE MONITORING</div><h2>Service overview</h2></div><div class="updated" id="updated">Waiting for first heartbeat</div></section>
+      <section class="service-grid" id="service-grid">
+        <article class="service-card loading">Loading service telemetry…</article>
+      </section>
+      <section class="control-row">
+        <div><div class="eyebrow">LIFECYCLE</div><h2>System controls</h2><p>Each service runs as an independent Node.js process.</p></div>
+        <div class="control-buttons">
+          <button class="button primary" data-action="start" data-verify="true">▶ Start all · Verify</button>
+          <button class="button secondary" data-action="restart" data-verify="true">↻ Restart all</button>
+          <button class="button danger" data-action="stop">■ Stop all</button>
+        </div>
+      </section>
+      <section class="lower-grid">
+        <article class="panel diagnostics">
+          <div class="panel-head"><div><div class="eyebrow">QUALITY GATE</div><h2>Diagnostics & tests</h2></div><span class="panel-symbol">✓</span></div>
+          <p>Run project checks without stopping active services.</p>
+          <div class="diagnostic-actions">
+            <button class="button secondary" data-action="check">Type check</button>
+            <button class="button secondary" data-action="test">Run tests</button>
+            <button class="button secondary" data-action="build">Build</button>
+            <button class="button primary" data-action="verify">Full verify</button>
+          </div>
+          <div class="task-output" id="task-output">Ready. Choose an action to begin.</div>
+        </article>
+        <article class="panel logs">
+          <div class="panel-head"><div><div class="eyebrow">PROCESS OUTPUT</div><h2>Live logs</h2></div><select id="log-service"><option value="all">All services</option><option value="main">Main</option><option value="builder">Builder</option><option value="runtime">Runtime</option></select></div>
+          <pre id="log-output">Waiting for service output…</pre>
+        </article>
+      </section>
+      <footer><span>ONECOREAI-M CONTROL CENTER</span><span>Independent processes · Local-first · Node.js 22.6+</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
