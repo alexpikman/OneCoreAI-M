@@ -105,7 +105,7 @@ async function withLock(action) {
     if (error.code === 'EEXIST') {
       let lockPid = 'unknown';
       try { lockPid = readFileSync(LOCK_FILE, 'utf8').trim() || 'unknown'; } catch {}
-      if (/^\\d+$/.test(lockPid) && !isProcessAlive(Number(lockPid))) {
+      if (/^\d+$/.test(lockPid) && !isProcessAlive(Number(lockPid))) {
         try { unlinkSync(LOCK_FILE); } catch {}
         return withLock(action);
       }
