@@ -353,7 +353,7 @@ function parseService(value) {
 }
 
 async function main() {
-  const [command = 'help', serviceArg, ...options] = process.argv.slice(2);
+  const [command = 'help', ...args] = process.argv.slice(2);
   if (command === 'help' || command === '--help' || command === '-h') {
     printHelp();
     return;
@@ -366,6 +366,15 @@ async function main() {
   if (!['start', 'stop', 'restart', 'status', 'logs'].includes(command)) {
     throw new Error('Unknown command "' + command + '". Run "npm run services -- help".');
   }
+  const options = args.filter(argument => argument.startsWith('--'));
+  const positionals = args.filter(argument => !argument.startsWith('--'));
+  if (positionals.length > 1) throw new Error('Only one service can be specified at a time.');
+  if (options.some(option => option !== '--verify')) throw new Error('Unknown option: ' + options.join(' '));
+  if (options.includes('--verify') && !['start', 'restart'].includes(command)) {
+    throw new Error('--verify is supported only by start and restart.');
+  }
+  const serviceArg = positionals[0];
+  if (command === 'status' && serviceArg !== undefined) throw new Error('status does not accept a service name.');
   const requested = command === 'status' ? null : parseService(serviceArg);
   if (command === 'logs') {
     showLogs(requested);
@@ -375,8 +384,7 @@ async function main() {
     await showStatus();
     return;
   }
-  if (options.some(option => option !== '--verify')) throw new Error('Unknown option: ' + options.join(' '));
-  const verify = (command === 'start' || command === 'restart') && options.includes('--verify');
+  const verify = options.includes('--verify');
   if (command === 'start') {
     await withLock(() => startServices(requested, verify));
     return;
