@@ -63,8 +63,8 @@ function readPorts() {
     const raw = process.env[definition.env] ?? configured[
       service === 'main' ? 'mainServer' : service
     ] ?? definition.fallbackPort;
-    const port = Number(raw);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    const port = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
       throw new Error(definition.env + ' must be an integer between 1 and 65535');
     }
     ports[service] = port;
