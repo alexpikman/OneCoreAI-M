@@ -1,22 +1,22 @@
-# Service ports
+# Порты сервисов
 
-The project uses the following local service port allocation:
+Для сервисов OneCoreAI-M выделены следующие порты:
 
-| Port | Service | State |
+| Порт | Сервис | Состояние |
 | --- | --- | --- |
-| 3100 | HUB | Reserved. The HUB service is not implemented in this repository yet. |
-| 3101 | Main | Implemented |
-| 3102 | Builder | Implemented |
-| 3103 | Runtime | Implemented |
+| 3100 | HUB | Зарезервирован. Реализации HUB в этом репозитории пока нет. |
+| 3101 | Main | Реализован |
+| 3102 | Builder | Реализован |
+| 3103 | Runtime | Реализован |
 
-## Configuration
+## Настройка
 
-Port resolution follows this order:
+Порт выбирается в следующем порядке:
 
-1. Environment variables: `MAIN_SERVER_PORT`, `BUILDER_PORT`, `RUNTIME_PORT`.
-2. The `ports` object in `config/bootstrap.example.json` (or the file selected by `BOOTSTRAP_CONFIG`).
-3. Built-in defaults: 3101, 3102, 3103.
+1. Переменные окружения: `MAIN_SERVER_PORT`, `BUILDER_PORT`, `RUNTIME_PORT`.
+2. Объект `ports` в `config/bootstrap.example.json` (или в файле, указанном через `BOOTSTRAP_CONFIG`).
+3. Значения по умолчанию: 3101, 3102, 3103.
 
-`HUB_PORT=3100` is documented as a reservation only. No HUB process is started by this repository.
+`HUB_PORT=3100` указан только как резерв. Ни один процесс HUB этим репозиторием не запускается.
 
-The `.env.example` file documents the intended values. The project does not currently load `.env` files automatically, so set environment variables in the shell if you need to override the JSON configuration.
+Файл `.env.example` содержит справочные значения. Проект пока не загружает файлы `.env` автоматически. Для переопределения JSON-конфигурации задавайте переменные окружения в используемой оболочке.
