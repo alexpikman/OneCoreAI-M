@@ -14,7 +14,7 @@ test('uses the three default service ports', async () => {
     const path = join(dir, 'bootstrap.json');
     await writeFile(path, JSON.stringify({ manifestsDirectory: './modules', autoStart: false }));
     const config = await loadBootstrapConfig(path);
-    assert.deepEqual(config.ports, { mainServer: 3001, builder: 3002, runtime: 3003 });
+    assert.deepEqual(config.ports, { mainServer: 3101, builder: 3102, runtime: 3103 });
   } finally {
     keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
     await rm(dir, { recursive: true, force: true });
