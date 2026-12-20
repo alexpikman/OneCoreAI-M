@@ -5,6 +5,10 @@ description = "OneCoreAI-M desktop process control center"
 authors = ["OneCoreAI"]
 edition = "2021"
 
+[lib]
+name = "onecoreai_control_center_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
