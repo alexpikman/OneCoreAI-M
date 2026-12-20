@@ -2,8 +2,8 @@
   "manifestsDirectory": "./examples/modules",
   "autoStart": true,
   "ports": {
-    "mainServer": 3001,
-    "builder": 3002,
-    "runtime": 3003
+    "mainServer": 3101,
+    "builder": 3102,
+    "runtime": 3103
   }
 }
