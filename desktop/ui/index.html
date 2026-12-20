@@ -13,13 +13,13 @@
     <aside class="sidebar">
       <div class="brand"><div class="brand-mark">OC</div><div><strong>ONECORE</strong><span>CONTROL CENTER</span></div></div>
       <div class="side-label">WORKSPACE</div>
-      <div class="side-link active"><span class="side-icon">◈</span> Overview</div>
-      <div class="side-link"><span class="side-icon">⌘</span> Services</div>
-      <div class="side-link"><span class="side-icon">▤</span> Diagnostics</div>
-      <div class="side-link"><span class="side-icon">▧</span> Logs</div>
+      <a class="side-link active" href="#overview"><span class="side-icon">◈</span> Overview</a>
+      <a class="side-link" href="#service-grid"><span class="side-icon">⌘</span> Services</a>
+      <a class="side-link" href="#diagnostics"><span class="side-icon">▤</span> Diagnostics</a>
+      <a class="side-link" href="#logs"><span class="side-icon">▧</span> Logs</a>
       <div class="sidebar-bottom"><span class="pulse"></span><span id="connection-label">Connecting to local manager</span></div>
     </aside>
-    <main class="main">
+    <main class="main" id="overview">
       <header class="topbar">
         <div><div class="eyebrow">ONECOREAI-M / SYSTEM</div><h1>Control Center</h1></div>
         <div class="top-actions"><span class="live"><i></i> LOCAL SYSTEM</span><button class="icon-button" id="refresh" title="Refresh">↻</button></div>
@@ -41,7 +41,7 @@
         </div>
       </section>
       <section class="lower-grid">
-        <article class="panel diagnostics">
+        <article class="panel diagnostics" id="diagnostics">
           <div class="panel-head"><div><div class="eyebrow">QUALITY GATE</div><h2>Diagnostics & tests</h2></div><span class="panel-symbol">✓</span></div>
           <p>Run project checks without stopping active services.</p>
           <div class="diagnostic-actions">
@@ -52,7 +52,7 @@
           </div>
           <div class="task-output" id="task-output">Ready. Choose an action to begin.</div>
         </article>
-        <article class="panel logs">
+        <article class="panel logs" id="logs">
           <div class="panel-head"><div><div class="eyebrow">PROCESS OUTPUT</div><h2>Live logs</h2></div><select id="log-service"><option value="all">All services</option><option value="main">Main</option><option value="builder">Builder</option><option value="runtime">Runtime</option></select></div>
           <pre id="log-output">Waiting for service output…</pre>
         </article>
