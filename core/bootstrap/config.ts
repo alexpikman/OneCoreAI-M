@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { BootstrapConfig, ServicePorts } from '../types.js';
 import { BootstrapError } from '../errors.js';
 
-const DEFAULT_PORTS: ServicePorts = { mainServer: 3001, builder: 3002, runtime: 3003 };
+const DEFAULT_PORTS: ServicePorts = { mainServer: 3101, builder: 3102, runtime: 3103 };
 const ENV_PORTS = {
   mainServer: 'MAIN_SERVER_PORT',
   builder: 'BUILDER_PORT',
