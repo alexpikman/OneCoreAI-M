@@ -82,6 +82,16 @@ export function formatCapabilityAddress(name: string, version: string | number):
   return address;
 }
 
+export function resolveProvidedAddress(contract: { name?: string; version?: string; address?: string }): string {
+  if (contract.address !== undefined) {
+    if (!isValidCapabilityAddress(contract.address)) {
+      throw new OneCoreError(`Invalid capability address: ${contract.address}`, 'CAPABILITY_ADDRESS_INVALID');
+    }
+    return contract.address;
+  }
+  return formatCapabilityAddress(contract.name ?? '', contract.version ?? '');
+}
+
 export class CapabilityUnavailableError extends OneCoreError {
   readonly address: string;
   readonly status: CapabilityStatus | 'missing';
@@ -137,10 +147,15 @@ export class CapabilityRegistry {
   ): CapabilityEntry[] {
     const registered: CapabilityEntry[] = [];
     for (const contract of manifest.provides) {
-      const address = formatCapabilityAddress(contract.name, contract.version);
+      const address = contract.address !== undefined
+        ? contract.address
+        : formatCapabilityAddress(contract.name ?? '', contract.version ?? '');
+      const contractRef = contract.contract !== undefined
+        ? contract.contract
+        : `contracts/${contract.name}@${contract.version}`;
       registered.push(this.register({
         address,
-        contract: `contracts/${contract.name}@${contract.version}`,
+        contract: contractRef,
         providerModule: manifest.id,
         priority,
         status,
@@ -378,5 +393,26 @@ export class CapabilityRegistry {
 
   markModuleActive(moduleId: string): CapabilityEntry[] {
     return this.markModuleStatus(moduleId, 'active');
+  }
+
+  unregisterModule(providerModule: string): string[] {
+    const removedAddresses: string[] = [];
+    for (const [address, providers] of this.entries.entries()) {
+      if (providers.delete(providerModule)) {
+        removedAddresses.push(address);
+        if (providers.size === 0) {
+          this.entries.delete(address);
+        }
+      }
+      const addressHandlers = this.handlers.get(address);
+      if (addressHandlers !== undefined) {
+        addressHandlers.delete(providerModule);
+        if (addressHandlers.size === 0) {
+          this.handlers.delete(address);
+        }
+      }
+      this.breakers.delete(`${address}::${providerModule}`);
+    }
+    return removedAddresses;
   }
 }

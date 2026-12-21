@@ -1,0 +1,9 @@
+{
+  "agents": "runtime",
+  "models": "runtime",
+  "tools": "runtime",
+  "orchestration": "runtime",
+  "knowledge": "main",
+  "memory": "hub",
+  "journal": "main"
+}

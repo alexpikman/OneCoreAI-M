@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CapabilityRegistry, formatCapabilityAddress } from '../capabilities/capability-registry.js';
+import { CapabilityRegistry, resolveProvidedAddress } from '../capabilities/capability-registry.js';
 import type { CapabilityInvokeOptions } from '../capabilities/capability-registry.js';
+import { DirectionRegistry } from '../direction-registry/direction-registry.js';
+import type { TargetService } from '../direction-registry/types.js';
 import { EventBus } from '../event-bus/event-bus.js';
 import type { BoundaryResult } from '../isolation/error-boundary.js';
 import { ProcessIsolatedAdapter } from '../isolation/process-runner.js';
@@ -13,7 +16,7 @@ import { HealthAggregator } from '../observability/health-aggregator.js';
 import { PolicyGate } from '../policy/contract.js';
 import { ModuleRegistry } from '../registry/module-registry.js';
 import { ConfigProvider, StateStore } from '../storage/isolated-stores.js';
-import type { BootstrapConfig, ModuleAdapter, ModuleManifest } from '../types.js';
+import type { BootstrapConfig, ModuleAdapter, ModuleManifest, RegisteredModule } from '../types.js';
 import { BootstrapError } from '../errors.js';
 
 export type AnyModuleAdapter = ModuleAdapter | LifecycleAdapter;
@@ -30,6 +33,7 @@ export interface BootstrapHostOptions {
   events?: EventBus;
   policyGate?: PolicyGate;
   capabilities?: CapabilityRegistry;
+  directionRegistry?: DirectionRegistry;
   healthAggregator?: HealthAggregator;
   enforcePolicyOnInvoke?: boolean;
   isolatedEntries?: Readonly<Record<string, IsolatedModuleEntry>>;
@@ -43,6 +47,7 @@ function isLifecycleAdapter(adapter: AnyModuleAdapter): adapter is LifecycleAdap
 export class BootstrapHost {
   readonly registry = new ModuleRegistry();
   readonly capabilities: CapabilityRegistry;
+  readonly directionRegistry: DirectionRegistry;
   readonly healthAggregator: HealthAggregator;
   readonly configProvider: ConfigProvider;
   readonly stateStore: StateStore;
@@ -65,6 +70,7 @@ export class BootstrapHost {
   ) {
     this.config = config;
     this.capabilities = options.capabilities ?? new CapabilityRegistry();
+    this.directionRegistry = options.directionRegistry ?? new DirectionRegistry();
     this.healthAggregator = options.healthAggregator ?? new HealthAggregator(this.capabilities);
     this.configProvider = options.configProvider ?? new ConfigProvider();
     this.stateStore = options.stateStore ?? new StateStore();
@@ -84,6 +90,14 @@ export class BootstrapHost {
 
   getAdapter(moduleId: string): AnyModuleAdapter | undefined {
     return this.adapters.get(moduleId);
+  }
+
+  setAdapter(moduleId: string, adapter: AnyModuleAdapter): void {
+    this.adapters.set(moduleId, adapter);
+  }
+
+  getTargetServiceForModule(manifest: ModuleManifest): TargetService {
+    return this.directionRegistry.resolveTargetService(manifest.direction, 'main');
   }
 
   getLaunchPlan(): DependencyPlan | undefined {
@@ -125,28 +139,226 @@ export class BootstrapHost {
     const scheduledIds = new Set(plan.order.map(manifest => manifest.id));
     for (const manifest of manifests) {
       this.registry.register(manifest);
+      this.emitPlatformEvent('module.registered', manifest.id, {
+        moduleId: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        ...(manifest.direction !== undefined ? { direction: manifest.direction } : {}),
+        targetService: this.getTargetServiceForModule(manifest),
+        status: 'registered',
+      });
       this.attachIsolatedAdapterIfConfigured(manifest);
       const state = plan.statuses.get(manifest.id) ?? 'ready';
       const reasons = plan.reasons.get(manifest.id) ?? [];
       if (state === 'failed') {
         this.registry.updateStatus(manifest.id, 'failed');
-        this.capabilities.registerFromManifest(manifest, 'unavailable', 0, reasons.join('; ') || 'dependency failed');
+        const registeredCaps = this.capabilities.registerFromManifest(manifest, 'unavailable', 0, reasons.join('; ') || 'dependency failed');
         this.healthAggregator.recordHealth(manifest.id, {
           state: 'unavailable',
           checkedAt: new Date().toISOString(),
           detail: reasons.join('; ') || 'dependency failed',
         });
+        this.emitPlatformEvent('module.failed', manifest.id, {
+          moduleId: manifest.id,
+          reason: reasons.join('; ') || 'dependency failed',
+        });
+        if (registeredCaps.length > 0) {
+          this.emitPlatformEvent('capability.unavailable', manifest.id, {
+            moduleId: manifest.id,
+            addresses: registeredCaps.map(c => c.address),
+            reason: reasons.join('; ') || 'dependency failed',
+          });
+        }
       } else {
-        this.capabilities.registerFromManifest(
+        const registeredCaps = this.capabilities.registerFromManifest(
           manifest,
           'unavailable',
           0,
           scheduledIds.has(manifest.id) ? 'not started' : 'unscheduled',
         );
+        for (const cap of registeredCaps) {
+          this.emitPlatformEvent('capability.registered', manifest.id, {
+            moduleId: manifest.id,
+            address: cap.address,
+            contract: cap.contract,
+            status: cap.status,
+          });
+        }
       }
     }
 
     return [...plan.order];
+  }
+
+  async registerDynamicModule(
+    manifest: ModuleManifest,
+    adapter: AnyModuleAdapter,
+    options: { autoStart?: boolean } = {},
+  ): Promise<RegisteredModule> {
+    if (this.plan === undefined) {
+      this.plan = {
+        order: [],
+        statuses: new Map(),
+        reasons: new Map(),
+      };
+    }
+
+    const record = this.registry.register(manifest);
+    this.allManifests = [...this.allManifests.filter(m => m.id !== manifest.id), manifest];
+    this.adapters.set(manifest.id, adapter);
+
+    if (adapter instanceof WorkerIsolatedAdapter || adapter instanceof ProcessIsolatedAdapter) {
+      this.bridgeIsolatedCapabilities(manifest, adapter);
+    }
+
+    this.emitPlatformEvent('module.registered', manifest.id, {
+      moduleId: manifest.id,
+      name: manifest.name,
+      version: manifest.version,
+      ...(manifest.direction !== undefined ? { direction: manifest.direction } : {}),
+      targetService: this.getTargetServiceForModule(manifest),
+      status: 'registered',
+    });
+
+    const registeredCaps = this.capabilities.registerFromManifest(
+      manifest,
+      'unavailable',
+      0,
+      'not started',
+    );
+    for (const cap of registeredCaps) {
+      this.emitPlatformEvent('capability.registered', manifest.id, {
+        moduleId: manifest.id,
+        address: cap.address,
+        contract: cap.contract,
+        status: cap.status,
+      });
+    }
+
+    if (options.autoStart !== false) {
+      await this.startModule(manifest.id);
+    }
+    return this.registry.get(manifest.id) ?? record;
+  }
+
+  async startModule(moduleId: string): Promise<void> {
+    const record = this.registry.get(moduleId);
+    if (record === undefined) {
+      throw new BootstrapError(`Unknown module: ${moduleId}`);
+    }
+    const manifest = record.manifest;
+    const adapter = this.adapters.get(moduleId);
+    if (adapter === undefined) {
+      const detail = 'no executable adapter registered';
+      this.healthAggregator.recordHealth(moduleId, {
+        state: 'unavailable',
+        checkedAt: new Date().toISOString(),
+        detail,
+      });
+      throw new BootstrapError(`Cannot start module ${moduleId}: ${detail}`);
+    }
+
+    const plannedState = this.plan?.statuses.get(moduleId) ?? 'ready';
+    const plannedReasons = this.plan?.reasons.get(moduleId) ?? [];
+
+    this.registry.updateStatus(moduleId, 'starting');
+    try {
+      await this.activateAdapter(manifest, adapter, plannedState, plannedReasons);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'start failed';
+      this.registry.updateStatus(moduleId, 'failed');
+      this.healthAggregator.recordHealth(moduleId, {
+        state: 'unavailable',
+        checkedAt: new Date().toISOString(),
+        detail: message,
+      });
+      this.emitPlatformEvent('module.failed', moduleId, { moduleId, error: message });
+      this.emitPlatformEvent('capability.unavailable', moduleId, { moduleId, reason: message });
+      throw new BootstrapError(`Failed to start module ${moduleId}`, { cause: error });
+    }
+  }
+
+  async stopModule(moduleId: string): Promise<void> {
+    const current = this.registry.get(moduleId);
+    if (current === undefined) {
+      throw new BootstrapError(`Unknown module: ${moduleId}`);
+    }
+    const adapter = this.adapters.get(moduleId);
+    if (adapter !== undefined && current.status !== 'stopped' && current.status !== 'registered') {
+      if (isLifecycleAdapter(adapter)) {
+        const stopResult = await adapter.stop();
+        if (!stopResult.ok) throw new BootstrapError(stopResult.error ?? 'lifecycle stop failed');
+      } else {
+        await adapter.stop();
+      }
+    }
+    this.registry.updateStatus(moduleId, 'stopped');
+    this.healthAggregator.recordHealth(moduleId, {
+      state: 'unavailable',
+      checkedAt: new Date().toISOString(),
+      detail: 'module stopped',
+    });
+    this.emitPlatformEvent('module.stopped', moduleId, { moduleId });
+    this.emitPlatformEvent('capability.unavailable', moduleId, { moduleId, reason: 'module stopped' });
+  }
+
+  async unregisterModule(moduleId: string): Promise<boolean> {
+    const current = this.registry.get(moduleId);
+    if (current === undefined) return false;
+    await this.stopModule(moduleId).catch(() => undefined);
+    this.adapters.delete(moduleId);
+    this.allManifests = this.allManifests.filter(m => m.id !== moduleId);
+    const removedCaps = this.capabilities.unregisterModule(moduleId);
+    const removed = this.registry.unregister(moduleId);
+    if (removedCaps.length > 0) {
+      this.emitPlatformEvent('capability.unavailable', moduleId, {
+        moduleId,
+        addresses: removedCaps,
+        reason: 'module removed',
+      });
+    }
+    this.emitPlatformEvent('module.stopped', moduleId, { moduleId, removed: true });
+    return removed;
+  }
+
+  handleExternalCrash(moduleId: string, error: string): void {
+    if (this.registry.get(moduleId) === undefined) return;
+    this.registry.updateStatus(moduleId, 'failed');
+    this.healthAggregator.recordHealth(moduleId, {
+      state: 'unhealthy',
+      checkedAt: new Date().toISOString(),
+      detail: error,
+    });
+    this.emitPlatformEvent('module.failed', moduleId, { moduleId, error });
+    this.emitPlatformEvent('capability.unavailable', moduleId, { moduleId, reason: error });
+  }
+
+  private emitPlatformEvent(eventName: string, sourceModuleId: string, payload: unknown): void {
+    void this.events.publish({
+      eventId: randomUUID(),
+      eventName,
+      contractVersion: '1.0.0',
+      timestamp: new Date().toISOString(),
+      sourceModuleId,
+      payload,
+    }).catch(() => undefined);
+  }
+
+  private bridgeIsolatedCapabilities(
+    manifest: ModuleManifest,
+    isolated: WorkerIsolatedAdapter | ProcessIsolatedAdapter,
+  ): void {
+    for (const contract of manifest.provides) {
+      const address = resolveProvidedAddress(contract);
+      if (this.capabilities.hasHandler(address, manifest.id)) continue;
+      this.capabilities.registerHandler(address, manifest.id, async (payload) => {
+        const res = await isolated.invoke(address, payload);
+        if (!res.ok) {
+          throw new Error(res.error ?? `Isolated capability call failed: ${address}`);
+        }
+        return res.value;
+      });
+    }
   }
 
   private attachIsolatedAdapterIfConfigured(manifest: ModuleManifest): void {
@@ -157,12 +369,7 @@ export class BootstrapHost {
     if (isolation !== 'worker' && isolation !== 'process') return;
 
     const onCrash = (moduleId: string, error: string): void => {
-      this.registry.updateStatus(moduleId, 'failed');
-      this.healthAggregator.recordHealth(moduleId, {
-        state: 'unhealthy',
-        checkedAt: new Date().toISOString(),
-        detail: error,
-      });
+      this.handleExternalCrash(moduleId, error);
     };
 
     const isolated = isolation === 'worker'
@@ -180,16 +387,71 @@ export class BootstrapHost {
         });
 
     this.adapters.set(manifest.id, isolated);
-    for (const contract of manifest.provides) {
-      const address = formatCapabilityAddress(contract.name, contract.version);
-      if (this.capabilities.hasHandler(address, manifest.id)) continue;
-      this.capabilities.registerHandler(address, manifest.id, async (payload) => {
-        const res = await isolated.invoke(address, payload);
-        if (!res.ok) {
-          throw new Error(res.error ?? `Isolated capability call failed: ${address}`);
-        }
-        return res.value;
+    this.bridgeIsolatedCapabilities(manifest, isolated);
+  }
+
+  private async activateAdapter(
+    manifest: ModuleManifest,
+    adapter: AnyModuleAdapter,
+    plannedState: 'ready' | 'degraded' | 'failed',
+    plannedReasons: readonly string[],
+    startedNow?: ModuleManifest[],
+  ): Promise<void> {
+    if (isLifecycleAdapter(adapter)) {
+      const moduleConfig = this.configProvider.get(manifest.id);
+      const ctx: LifecycleContext = {
+        moduleId: manifest.id,
+        ...(moduleConfig !== undefined ? { config: moduleConfig } : {}),
+        state: this.stateStore.forModule(manifest.id),
+        capabilities: this.capabilities,
+        events: this.events,
+        policy: this.policyGate,
+      };
+      const initResult = await adapter.init(ctx);
+      if (!initResult.ok) {
+        throw new Error(initResult.error ?? 'lifecycle init failed');
+      }
+      startedNow?.push(manifest);
+      const startResult = await adapter.start();
+      if (!startResult.ok) {
+        throw new Error(startResult.error ?? 'lifecycle start failed');
+      }
+
+      const health = await adapter.health();
+      const effectiveHealth: HealthStatus = plannedState === 'degraded' && health.state === 'healthy'
+        ? {
+            state: 'degraded',
+            checkedAt: health.checkedAt,
+            ...(health.latencyMs !== undefined ? { latencyMs: health.latencyMs } : {}),
+            detail: plannedReasons.join('; ') || 'optional dependency degraded',
+          }
+        : health;
+
+      const effectiveStatus = effectiveHealth.state === 'healthy'
+        ? 'running'
+        : effectiveHealth.state === 'degraded'
+          ? 'degraded'
+          : 'failed';
+      this.registry.updateStatus(manifest.id, effectiveStatus);
+      this.healthAggregator.recordHealth(manifest.id, effectiveHealth);
+      if (effectiveStatus === 'failed') {
+        this.emitPlatformEvent('module.failed', manifest.id, { moduleId: manifest.id, health: effectiveHealth });
+        this.emitPlatformEvent('capability.unavailable', manifest.id, { moduleId: manifest.id, reason: effectiveHealth.detail });
+      } else {
+        this.emitPlatformEvent('module.started', manifest.id, { moduleId: manifest.id, status: effectiveStatus });
+      }
+    } else {
+      await adapter.start();
+      startedNow?.push(manifest);
+      const isDegraded = plannedState === 'degraded';
+      const effectiveStatus = isDegraded ? 'degraded' : 'running';
+      this.registry.updateStatus(manifest.id, effectiveStatus);
+      this.healthAggregator.recordHealth(manifest.id, {
+        state: isDegraded ? 'degraded' : 'healthy',
+        checkedAt: new Date().toISOString(),
+        ...(isDegraded && plannedReasons.length > 0 ? { detail: plannedReasons.join('; ') } : {}),
       });
+      this.emitPlatformEvent('module.started', manifest.id, { moduleId: manifest.id, status: effectiveStatus });
     }
   }
 
@@ -222,56 +484,7 @@ export class BootstrapHost {
 
       this.registry.updateStatus(manifest.id, 'starting');
       try {
-        if (isLifecycleAdapter(adapter)) {
-          const moduleConfig = this.configProvider.get(manifest.id);
-          const ctx: LifecycleContext = {
-            moduleId: manifest.id,
-            ...(moduleConfig !== undefined ? { config: moduleConfig } : {}),
-            state: this.stateStore.forModule(manifest.id),
-            capabilities: this.capabilities,
-            events: this.events,
-            policy: this.policyGate,
-          };
-          const initResult = await adapter.init(ctx);
-          if (!initResult.ok) {
-            throw new Error(initResult.error ?? 'lifecycle init failed');
-          }
-          startedNow.push(manifest);
-          const startResult = await adapter.start();
-          if (!startResult.ok) {
-            throw new Error(startResult.error ?? 'lifecycle start failed');
-          }
-
-          const health = await adapter.health();
-          const effectiveHealth: HealthStatus = plannedState === 'degraded' && health.state === 'healthy'
-            ? {
-                state: 'degraded',
-                checkedAt: health.checkedAt,
-                ...(health.latencyMs !== undefined ? { latencyMs: health.latencyMs } : {}),
-                detail: plannedReasons.join('; ') || 'optional dependency degraded',
-              }
-            : health;
-
-          this.registry.updateStatus(
-            manifest.id,
-            effectiveHealth.state === 'healthy'
-              ? 'running'
-              : effectiveHealth.state === 'degraded'
-                ? 'degraded'
-                : 'failed',
-          );
-          this.healthAggregator.recordHealth(manifest.id, effectiveHealth);
-        } else {
-          await adapter.start();
-          startedNow.push(manifest);
-          const isDegraded = plannedState === 'degraded';
-          this.registry.updateStatus(manifest.id, isDegraded ? 'degraded' : 'running');
-          this.healthAggregator.recordHealth(manifest.id, {
-            state: isDegraded ? 'degraded' : 'healthy',
-            checkedAt: new Date().toISOString(),
-            ...(isDegraded && plannedReasons.length > 0 ? { detail: plannedReasons.join('; ') } : {}),
-          });
-        }
+        await this.activateAdapter(manifest, adapter, plannedState, plannedReasons, startedNow);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'start failed';
         this.registry.updateStatus(manifest.id, 'failed');
@@ -280,6 +493,8 @@ export class BootstrapHost {
           checkedAt: new Date().toISOString(),
           detail: message,
         });
+        this.emitPlatformEvent('module.failed', manifest.id, { moduleId: manifest.id, error: message });
+        this.emitPlatformEvent('capability.unavailable', manifest.id, { moduleId: manifest.id, reason: message });
         await this.rollbackStarted(startedNow, manifest.id);
         throw new BootstrapError(`Failed to start module ${manifest.id}`, { cause: error });
       }
@@ -288,7 +503,7 @@ export class BootstrapHost {
 
   async stop(): Promise<void> {
     this.stopHealthMonitor();
-    const order = this.plan?.order ?? [];
+    const order = this.allManifests.length > 0 ? this.allManifests : (this.plan?.order ?? []);
     const errors: Array<{ moduleId: string; error: unknown }> = [];
     for (const manifest of [...order].reverse()) {
       const current = this.registry.get(manifest.id);
@@ -309,13 +524,17 @@ export class BootstrapHost {
           checkedAt: new Date().toISOString(),
           detail: 'module stopped',
         });
+        this.emitPlatformEvent('module.stopped', manifest.id, { moduleId: manifest.id });
+        this.emitPlatformEvent('capability.unavailable', manifest.id, { moduleId: manifest.id, reason: 'module stopped' });
       } catch (error) {
+        const message = error instanceof Error ? error.message : 'stop failed';
         this.registry.updateStatus(manifest.id, 'failed');
         this.healthAggregator.recordHealth(manifest.id, {
           state: 'unhealthy',
           checkedAt: new Date().toISOString(),
-          detail: error instanceof Error ? error.message : 'stop failed',
+          detail: message,
         });
+        this.emitPlatformEvent('module.failed', manifest.id, { moduleId: manifest.id, error: message });
         errors.push({ moduleId: manifest.id, error });
       }
     }
@@ -357,10 +576,12 @@ export class BootstrapHost {
         }
       }
       this.healthAggregator.recordHealth(manifest.id, status);
-      this.registry.updateStatus(
-        manifest.id,
-        status.state === 'healthy' ? 'running' : status.state === 'degraded' ? 'degraded' : 'failed',
-      );
+      const nextStatus = status.state === 'healthy' ? 'running' : status.state === 'degraded' ? 'degraded' : 'failed';
+      this.registry.updateStatus(manifest.id, nextStatus);
+      if (nextStatus === 'failed') {
+        this.emitPlatformEvent('module.failed', manifest.id, { moduleId: manifest.id, health: status });
+        this.emitPlatformEvent('capability.unavailable', manifest.id, { moduleId: manifest.id, reason: status.detail });
+      }
     }
     return results;
   }

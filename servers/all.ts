@@ -1,7 +1,9 @@
 import { resolve } from 'node:path';
 import { loadBootstrapConfig } from '../core/bootstrap/config.js';
 import { BootstrapHost } from '../core/bootstrap/host.js';
+import { DirectionRegistry } from '../core/direction-registry/direction-registry.js';
 import { EventBus } from '../core/event-bus/event-bus.js';
+import { ModuleWatcher } from '../core/module-loader/watcher.js';
 import { createBuilderServer } from './builder/server.js';
 import { createHubServer } from './hub/server.js';
 import { createSystemAdapters } from './main/diagnostics-adapter.js';
@@ -59,8 +61,30 @@ async function start(): Promise<void> {
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
-  const host = new BootstrapHost(config, createSystemAdapters(), { events: eventBus, enforcePolicyOnInvoke });
+  const directionRegistry = new DirectionRegistry();
+  const host = new BootstrapHost(config, createSystemAdapters(), {
+    events: eventBus,
+    directionRegistry,
+    enforcePolicyOnInvoke,
+  });
   await host.run();
+
+  const pluginsDir = config.pluginsDirectory !== undefined ? resolve(config.pluginsDirectory) : undefined;
+  let watcher: ModuleWatcher | undefined;
+  if (pluginsDir !== undefined) {
+    watcher = new ModuleWatcher({
+      modulesDirectory: pluginsDir,
+      host,
+      directionRegistry,
+      autoStart: config.autoStart,
+      onError: (error) => {
+        console.warn('Module watcher error:', error instanceof Error ? error.message : String(error));
+      },
+    });
+    await watcher.scan();
+    watcher.startWatching();
+  }
+
   if (healthCheckIntervalMs > 0) {
     host.startHealthMonitor(healthCheckIntervalMs);
   }
@@ -79,6 +103,10 @@ async function start(): Promise<void> {
     enforcePolicyOnInvoke,
     syncApi: createServiceSyncApi('main'),
     eventBus,
+    hostInstance: host,
+    directionRegistry,
+    ...(watcher !== undefined ? { watcher } : {}),
+    pluginsDirectory: pluginsDir ?? resolve('modules'),
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
@@ -104,6 +132,7 @@ async function start(): Promise<void> {
           ...(apiToken !== undefined ? { apiToken } : {}),
         });
       } else {
+        watcher?.stop();
         await Promise.allSettled([main.close(), hub.close(), builder.close(), runtime.close(), host.stop()]);
         throw error;
       }
@@ -114,6 +143,7 @@ async function start(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    watcher?.stop();
     const tasks: Array<Promise<void>> = [
       main.close(),
       hub.close(),

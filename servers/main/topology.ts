@@ -49,9 +49,9 @@ function buildLinks(modules: readonly RegisteredModule[]): DiagnosticsTopologyLi
   const links: DiagnosticsTopologyLink[] = [];
 
   for (const consumer of modules) {
-    for (const contract of consumer.manifest.consumes) {
+    for (const contract of consumer.manifest.consumes ?? []) {
       for (const provider of modules) {
-        if (provider.manifest.provides.some(reference => reference.name === contract.name)) {
+        if (provider.manifest.provides.some(reference => reference.name === contract.name || reference.address?.split('@')[0] === contract.name)) {
           links.push({
             kind: 'sync',
             fromModuleId: consumer.manifest.id,
@@ -64,9 +64,9 @@ function buildLinks(modules: readonly RegisteredModule[]): DiagnosticsTopologyLi
   }
 
   for (const publisher of modules) {
-    for (const event of publisher.manifest.publishes) {
+    for (const event of publisher.manifest.publishes ?? []) {
       for (const subscriber of modules) {
-        if (subscriber.manifest.subscribes.some(reference => reference.name === event.name)) {
+        if ((subscriber.manifest.subscribes ?? []).some(reference => reference.name === event.name)) {
           links.push({
             kind: 'event',
             fromModuleId: publisher.manifest.id,
@@ -105,13 +105,13 @@ export function buildDiagnosticsTopology(
         targetService,
       },
       inputs: {
-        dependencies: manifest.dependencies.map(dependency => dependency.id),
-        consumes: manifest.consumes.map(contract => contract.name),
-        subscribes: manifest.subscribes.map(event => event.name),
+        dependencies: (manifest.dependencies ?? []).map(dependency => dependency.id),
+        consumes: (manifest.consumes ?? []).map(contract => contract.name),
+        subscribes: (manifest.subscribes ?? []).map(event => event.name),
       },
       outputs: {
-        provides: manifest.provides.map(contract => contract.name),
-        publishes: manifest.publishes.map(event => event.name),
+        provides: manifest.provides.map(contract => contract.name ?? contract.address ?? 'unknown'),
+        publishes: (manifest.publishes ?? []).map(event => event.name),
       },
     };
   });

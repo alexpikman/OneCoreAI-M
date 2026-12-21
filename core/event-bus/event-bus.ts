@@ -23,6 +23,7 @@ const DEFAULT_HANDLER_TIMEOUT_MS = 30_000;
 
 export class EventBus {
   private readonly subscriptions = new Map<string, Map<number, SubscriptionRecord>>();
+  private readonly observers = new Set<EventHandler<unknown>>();
   private nextSubscriptionId = 1;
   private readonly handlerTimeoutMs: number;
   private transport: EventTransport | undefined;
@@ -59,6 +60,17 @@ export class EventBus {
     options: SubscriptionOptions = {},
   ): Unsubscribe {
     return this.addSubscription(eventName, handler, true, options);
+  }
+
+  observe<TPayload = unknown>(handler: EventHandler<TPayload>): Unsubscribe {
+    if (typeof handler !== 'function') {
+      throw new TypeError('Event observer must be a function');
+    }
+    const wrapped = handler as unknown as EventHandler<unknown>;
+    this.observers.add(wrapped);
+    return () => {
+      this.observers.delete(wrapped);
+    };
   }
 
   async publish(event: EventEnvelope, options: PublishOptions = {}): Promise<PublishResult> {
@@ -120,6 +132,14 @@ export class EventBus {
             details: { eventId: event.eventId },
           }),
         });
+      }
+    }
+
+    for (const observer of [...this.observers]) {
+      try {
+        void Promise.resolve(observer(event)).catch(() => undefined);
+      } catch {
+        // Observers never affect publish delivery counts or errors.
       }
     }
 

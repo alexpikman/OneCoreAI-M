@@ -87,3 +87,64 @@ test('Event published in Runtime is delivered to Main via HTTP relay with correl
     await main.close();
   }
 });
+
+test('Event published in Main is delivered to Runtime via HTTP relay without echo loops or publisher failure', async () => {
+  const runtimeReceived: EventEnvelope[] = [];
+  const mainReceived: EventEnvelope[] = [];
+  const runtimeTargets: string[] = [];
+
+  const runtimeBus = new EventBus({
+    transport: createHttpEventRelayTransport({
+      targets: runtimeTargets,
+    }),
+  });
+  runtimeBus.subscribe('main.broadcast', (event) => { runtimeReceived.push(event); });
+
+  const runtime = await createRuntimeServer({
+    port: 0, syncApi: new SyncApi(), eventBus: runtimeBus,
+  });
+
+  const mainBus = new EventBus({
+    transport: createHttpEventRelayTransport({
+      // Include one unreachable peer to verify publisher resilience and Runtime for Main -> Runtime relay.
+      targets: ['http://127.0.0.1:1', serviceBaseUrl(runtime.port)],
+    }),
+  });
+  mainBus.subscribe('main.broadcast', (event) => { mainReceived.push(event); });
+
+  const main = await createMainServer({
+    port: 0, builderPort: 1, runtimePort: runtime.port, registry: new ModuleRegistry(),
+    syncApi: new SyncApi(), eventBus: mainBus,
+  });
+  runtimeTargets.push(serviceBaseUrl(main.port));
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${main.port}/api/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventId: 'main-ev-1',
+        eventName: 'main.broadcast',
+        contractVersion: '1.0.0',
+        timestamp: new Date().toISOString(),
+        sourceModuleId: 'main.service',
+        correlationId: 'corr-main-rt',
+        causationId: 'cause-main-rt',
+        payload: { wave: 'A.2' },
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json() as { delivered: number; failed: number };
+    assert.equal(body.delivered, 1);
+    // Unreachable peer 127.0.0.1:1 is reported as a transport failure without dropping local or Runtime delivery.
+    assert.equal(body.failed, 1);
+    assert.equal(mainReceived.length, 1);
+    assert.equal(runtimeReceived.length, 1);
+    assert.equal(runtimeReceived[0]?.correlationId, 'corr-main-rt');
+    assert.equal(runtimeReceived[0]?.causationId, 'cause-main-rt');
+    assert.deepEqual(runtimeReceived[0]?.payload, { wave: 'A.2' });
+  } finally {
+    await main.close();
+    await runtime.close();
+  }
+});

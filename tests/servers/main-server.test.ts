@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BootstrapHost } from '../../core/bootstrap/host.js';
 import { CapabilityRegistry } from '../../core/capabilities/capability-registry.js';
+import { DirectionRegistry } from '../../core/direction-registry/direction-registry.js';
 import { EventBus } from '../../core/event-bus/event-bus.js';
+import { ModuleWatcher } from '../../core/module-loader/watcher.js';
 import { PolicyGate } from '../../core/policy/contract.js';
 import type { PolicyPrincipal } from '../../core/policy/contract.js';
 import { ModuleRegistry } from '../../core/registry/module-registry.js';
@@ -159,4 +165,177 @@ test('standalone Main and servers/all.ts share identical system adapter set', as
   ]);
   assert.match(mainEntry, /createSystemAdapters\(\)/);
   assert.match(allEntry, /createSystemAdapters\(\)/);
+});
+
+test('Main HTTP API supports directions, module listing/detail, upload preview/install, lifecycle actions, and delete (D.9)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-d9-api-'));
+  try {
+    const emptyManifestsDir = join(dir, 'manifests');
+    const pluginsDir = join(dir, 'plugins');
+    await mkdir(emptyManifestsDir, { recursive: true });
+    await mkdir(pluginsDir, { recursive: true });
+
+    const eventBus = new EventBus();
+    const directionRegistry = new DirectionRegistry();
+    const host = new BootstrapHost(
+      { manifestsDirectory: emptyManifestsDir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      {},
+      { events: eventBus, directionRegistry },
+    );
+    await host.run();
+    const watcher = new ModuleWatcher({ modulesDirectory: pluginsDir, host, directionRegistry, autoStart: true });
+
+    const server = await createMainServer({
+      port: 0,
+      builderPort: 0,
+      runtimePort: 0,
+      registry: host.registry,
+      capabilities: host.capabilities,
+      healthAggregator: host.healthAggregator,
+      eventBus,
+      hostInstance: host,
+      watcher,
+      directionRegistry,
+      pluginsDirectory: pluginsDir,
+    });
+
+    try {
+      // 1. GET /api/directions & GET /api/directions/:direction/modules
+      const dirsRes = await fetch(`http://127.0.0.1:${server.port}/api/directions`);
+      assert.equal(dirsRes.status, 200);
+      const dirsJson = await dirsRes.json() as { directions: Array<{ direction: string; targetService: string }> };
+      assert.equal(dirsJson.directions.length, 7);
+      assert.equal(dirsJson.directions.find(d => d.direction === 'knowledge')?.targetService, 'main');
+      assert.equal(dirsJson.directions.find(d => d.direction === 'memory')?.targetService, 'hub');
+      assert.equal(dirsJson.directions.find(d => d.direction === 'agents')?.targetService, 'runtime');
+
+      const missingDirRes = await fetch(`http://127.0.0.1:${server.port}/api/directions/unknown/modules`);
+      assert.equal(missingDirRes.status, 404);
+
+      // 2. Preview upload rejects path traversal cleanly
+      const badUploadRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/upload`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          files: [{ path: '../escape.js', content: 'console.log(1);' }],
+          confirm: false,
+        }),
+      });
+      const badUploadJson = await badUploadRes.json() as { preview: { valid: boolean; errors: string[] } };
+      assert.equal(badUploadJson.preview.valid, false);
+      assert.ok(badUploadJson.preview.errors.some(e => e.includes('Unsafe file path')));
+
+      // 3. Valid plugin upload preview -> confirm -> invoke capability
+      const uploadFiles = [
+        {
+          path: 'manifest.json',
+          content: JSON.stringify({
+            id: 'demo-knowledge',
+            version: '1.0.0',
+            apiVersion: '1.0.0',
+            direction: 'knowledge',
+            name: 'Demo Knowledge',
+            description: 'Uploaded knowledge plugin',
+            lifecycle: ['init', 'start', 'stop', 'health'],
+            provides: [{ address: 'knowledge.demo@1', contract: 'contracts/knowledge_demo@1' }],
+            requires: [],
+            resources: { isolation: 'shared', memoryMb: 32 },
+            permissions: ['fs.read:data/'],
+          }),
+        },
+        {
+          path: 'src/index.js',
+          content: `
+            export default {
+              init(ctx) {
+                ctx.capabilities.registerHandler('knowledge.demo@1', ctx.moduleId, (payload) => ({ answer: 'ok', payload }));
+                return { ok: true };
+              },
+              start() { return { ok: true }; },
+              stop() { return { ok: true }; },
+              health() { return { state: 'healthy', checkedAt: new Date().toISOString() }; }
+            };
+          `,
+        },
+      ];
+
+      const previewRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/upload`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ files: uploadFiles, confirm: false }),
+      });
+      const previewJson = await previewRes.json() as {
+        preview: { moduleId: string; valid: boolean; direction: string; targetService: string; provides: string[]; permissions: string[] };
+        installed: boolean;
+      };
+      assert.equal(previewRes.status, 200);
+      assert.equal(previewJson.installed, false);
+      assert.equal(previewJson.preview.valid, true);
+      assert.equal(previewJson.preview.moduleId, 'demo-knowledge');
+      assert.equal(previewJson.preview.direction, 'knowledge');
+      assert.equal(previewJson.preview.targetService, 'main');
+      assert.deepEqual(previewJson.preview.provides, ['knowledge.demo@1']);
+      assert.equal(existsSync(join(pluginsDir, 'demo-knowledge', 'manifest.json')), false);
+
+      const installRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/upload`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ files: uploadFiles, confirm: true }),
+      });
+      const installJson = await installRes.json() as { installed: boolean; module: { manifest: { id: string }; status: string } };
+      assert.equal(installRes.status, 200);
+      assert.equal(installJson.installed, true);
+      assert.equal(installJson.module.manifest.id, 'demo-knowledge');
+      assert.equal(installJson.module.status, 'running');
+      assert.equal(existsSync(join(pluginsDir, 'demo-knowledge', 'manifest.json')), true);
+
+      // 4. GET /api/modules, GET /api/modules/:id, GET /api/directions/knowledge/modules
+      const listRes = await fetch(`http://127.0.0.1:${server.port}/api/modules`);
+      const listJson = await listRes.json() as { modules: Array<{ manifest: { id: string }; direction?: string; targetService?: string }> };
+      assert.equal(listJson.modules.length, 1);
+      assert.equal(listJson.modules[0]?.direction, 'knowledge');
+      assert.equal(listJson.modules[0]?.targetService, 'main');
+
+      const dirKnowledgeRes = await fetch(`http://127.0.0.1:${server.port}/api/directions/knowledge/modules`);
+      const dirKnowledgeJson = await dirKnowledgeRes.json() as { count: number; modules: Array<{ manifest: { id: string } }> };
+      assert.equal(dirKnowledgeJson.count, 1);
+      assert.equal(dirKnowledgeJson.modules[0]?.manifest.id, 'demo-knowledge');
+
+      const detailRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/demo-knowledge`);
+      assert.equal(detailRes.status, 200);
+      const detailJson = await detailRes.json() as { manifest: { id: string }; capabilities: Array<{ address: string }> };
+      assert.equal(detailJson.capabilities[0]?.address, 'knowledge.demo@1');
+
+      // Invoke capability provided by uploaded plugin
+      const invokeRes = await fetch(`http://127.0.0.1:${server.port}/api/capabilities/invoke`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ requestId: 'd9-inv', address: 'knowledge.demo@1', payload: { q: 'hi' } }),
+      });
+      const invokeJson = await invokeRes.json() as { ok: boolean; data: { answer: string; payload: { q: string } } };
+      assert.equal(invokeJson.ok, true);
+      assert.deepEqual(invokeJson.data, { answer: 'ok', payload: { q: 'hi' } });
+
+      // 5. Stop -> Start -> Reload -> Delete
+      const stopRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/demo-knowledge/stop`, { method: 'POST', body: '{}' });
+      assert.deepEqual(await stopRes.json(), { ok: true, status: 'stopped' });
+
+      const startRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/demo-knowledge/start`, { method: 'POST', body: '{}' });
+      assert.deepEqual(await startRes.json(), { ok: true, status: 'running' });
+
+      const reloadRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/demo-knowledge/reload`, { method: 'POST', body: '{}' });
+      assert.deepEqual(await reloadRes.json(), { ok: true, status: 'running' });
+
+      const delRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/demo-knowledge`, { method: 'DELETE' });
+      assert.deepEqual(await delRes.json(), { ok: true, deleted: true });
+      assert.equal(existsSync(join(pluginsDir, 'demo-knowledge')), false);
+      assert.equal((await fetch(`http://127.0.0.1:${server.port}/api/modules/demo-knowledge`)).status, 404);
+    } finally {
+      watcher.stop();
+      await server.close();
+      await host.stop();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

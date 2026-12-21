@@ -2,8 +2,10 @@
   "id": "journal",
   "version": "1.0.0",
   "apiVersion": "1.0.0",
+  "direction": "journal",
   "name": "Action Journal",
   "description": "Infrastructure journal for platform actions and events.",
+  "lifecycle": ["init", "start", "stop", "health"],
   "dependencies": [],
   "provides": [
     {

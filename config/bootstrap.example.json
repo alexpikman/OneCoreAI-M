@@ -3,6 +3,7 @@
   "additionalManifestDirectories": [
     "./modules/journal"
   ],
+  "pluginsDirectory": "./modules",
   "autoStart": true,
   "ports": {
     "hub": 3100,

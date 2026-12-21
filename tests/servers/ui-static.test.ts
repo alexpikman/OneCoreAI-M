@@ -49,7 +49,7 @@ test('Main serves built UI under /ui/ without auth, redirects /ui, and blocks pa
 
     const { tryServeUiStatic } = await import('../../servers/main/static-ui.js');
     const checkStatus = (badPath: string): number => {
-      const mockRes = { statusCode: 0, setHeader: () => {}, end: () => {} };
+      const mockRes = { statusCode: 0, setHeader: () => {}, write: () => true, end: () => {}, on: () => mockRes };
       assert.equal(tryServeUiStatic('GET', badPath, mockRes, dir), true);
       return mockRes.statusCode;
     };

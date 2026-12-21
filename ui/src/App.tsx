@@ -8,17 +8,25 @@ import {
 } from './api/capabilities';
 import { ApiError, getApiToken, setApiToken } from './api/client';
 import {
+  fetchDiagnosticEvents,
   fetchDiagnosticsHealth,
   fetchMainHealth,
   fetchPlatformStatus,
+  type DiagnosticFeedEntry,
   type HealthSnapshot,
   type PlatformStatus,
 } from './api/diagnostics';
+import { fetchDirections, fetchModules, type DirectionSummary } from './api/modules';
+import { StatusDot } from './components/StatusDot';
+import { useEventStream } from './hooks/useEventStream';
 import { Capabilities } from './pages/Capabilities';
+import { Directions } from './pages/Directions';
 import { Journal } from './pages/Journal';
+import { ModuleDetail } from './pages/ModuleDetail';
+import { Modules } from './pages/Modules';
 import { Overview } from './pages/Overview';
 
-type Tab = 'overview' | 'journal' | 'capabilities';
+type Tab = 'overview' | 'directions' | 'modules' | 'capabilities' | 'journal';
 type Theme = 'light' | 'dark';
 
 const THEME_KEY = 'onecore-theme';
@@ -42,15 +50,19 @@ export function App(): ReactNode {
   const [mainLatencyMs, setMainLatencyMs] = useState<number | null>(null);
   const [health, setHealth] = useState<HealthSnapshot | null>(null);
   const [capabilities, setCapabilities] = useState<CapabilityEntry[]>([]);
+  const [serverDirections, setServerDirections] = useState<DirectionSummary[] | null>(null);
+  const [diagnosticEntries, setDiagnosticEntries] = useState<DiagnosticFeedEntry[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntryRecord[]>([]);
   const [journalTotal, setJournalTotal] = useState(0);
   const [journalError, setJournalError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [selectedCapability, setSelectedCapability] = useState<string>('');
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
 
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [tokenDraft, setTokenDraft] = useState<string>(() => getApiToken());
+  const [tokenVersion, setTokenVersion] = useState<string>(() => getApiToken());
   const [hasToken, setHasToken] = useState<boolean>(() => getApiToken().length > 0);
   const [authRequired, setAuthRequired] = useState(false);
 
@@ -63,21 +75,30 @@ export function App(): ReactNode {
     }
   }, [theme]);
 
-  const loadOverviewData = useCallback(async () => {
+  const loadPlatformData = useCallback(async () => {
     setLoading(true);
     setPageError(null);
     try {
-      const [mainRes, statusRes, healthRes, capRes] = await Promise.all([
+      const [mainRes, statusRes, healthRes, capRes, dirsRes, modsRes, diagRes] = await Promise.all([
         fetchMainHealth().catch(() => null),
         fetchPlatformStatus(),
         fetchDiagnosticsHealth(),
         fetchCapabilities(),
+        fetchDirections(),
+        fetchModules(),
+        fetchDiagnosticEvents('all', 100).catch(() => ({ entries: [], count: 0, limit: 100 })),
       ]);
       setAuthRequired(false);
       setMainLatencyMs(mainRes?.latencyMs ?? null);
-      setStatus(statusRes);
+      setStatus(
+        modsRes?.modules
+          ? { ...statusRes, modules: modsRes.modules }
+          : statusRes,
+      );
       setHealth(healthRes);
       setCapabilities(capRes.capabilities);
+      setServerDirections(dirsRes?.directions ?? null);
+      setDiagnosticEntries(diagRes.entries);
 
       try {
         const jRes = await queryJournal({ limit: 10, offset: 0 });
@@ -102,8 +123,18 @@ export function App(): ReactNode {
   }, []);
 
   useEffect(() => {
-    void loadOverviewData();
-  }, [loadOverviewData, refreshSignal]);
+    void loadPlatformData();
+  }, [loadPlatformData, refreshSignal]);
+
+  const eventStream = useEventStream(tokenVersion, (event) => {
+    if (
+      event.eventName.startsWith('module.') ||
+      event.eventName.startsWith('capability.') ||
+      event.eventName === 'journal.entry.recorded'
+    ) {
+      setRefreshSignal((prev) => prev + 1);
+    }
+  });
 
   const triggerRefresh = () => {
     setRefreshSignal((prev) => prev + 1);
@@ -112,27 +143,51 @@ export function App(): ReactNode {
   const handleSaveToken = (event: FormEvent) => {
     event.preventDefault();
     setApiToken(tokenDraft);
-    setHasToken(tokenDraft.trim().length > 0);
+    const trimmed = tokenDraft.trim();
+    setHasToken(trimmed.length > 0);
+    setTokenVersion(trimmed);
     setShowTokenModal(false);
     setAuthRequired(false);
     triggerRefresh();
   };
 
-  const handleSelectCapabilityFromOverview = (address: string) => {
+  const handleSelectCapability = (address: string) => {
     setSelectedCapability(address);
+    setSelectedModuleId(null);
     setTab('capabilities');
+  };
+
+  const handleOpenModule = (moduleId: string) => {
+    setSelectedModuleId(moduleId);
+    setTab('modules');
   };
 
   const navItems: Array<{ id: Tab; label: string }> = [
     { id: 'overview', label: 'Обзор' },
-    { id: 'journal', label: 'Журнал' },
+    { id: 'directions', label: 'Направления' },
+    { id: 'modules', label: 'Модули' },
     { id: 'capabilities', label: 'Возможности' },
+    { id: 'journal', label: 'Журнал' },
   ];
+
+  const streamIndicator =
+    eventStream.status === 'connected'
+      ? { tone: 'ok' as const, label: 'связь жива' }
+      : eventStream.status === 'connecting'
+        ? { tone: 'warn' as const, label: 'подключение' }
+        : { tone: 'err' as const, label: 'связь потеряна' };
+
+  const activeModule = selectedModuleId
+    ? (status?.modules ?? []).find((m) => m.manifest.id === selectedModuleId)
+    : undefined;
+  const activeModuleHealth = selectedModuleId
+    ? health?.modules.find((m) => m.moduleId === selectedModuleId)
+    : undefined;
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
       <header className="sticky top-0 z-20 h-14 bg-[var(--surface)] border-b border-[var(--border)] px-4 sm:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+        <div className="flex items-center gap-3 min-w-0 shrink-0">
           <svg
             width="20"
             height="20"
@@ -149,6 +204,9 @@ export function App(): ReactNode {
           <span className="text-sm font-semibold tracking-tight whitespace-nowrap shrink-0">
             OneCoreAI-M
           </span>
+          <span className="hidden md:inline-flex pl-2 border-l border-[var(--border)]" title={eventStream.lastError ?? 'SSE поток событий'}>
+            <StatusDot tone={streamIndicator.tone} label={streamIndicator.label} />
+          </span>
         </div>
 
         <nav aria-label="Разделы" className="flex items-center h-full gap-1 sm:gap-5 overflow-x-auto">
@@ -158,7 +216,10 @@ export function App(): ReactNode {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  setTab(item.id);
+                  if (item.id !== 'modules') setSelectedModuleId(null);
+                }}
                 className={`relative h-full px-2 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
                     ? 'text-[var(--text)]'
@@ -241,7 +302,51 @@ export function App(): ReactNode {
             journalError={journalError}
             loading={loading}
             onOpenJournal={() => setTab('journal')}
-            onSelectCapability={handleSelectCapabilityFromOverview}
+            onSelectCapability={handleSelectCapability}
+          />
+        )}
+
+        {tab === 'directions' && (
+          <Directions
+            modules={status?.modules ?? []}
+            capabilities={capabilities}
+            serverDirections={serverDirections}
+            onOpenModule={handleOpenModule}
+          />
+        )}
+
+        {tab === 'modules' && (
+          selectedModuleId ? (
+            <ModuleDetail
+              moduleId={selectedModuleId}
+              fallbackModule={activeModule}
+              capabilities={capabilities}
+              healthEntry={activeModuleHealth}
+              diagnosticEntries={diagnosticEntries}
+              liveEvents={eventStream.recentEvents}
+              onBack={() => setSelectedModuleId(null)}
+              onInvokeCapability={handleSelectCapability}
+              onRefresh={triggerRefresh}
+            />
+          ) : (
+            <Modules
+              modules={status?.modules ?? []}
+              capabilities={capabilities}
+              onOpenModule={handleOpenModule}
+              onRefresh={triggerRefresh}
+            />
+          )
+        )}
+
+        {tab === 'capabilities' && (
+          <Capabilities
+            capabilities={capabilities}
+            initialAddress={selectedCapability}
+            onAfterInvoke={(address) => {
+              if (address === 'journal.record@1') {
+                void loadPlatformData();
+              }
+            }}
           />
         )}
 
@@ -251,18 +356,6 @@ export function App(): ReactNode {
             onAuthRequired={() => {
               setAuthRequired(true);
               setPageError('Сервер защищён ONECORE_API_TOKEN. Введите токен доступа для чтения или записи журнала.');
-            }}
-          />
-        )}
-
-        {tab === 'capabilities' && (
-          <Capabilities
-            capabilities={capabilities}
-            initialAddress={selectedCapability}
-            onAfterInvoke={(address) => {
-              if (address === 'journal.record@1') {
-                void loadOverviewData();
-              }
             }}
           />
         )}

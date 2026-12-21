@@ -1,18 +1,130 @@
 {
-"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://onecoreai.local/schemas/module-manifest.schema.json","title":"OneCoreAI Module Manifest","type":"object","additionalProperties":false,
-"required":["id","version","apiVersion","name","description","dependencies","provides","consumes","publishes","subscribes","permissions","resources"],
-"properties":{
-"id":{"type":"string","pattern":"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$","minLength":2},
-"version":{"$ref":"#/$defs/semver"},"apiVersion":{"$ref":"#/$defs/semver"},
-"name":{"type":"string","minLength":1,"maxLength":120},"description":{"type":"string","maxLength":2000},
-"dependencies":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","minLength":2},"version":{"type":"string","minLength":1},"optional":{"type":"boolean"}}}},
-"provides":{"$ref":"#/$defs/contracts"},"consumes":{"$ref":"#/$defs/contracts"},"publishes":{"$ref":"#/$defs/events"},"subscribes":{"$ref":"#/$defs/events"},
-"permissions":{"type":"array","uniqueItems":true,"items":{"type":"string","minLength":1}},
-"requiresPersistence":{"type":"boolean","description":"Declares whether the module expects persistent state storage instead of the default in-memory StateStore."},
-"resources":{"type":"object","additionalProperties":false,"required":["memoryMb","worker","isolation"],"properties":{"memoryMb":{"type":"integer","minimum":1,"description":"Applied to Worker isolation via resourceLimits; not applied to Process isolation."},"worker":{"type":"boolean"},"isolation":{"type":"string","enum":["shared","worker","process"]}}}
-},
-"$defs":{
-"semver":{"type":"string","pattern":"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"},
-"contracts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","version"],"properties":{"name":{"type":"string","minLength":1},"version":{"$ref":"#/$defs/semver"}}}},
-"events":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","minLength":1}}}}
-}}
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onecoreai.local/schemas/module-manifest.schema.json",
+  "title": "OneCoreAI Module Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "apiVersion", "name", "description", "provides", "permissions", "resources"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$", "minLength": 2 },
+    "version": { "$ref": "#/$defs/semver" },
+    "apiVersion": { "$ref": "#/$defs/semver" },
+    "direction": {
+      "type": "string",
+      "enum": ["agents", "models", "tools", "orchestration", "knowledge", "memory", "journal"]
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 2000 },
+    "lifecycle": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "enum": ["init", "start", "stop", "health", "recover"] }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version"],
+        "properties": {
+          "id": { "type": "string", "minLength": 2 },
+          "version": { "type": "string", "minLength": 1 },
+          "optional": { "type": "boolean" }
+        }
+      }
+    },
+    "provides": { "$ref": "#/$defs/providesList" },
+    "consumes": { "$ref": "#/$defs/contracts" },
+    "requires": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address"],
+        "properties": {
+          "address": { "$ref": "#/$defs/capabilityAddress" },
+          "optional": { "type": "boolean" }
+        }
+      }
+    },
+    "publishes": { "$ref": "#/$defs/events" },
+    "subscribes": { "$ref": "#/$defs/events" },
+    "permissions": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "requiresPersistence": {
+      "type": "boolean",
+      "description": "Declares whether the module expects persistent state storage instead of the default in-memory StateStore."
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memoryMb", "isolation"],
+      "properties": {
+        "memoryMb": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Applied to Worker isolation via resourceLimits; not applied to Process isolation."
+        },
+        "worker": { "type": "boolean" },
+        "isolation": { "type": "string", "enum": ["shared", "worker", "process"] }
+      }
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "capabilityAddress": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*@(?:0|[1-9]\\d*)$"
+    },
+    "providesList": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "version": { "$ref": "#/$defs/semver" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["address", "contract"],
+            "properties": {
+              "address": { "$ref": "#/$defs/capabilityAddress" },
+              "contract": { "type": "string", "minLength": 1 }
+            }
+          }
+        ]
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "version": { "$ref": "#/$defs/semver" }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

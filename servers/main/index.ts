@@ -1,6 +1,9 @@
+import { resolve } from 'node:path';
 import { loadBootstrapConfig } from '../../core/bootstrap/config.js';
 import { BootstrapHost } from '../../core/bootstrap/host.js';
+import { DirectionRegistry } from '../../core/direction-registry/direction-registry.js';
 import { EventBus } from '../../core/event-bus/event-bus.js';
+import { ModuleWatcher } from '../../core/module-loader/watcher.js';
 import { createHttpEventRelayTransport, serviceBaseUrl } from '../shared/event-relay.js';
 import { resolveApiToken, resolveBindHost } from '../shared/http-server.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
@@ -34,8 +37,35 @@ async function start(): Promise<void> {
       ...(apiToken !== undefined ? { apiToken } : {}),
     }),
   });
-  const host = new BootstrapHost(config, createSystemAdapters(), { events: eventBus, enforcePolicyOnInvoke });
+  const directionRegistry = new DirectionRegistry();
+  const host = new BootstrapHost(config, createSystemAdapters(), {
+    events: eventBus,
+    directionRegistry,
+    enforcePolicyOnInvoke,
+  });
   await host.run();
+
+  const pluginsDir = config.pluginsDirectory !== undefined ? resolve(config.pluginsDirectory) : undefined;
+  let watcher: ModuleWatcher | undefined;
+  if (pluginsDir !== undefined) {
+    watcher = new ModuleWatcher({
+      modulesDirectory: pluginsDir,
+      host,
+      directionRegistry,
+      autoStart: config.autoStart,
+      onError: (error) => {
+        console.warn('Module watcher error:', error instanceof Error ? error.message : String(error));
+      },
+    });
+    const scanSummary = await watcher.scan();
+    if (scanSummary.failures.length > 0) {
+      for (const failure of scanSummary.failures) {
+        console.warn(`Plugin load failure (${failure.directory}): ${failure.error}`);
+      }
+    }
+    watcher.startWatching();
+  }
+
   if (healthCheckIntervalMs > 0) {
     host.startHealthMonitor(healthCheckIntervalMs);
   }
@@ -53,6 +83,10 @@ async function start(): Promise<void> {
     enforcePolicyOnInvoke,
     syncApi: createServiceSyncApi('main'),
     eventBus,
+    hostInstance: host,
+    directionRegistry,
+    ...(watcher !== undefined ? { watcher } : {}),
+    pluginsDirectory: pluginsDir ?? resolve('modules'),
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
@@ -60,8 +94,14 @@ async function start(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    try { await server.close(); await host.stop(); }
-    catch (error) { console.error('Main server shutdown failed', error); process.exitCode = 1; }
+    try {
+      watcher?.stop();
+      await server.close();
+      await host.stop();
+    } catch (error) {
+      console.error('Main server shutdown failed', error);
+      process.exitCode = 1;
+    }
   };
   process.once('SIGINT', () => { void shutdown(); });
   process.once('SIGTERM', () => { void shutdown(); });

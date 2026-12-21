@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -9,22 +9,25 @@ import {
   CapabilityUnavailableError,
   CircuitBreaker,
   ConfigProvider,
+  DirectionRegistry,
   EventBus,
   FileStatePersistence,
   HealthAggregator,
+  ModuleLoader,
   ModuleRegistry,
+  ModuleWatcher,
   PolicyGate,
   ProcessIsolatedAdapter,
   StateStore,
   SyncApi,
   WorkerIsolatedAdapter,
+  loadBootstrapConfig,
   planModuleLaunch,
   runWithBoundary,
   validateManifest,
 } from '../core/index.js';
 import type { LifecycleAdapter } from '../core/lifecycle/dependency-plan.js';
 import type { ModuleManifest } from '../core/types.js';
-import { readdir } from 'node:fs/promises';
 import { HubSessionStore } from '../servers/hub/store.js';
 import { createMainServer } from '../servers/main/server.js';
 
@@ -778,5 +781,363 @@ test('validateManifest warns when isolation is process and memoryMb is set (A.5)
     );
   } finally {
     console.warn = originalWarn;
+  }
+});
+
+test('validateManifest supports D.2 plugin fields (direction, lifecycle, provides address/contract, requires, requiresPersistence)', () => {
+  const pluginManifest = {
+    id: 'knowledge-base',
+    version: '1.0.0',
+    apiVersion: '1.0.0',
+    direction: 'knowledge',
+    name: 'Knowledge Base',
+    description: 'Indexed knowledge base plugin',
+    lifecycle: ['init', 'start', 'stop', 'health'],
+    provides: [
+      { address: 'knowledge.query@1', contract: 'contracts/knowledge_query@1' },
+    ],
+    requires: [
+      { address: 'state.store@1', optional: true },
+    ],
+    resources: { isolation: 'shared', memoryMb: 128 },
+    permissions: ['fs.read:data/', 'fs.write:data/'],
+    requiresPersistence: true,
+  };
+  assert.doesNotThrow(() => validateManifest(pluginManifest));
+
+  assert.throws(
+    () => validateManifest({ ...pluginManifest, direction: 'unknown-direction' }),
+    /direction/i,
+  );
+  assert.throws(
+    () => validateManifest({ ...pluginManifest, lifecycle: ['init', 'unknownHook'] }),
+    /lifecycle/i,
+  );
+  assert.throws(
+    () => validateManifest({ ...pluginManifest, requires: [{ address: 'not-valid' }] }),
+    /requires/i,
+  );
+});
+
+test('DirectionRegistry maps all 7 directions to target server processes (D.3)', () => {
+  const registry = new DirectionRegistry();
+  assert.equal(registry.getTargetService('agents'), 'runtime');
+  assert.equal(registry.getTargetService('models'), 'runtime');
+  assert.equal(registry.getTargetService('tools'), 'runtime');
+  assert.equal(registry.getTargetService('orchestration'), 'runtime');
+  assert.equal(registry.getTargetService('knowledge'), 'main');
+  assert.equal(registry.getTargetService('memory'), 'hub');
+  assert.equal(registry.getTargetService('journal'), 'main');
+
+  const host = new BootstrapHost(
+    { manifestsDirectory: 'examples/manifests', autoStart: false, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+    {},
+    { directionRegistry: registry },
+  );
+  assert.equal(host.getTargetServiceForModule(manifest({ id: 'agent.one', direction: 'agents' })), 'runtime');
+  assert.equal(host.getTargetServiceForModule(manifest({ id: 'know.one', direction: 'knowledge' })), 'main');
+  assert.equal(host.getTargetServiceForModule(manifest({ id: 'mem.one', direction: 'memory' })), 'hub');
+});
+
+test('ModuleLoader enforces apiVersion compatibility (D.7) and declarative permissions security (D.8)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-loader-sec-'));
+  try {
+    const compatDir = join(dir, 'bad-api');
+    await mkdir(compatDir, { recursive: true });
+    await writeFile(join(compatDir, 'manifest.json'), JSON.stringify({
+      id: 'bad-api',
+      version: '1.0.0',
+      apiVersion: '2.0.0',
+      direction: 'knowledge',
+      name: 'Incompatible Plugin',
+      description: 'Requests incompatible host API major version',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [],
+      resources: { isolation: 'shared', memoryMb: 32 },
+      permissions: [],
+    }));
+    await writeFile(join(compatDir, 'index.js'), 'export default { init: () => ({ ok: true }), start: () => ({ ok: true }), stop: () => ({ ok: true }), health: () => ({ state: "healthy", checkedAt: new Date().toISOString() }) };');
+
+    const loader = new ModuleLoader({ hostApiVersion: '1.0.0' });
+    await assert.rejects(
+      () => loader.loadFromDirectory(compatDir, { expectedId: 'bad-api' }),
+      /incompatible apiVersion 2\.0\.0/i,
+    );
+
+    const permDir = join(dir, 'bad-perms');
+    await mkdir(permDir, { recursive: true });
+    await writeFile(join(permDir, 'manifest.json'), JSON.stringify({
+      id: 'bad-perms',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      direction: 'tools',
+      name: 'Unsafe Plugin',
+      description: 'Requests dangerous permissions',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [],
+      resources: { isolation: 'shared', memoryMb: 32 },
+      permissions: ['process.exec:*', 'fs.read:../../etc/passwd'],
+    }));
+    await writeFile(join(permDir, 'index.js'), 'export default { init: () => ({ ok: true }), start: () => ({ ok: true }), stop: () => ({ ok: true }), health: () => ({ state: "healthy", checkedAt: new Date().toISOString() }) };');
+
+    await assert.rejects(
+      () => loader.loadFromDirectory(permDir, { expectedId: 'bad-perms' }),
+      /disallowed permissions/i,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ModuleLoader loads modules across shared import(), worker, and process modes with lifecycle/contract checks (D.5)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-loader-modes-'));
+  try {
+    // 1. shared mode via dynamic import()
+    const sharedDir = join(dir, 'plug-shared');
+    await mkdir(join(sharedDir, 'src'), { recursive: true });
+    await writeFile(join(sharedDir, 'manifest.json'), JSON.stringify({
+      id: 'plug-shared',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      direction: 'knowledge',
+      name: 'Shared Plugin',
+      description: 'Dynamic import plugin',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [{ address: 'plug.shared@1', contract: 'contracts/plug_shared@1' }],
+      resources: { isolation: 'shared', memoryMb: 32 },
+      permissions: ['fs.read:data/'],
+    }));
+    await writeFile(join(sharedDir, 'src', 'index.js'), `
+      export function createAdapter() {
+        return {
+          init(ctx) {
+            ctx.capabilities.registerHandler('plug.shared@1', ctx.moduleId, (payload) => ({ ok: true, mode: 'shared', payload }));
+            return { ok: true };
+          },
+          start() { return { ok: true }; },
+          stop() { return { ok: true }; },
+          health() { return { state: 'healthy', checkedAt: new Date().toISOString() }; }
+        };
+      }
+    `);
+
+    // 2. worker mode via WorkerIsolatedAdapter
+    const workerDir = join(dir, 'plug-worker');
+    await mkdir(join(workerDir, 'src'), { recursive: true });
+    await writeFile(join(workerDir, 'manifest.json'), JSON.stringify({
+      id: 'plug-worker',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      direction: 'tools',
+      name: 'Worker Plugin',
+      description: 'Dynamic worker plugin',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [{ address: 'plug.worker@1', contract: 'contracts/plug_worker@1' }],
+      resources: { isolation: 'worker', memoryMb: 48 },
+      permissions: [],
+    }));
+    await writeFile(join(workerDir, 'src', 'index.mjs'), `
+      import { parentPort } from 'node:worker_threads';
+      parentPort.on('message', (msg) => {
+        if (msg.op === 'init' || msg.op === 'start' || msg.op === 'stop') {
+          parentPort.postMessage({ id: msg.id, ok: true });
+          return;
+        }
+        if (msg.op === 'health') {
+          parentPort.postMessage({ id: msg.id, ok: true, value: { state: 'healthy', checkedAt: new Date().toISOString() } });
+          return;
+        }
+        if (msg.op === 'invoke') {
+          parentPort.postMessage({ id: msg.id, ok: true, value: { mode: 'worker', payload: msg.payload } });
+        }
+      });
+    `);
+
+    // 3. process mode via ProcessIsolatedAdapter
+    const procDir = join(dir, 'plug-proc');
+    await mkdir(join(procDir, 'src'), { recursive: true });
+    await writeFile(join(procDir, 'manifest.json'), JSON.stringify({
+      id: 'plug-proc',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      direction: 'agents',
+      name: 'Process Plugin',
+      description: 'Dynamic process plugin',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [{ address: 'plug.proc@1', contract: 'contracts/plug_proc@1' }],
+      resources: { isolation: 'process', memoryMb: 64 },
+      permissions: [],
+    }));
+    await writeFile(join(procDir, 'src', 'index.mjs'), `
+      process.on('message', (msg) => {
+        if (msg.op === 'init' || msg.op === 'start' || msg.op === 'stop') {
+          process.send({ id: msg.id, ok: true });
+          return;
+        }
+        if (msg.op === 'health') {
+          process.send({ id: msg.id, ok: true, value: { state: 'healthy', checkedAt: new Date().toISOString() } });
+          return;
+        }
+        if (msg.op === 'invoke') {
+          process.send({ id: msg.id, ok: true, value: { mode: 'process', payload: msg.payload } });
+        }
+      });
+    `);
+
+    const host = new BootstrapHost({
+      manifestsDirectory: 'examples/manifests',
+      autoStart: true,
+      ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 },
+    });
+    const watcher = new ModuleWatcher({ modulesDirectory: dir, host, autoStart: true });
+    const summary = await watcher.scan();
+    assert.equal(summary.failures.length, 0, JSON.stringify(summary.failures));
+    assert.equal(summary.registered.length, 3);
+
+    const rShared = await host.invokeCapability('plug.shared@1', { x: 1 });
+    assert.equal(rShared.ok, true);
+    if (rShared.ok) assert.deepEqual(rShared.value, { ok: true, mode: 'shared', payload: { x: 1 } });
+
+    const rWorker = await host.invokeCapability('plug.worker@1', { x: 2 });
+    assert.equal(rWorker.ok, true);
+    if (rWorker.ok) assert.deepEqual(rWorker.value, { mode: 'worker', payload: { x: 2 } });
+
+    const rProc = await host.invokeCapability('plug.proc@1', { x: 3 });
+    assert.equal(rProc.ok, true);
+    if (rProc.ok) assert.deepEqual(rProc.value, { mode: 'process', payload: { x: 3 } });
+
+    await host.stop();
+    watcher.stop();
+
+    // Missing lifecycle method fails explicitly
+    const brokenDir = join(dir, 'plug-broken');
+    await mkdir(join(brokenDir, 'src'), { recursive: true });
+    await writeFile(join(brokenDir, 'manifest.json'), JSON.stringify({
+      id: 'plug-broken',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      direction: 'knowledge',
+      name: 'Broken Lifecycle',
+      description: 'Missing health method',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [],
+      resources: { isolation: 'shared', memoryMb: 32 },
+      permissions: [],
+    }));
+    await writeFile(join(brokenDir, 'src', 'index.js'), 'export default { init: () => ({ ok: true }), start: () => ({ ok: true }), stop: () => ({ ok: true }) };');
+    const loader = new ModuleLoader();
+    await assert.rejects(() => loader.loadFromDirectory(brokenDir, { expectedId: 'plug-broken' }), /missing required lifecycle method "health\(\)"/i);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ModuleWatcher auto-registers modules, defers reload until explicit command, and removes deleted modules (D.4, D.6)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-watcher-'));
+  try {
+    const emptyManifestsDir = join(dir, '_empty_manifests');
+    const modulesDir = join(dir, 'modules');
+    await mkdir(emptyManifestsDir, { recursive: true });
+    await mkdir(modulesDir, { recursive: true });
+
+    const host = new BootstrapHost({
+      manifestsDirectory: emptyManifestsDir,
+      autoStart: true,
+      ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 },
+    });
+    await host.run();
+
+    const watcher = new ModuleWatcher({ modulesDirectory: modulesDir, host, autoStart: true });
+    const initial = await watcher.scan();
+    assert.equal(initial.registered.length, 0);
+
+    // Drop new module folder into modules/
+    const pluginDir = join(modulesDir, 'auto-echo');
+    await mkdir(join(pluginDir, 'src'), { recursive: true });
+    const manifestObj = {
+      id: 'auto-echo',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      direction: 'tools',
+      name: 'Auto Echo',
+      description: 'Auto discovered plugin',
+      lifecycle: ['init', 'start', 'stop', 'health'],
+      provides: [{ address: 'auto.echo@1', contract: 'contracts/auto_echo@1' }],
+      resources: { isolation: 'shared', memoryMb: 32 },
+      permissions: [],
+    };
+    await writeFile(join(pluginDir, 'manifest.json'), JSON.stringify(manifestObj));
+    await writeFile(join(pluginDir, 'src', 'index.js'), `
+      export default {
+        init(ctx) {
+          ctx.capabilities.registerHandler('auto.echo@1', ctx.moduleId, () => ({ ver: 'v1' }));
+          return { ok: true };
+        },
+        start() { return { ok: true }; },
+        stop() { return { ok: true }; },
+        health() { return { state: 'healthy', checkedAt: new Date().toISOString() }; }
+      };
+    `);
+
+    const scan1 = await watcher.scan();
+    assert.equal(scan1.failures.length, 0);
+    assert.equal(scan1.registered.length, 1);
+    assert.equal(host.registry.get('auto-echo')?.status, 'running');
+
+    // Modify manifest + code on disk -> watcher does NOT auto-reload until explicit command
+    await writeFile(join(pluginDir, 'manifest.json'), JSON.stringify({ ...manifestObj, version: '1.1.0' }));
+    await writeFile(join(pluginDir, 'src', 'index.js'), `
+      export default {
+        init(ctx) {
+          ctx.capabilities.registerHandler('auto.echo@1', ctx.moduleId, () => ({ ver: 'v2' }));
+          return { ok: true };
+        },
+        start() { return { ok: true }; },
+        stop() { return { ok: true }; },
+        health() { return { state: 'healthy', checkedAt: new Date().toISOString() }; }
+      };
+    `);
+    const scan2 = await watcher.scan();
+    assert.deepEqual(scan2.modified, ['auto-echo']);
+    assert.equal(watcher.hasPendingReload('auto-echo'), true);
+    assert.equal(host.registry.get('auto-echo')?.manifest.version, '1.0.0');
+
+    // Explicit reload updates version and handler
+    await watcher.reloadModule('auto-echo');
+    assert.equal(watcher.hasPendingReload('auto-echo'), false);
+    assert.equal(host.registry.get('auto-echo')?.manifest.version, '1.1.0');
+    const echoed = await host.invokeCapability('auto.echo@1', null);
+    assert.equal(echoed.ok, true);
+    if (echoed.ok) assert.deepEqual(echoed.value, { ver: 'v2' });
+
+    // Remove folder -> watcher stops and unregisters module
+    await rm(pluginDir, { recursive: true, force: true });
+    const scan3 = await watcher.scan();
+    assert.deepEqual(scan3.removed, ['auto-echo']);
+    assert.equal(host.registry.get('auto-echo'), undefined);
+    assert.throws(() => host.capabilities.resolve('auto.echo@1'), CapabilityUnavailableError);
+
+    watcher.stop();
+    await host.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('loadBootstrapConfig loads pluginsDirectory from config/bootstrap.example.json and validates it', async () => {
+  const cfg = await loadBootstrapConfig('config/bootstrap.example.json');
+  assert.ok(cfg.pluginsDirectory && cfg.pluginsDirectory.endsWith('/modules'));
+
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-cfg-plugins-'));
+  try {
+    const badPath = join(dir, 'bad.json');
+    await writeFile(badPath, JSON.stringify({
+      manifestsDirectory: 'examples/manifests',
+      pluginsDirectory: '',
+      autoStart: false,
+    }));
+    await assert.rejects(() => loadBootstrapConfig(badPath), /pluginsDirectory/i);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

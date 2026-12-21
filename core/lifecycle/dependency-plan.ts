@@ -75,7 +75,7 @@ export function planModuleLaunch(manifests: readonly ModuleManifest[]): Dependen
   }
 
   for (const manifest of manifests) {
-    for (const dependency of manifest.dependencies) {
+    for (const dependency of manifest.dependencies ?? []) {
       const target = byId.get(dependency.id);
       const isOptional = dependency.optional === true;
       if (target === undefined) {
@@ -124,7 +124,7 @@ export function planModuleLaunch(manifests: readonly ModuleManifest[]): Dependen
 
   // Propagate failed dependency status along topological order.
   for (const manifest of visited) {
-    for (const dependency of manifest.dependencies) {
+    for (const dependency of manifest.dependencies ?? []) {
       if (statuses.get(dependency.id) === 'failed') {
         const isOptional = dependency.optional === true;
         addReason(manifest.id, `Dependency ${dependency.id} failed`);

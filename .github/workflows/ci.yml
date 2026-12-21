@@ -193,7 +193,36 @@ jobs:
                 throw new Error(`Relayed event missing in Main diagnostics feed: ${JSON.stringify(feed)}`);
               }
 
-              console.log("Multi-process, security, journal, and event relay smoke check passed.");
+              // C.10: Verify SSE endpoint GET /api/events/stream returns 200 and delivers connected + live events.
+              const sseCtrl = new AbortController();
+              const sseRes = await fetch("http://127.0.0.1:3101/api/events/stream", {
+                headers: { authorization: `Bearer ${token}` },
+                signal: sseCtrl.signal,
+              });
+              if (sseRes.status !== 200 || !(sseRes.headers.get("content-type") || "").includes("text/event-stream")) {
+                throw new Error(`Expected SSE 200 text/event-stream, got ${sseRes.status}`);
+              }
+              const sseReader = sseRes.body.getReader();
+              const firstChunk = await sseReader.read();
+              const firstText = new TextDecoder().decode(firstChunk.value || new Uint8Array());
+              sseCtrl.abort();
+              if (!firstText.includes("event: connected")) {
+                throw new Error(`Expected SSE connected event, got: ${firstText}`);
+              }
+
+              // D.9: Verify directions & modules endpoints are live in multi-process mode.
+              const dirsRes = await fetch("http://127.0.0.1:3101/api/directions", { headers: authHeaders });
+              const dirsBody = await dirsRes.json();
+              if (!dirsRes.ok || !Array.isArray(dirsBody?.directions) || dirsBody.directions.length !== 7) {
+                throw new Error(`Expected 7 directions from /api/directions, got: ${JSON.stringify(dirsBody)}`);
+              }
+              const modsRes = await fetch("http://127.0.0.1:3101/api/modules", { headers: authHeaders });
+              const modsBody = await modsRes.json();
+              if (!modsRes.ok || !Array.isArray(modsBody?.modules) || !modsBody.modules.some((m) => m?.manifest?.id === "journal")) {
+                throw new Error(`Expected journal module in /api/modules, got: ${JSON.stringify(modsBody)}`);
+              }
+
+              console.log("Multi-process, security, journal, UI, SSE, directions/modules API, and event relay smoke check passed.");
             })().catch((err) => { console.error(err); process.exit(1); });
           '
 
@@ -202,3 +231,51 @@ jobs:
         env:
           ONECORE_API_TOKEN: ci-smoke-token
         run: npm run services -- stop
+
+      - name: Smoke test B.5 - disable journal keeps platform alive
+        env:
+          ONECORE_API_TOKEN: ci-smoke-token
+        run: |
+          node -e '
+            const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
+            const { tmpdir } = require("node:os");
+            const { join } = require("node:path");
+            const { spawn } = require("node:child_process");
+            const dir = mkdtempSync(join(tmpdir(), "ci-b5-"));
+            const cfgPath = join(dir, "bootstrap.json");
+            writeFileSync(cfgPath, JSON.stringify({
+              manifestsDirectory: "examples/manifests",
+              autoStart: true,
+              ports: { hub: 3190, mainServer: 3191, builder: 3192, runtime: 3193 },
+            }));
+            const child = spawn(process.execPath, ["dist/servers/main/index.js"], {
+              env: { ...process.env, BOOTSTRAP_CONFIG: cfgPath, HEALTH_CHECK_INTERVAL_MS: "0" },
+              stdio: "inherit",
+            });
+            (async () => {
+              for (let i = 0; i < 40; i++) {
+                try {
+                  const r = await fetch("http://127.0.0.1:3191/health");
+                  if (r.ok) break;
+                } catch {}
+                await new Promise(r => setTimeout(r, 100));
+              }
+              const headers = { "content-type": "application/json", authorization: "Bearer ci-smoke-token" };
+              const diag = await (await fetch("http://127.0.0.1:3191/api/capabilities/invoke", {
+                method: "POST", headers,
+                body: JSON.stringify({ requestId: "b5-1", address: "system.diagnostics@1", payload: null }),
+              })).json();
+              if (!diag.ok) throw new Error("system.diagnostics@1 failed without journal: " + JSON.stringify(diag));
+              const jRes = await (await fetch("http://127.0.0.1:3191/api/capabilities/invoke", {
+                method: "POST", headers,
+                body: JSON.stringify({ requestId: "b5-2", address: "journal.query@1", payload: {} }),
+              })).json();
+              if (jRes.ok !== false) throw new Error("Expected journal.query@1 unavailable when journal disabled");
+              console.log("B.5 smoke check passed: platform stays alive without journal.");
+            })()
+              .catch(err => { console.error(err); process.exitCode = 1; })
+              .finally(() => {
+                child.kill("SIGTERM");
+                rmSync(dir, { recursive: true, force: true });
+              });
+          '

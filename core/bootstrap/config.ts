@@ -52,7 +52,7 @@ export async function loadBootstrapConfig(path: string): Promise<BootstrapConfig
     throw new BootstrapError('manifestsDirectory must be a non-empty string');
   }
   if (typeof value.autoStart !== 'boolean') throw new BootstrapError('autoStart must be a boolean');
-  if (Object.keys(value).some(key => !['manifestsDirectory', 'additionalManifestDirectories', 'autoStart', 'ports', 'moduleConfigs'].includes(key))) {
+  if (Object.keys(value).some(key => !['manifestsDirectory', 'additionalManifestDirectories', 'pluginsDirectory', 'autoStart', 'ports', 'moduleConfigs'].includes(key))) {
     throw new BootstrapError('Bootstrap config contains unknown properties');
   }
 
@@ -62,6 +62,14 @@ export async function loadBootstrapConfig(path: string): Promise<BootstrapConfig
       throw new BootstrapError('additionalManifestDirectories must be an array of non-empty strings');
     }
     additionalManifestDirectories = value.additionalManifestDirectories.map(dir => resolve(dir));
+  }
+
+  let pluginsDirectory: string | undefined;
+  if (value.pluginsDirectory !== undefined) {
+    if (typeof value.pluginsDirectory !== 'string' || !value.pluginsDirectory) {
+      throw new BootstrapError('pluginsDirectory must be a non-empty string');
+    }
+    pluginsDirectory = resolve(value.pluginsDirectory);
   }
 
   let moduleConfigs: Record<string, Record<string, unknown>> | undefined;
@@ -75,6 +83,7 @@ export async function loadBootstrapConfig(path: string): Promise<BootstrapConfig
   return {
     manifestsDirectory: resolve(value.manifestsDirectory),
     ...(additionalManifestDirectories !== undefined ? { additionalManifestDirectories } : {}),
+    ...(pluginsDirectory !== undefined ? { pluginsDirectory } : {}),
     autoStart: value.autoStart,
     ports: resolvePorts(value.ports),
     ...(moduleConfigs !== undefined ? { moduleConfigs } : {}),

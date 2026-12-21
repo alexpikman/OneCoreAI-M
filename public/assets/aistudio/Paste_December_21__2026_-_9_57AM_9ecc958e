@@ -1,0 +1,970 @@
+Общие правила
+Не создавать параллельные механизмы (второй Module Registry, второй Capability Registry, второй Event Bus, второй Process Manager, вторую систему хранения сессий).
+
+Не добавлять доменные слова в core/. Запрещённые термины: agent, tool, model, project, playbook, memory, voice, GOD.
+
+Не добавлять импорты между модулями — только через контракты.
+
+Не добавлять импорты модулей в core/.
+
+Каждое изменение — с тестом.
+
+Каждое архитектурное решение — в документацию (ARCHITECTURE.md, README.md, PORTS.md, docs/SECURITY.md, docs/UI.md, docs/MODULE-FORMAT.md).
+
+CI (npm run check) должен быть зелёным после каждого пункта.
+
+Не трогать доменные модули (агенты, модели, инструменты, память, Builder Core) до Волны D.
+
+Не менять поведение существующих механизмов без явной необходимости.
+
+Не начинать следующую волну, пока предыдущая не завершена и CI не зелёный.
+
+Волна A · Закрыть остатки инфраструктуры
+A.1. Preview Proxy: закрыть P1-риск безопасности
+Проблема: в servers/all.ts Preview Proxy по умолчанию слушает 0.0.0.0, что обходит защиту внешнего доступа. При ONECORE_API_TOKEN не задан — запросы считаются авторизованными, и через внешний интерфейс можно получить доступ к API Main.
+
+Решение: Preview Proxy подчиняется тому же правилу, что и четыре сервиса: 127.0.0.1 по умолчанию, 0.0.0.0 только при явном PREVIEW_HOST=0.0.0.0 и заданном ONECORE_API_TOKEN. Без токена при 0.0.0.0 — ошибка старта с явным сообщением.
+
+Файлы:
+
+servers/all.ts — previewHost по умолчанию 127.0.0.1; 0.0.0.0 только при явном флаге и с токеном; при 0.0.0.0 без токена — ошибка старта.
+
+tests/servers/preview-proxy.test.ts (новый) — тесты: по умолчанию 127.0.0.1; 0.0.0.0 без токена — ошибка; 0.0.0.0 с токеном — стартует; запрос через Preview Proxy без токена к защищённому маршруту — 401.
+
+.github/workflows/ci.yml — шаг: Preview Proxy без токена не доступен с внешнего интерфейса.
+
+docs/SECURITY.md — обновить: Preview Proxy подчиняется тому же правилу, что и серверы.
+
+PORTS.md — обновить: Preview Proxy по умолчанию 127.0.0.1.
+
+Критерии готовности:
+
+Preview Proxy по умолчанию слушает 127.0.0.1.
+
+0.0.0.0 — только при явном флаге и с токеном.
+
+CI проверяет, что Preview Proxy без токена не доступен с внешнего интерфейса.
+
+Документация отражает фактическое поведение.
+
+Запреты: не ломать preview-прокси для dev-режима. Не менять поведение GET /health.
+
+A.2. Event Relay: подключить в штатный запуск
+Проблема: createHttpEventRelayTransport() реализован и протестирован, но не вызывается в точках запуска серверов. Межпроцессная шина не работает в штатной топологии.
+
+Решение: Event Relay подключается в штатном запуске всех четырёх серверов. Main — центральный узел Relay. HUB, Builder, Runtime — публикуют и подписываются через HTTP-транспорт к Main. Токен передаётся при каждом запросе.
+
+Файлы:
+
+servers/main/server.ts — создать EventBus с HTTP-транспортом (Relay-сервер), подключить createHttpEventRelayTransport().
+
+servers/hub/server.ts, servers/builder/server.ts, servers/runtime/server.ts — создать EventBus с HTTP-транспортом (Relay-клиент).
+
+servers/shared/event-relay.ts — при необходимости добавить клиентскую часть.
+
+tests/servers/event-integration.test.ts — тесты: событие из Runtime доставляется в Main; событие из Main доставляется в Runtime; correlationId / causationId сохраняются; ошибка доставки не роняет publisher; echo-циклы не возникают.
+
+.github/workflows/ci.yml — шаг: Event Relay работает в штатном запуске четырёх серверов.
+
+ARCHITECTURE.md — обновить таблицу «механизм → статус подключения».
+
+Критерии готовности:
+
+Event Relay подключён в штатном запуске всех четырёх серверов.
+
+Событие из Runtime доставляется в Main в многопроцессном режиме.
+
+Событие из Main доставляется в Runtime в многопроцессном режиме.
+
+correlationId / causationId сохраняются.
+
+Ошибка доставки не роняет publisher.
+
+CI проверяет Event Relay в штатном запуске.
+
+ARCHITECTURE.md обновлён.
+
+Запреты: не создавать вторую шину. Не добавлять доменные слова в core/event-bus/.
+
+A.3. File State Persistence: явно задокументировать in-memory
+Проблема: FileStatePersistence реализован, но BootstrapHost по умолчанию создаёт StateStore без файлового backend. В штатных точках запуска Main не передаётся FileStatePersistence.
+
+Решение: путь 2 — явно задокументировать in-memory.
+
+Файлы:
+
+ARCHITECTURE.md — явно зафиксировать: «StateStore по умолчанию — in-memory. Для персистентности — явно передать FileStatePersistence. Модули, которым нужна персистентность, объявляют это в манифесте».
+
+schemas/module-manifest.schema.json — добавить поле requiresPersistence: bool (опционально).
+
+tests/core-mechanisms.test.ts — тест: StateStore без FileStatePersistence не сохраняет состояние между перезапусками (ожидаемое поведение, задокументированное).
+
+Критерии готовности:
+
+ARCHITECTURE.md явно фиксирует in-memory по умолчанию.
+
+Тест на ожидаемое in-memory поведение.
+
+Поле requiresPersistence в схеме манифеста.
+
+A.4. ProcessIsolatedAdapter: тайм-аут и SIGKILL
+Проблема: stop() отправляет SIGTERM, но не дожидается подтверждённого завершения и не обеспечивает принудительное завершение зависшего дочернего процесса.
+
+Решение: SIGTERM → тайм-аут (по умолчанию 5 секунд) → SIGKILL. Логировать, если пришлось применить SIGKILL.
+
+Файлы:
+
+core/isolation/process-isolated-adapter.ts — stop(): SIGTERM, тайм-аут, SIGKILL.
+
+tests/core-mechanisms.test.ts — тест: дочерний процесс, игнорирующий SIGTERM, завершается через SIGKILL после тайм-аута.
+
+ARCHITECTURE.md — обновить: ProcessIsolatedAdapter.stop() использует SIGTERM → тайм-аут → SIGKILL.
+
+Критерии готовности:
+
+stop() дожидается завершения процесса.
+
+Зависший процесс завершается через SIGKILL после тайм-аута.
+
+Тайм-аут настраиваемый.
+
+Тесты покрывают оба сценария.
+
+ARCHITECTURE.md обновлён.
+
+Запреты: не менять поведение WorkerIsolatedAdapter.stop().
+
+A.5. Явно задокументировать ограничения memoryMb для Process
+Файлы:
+
+ARCHITECTURE.md — явно зафиксировать: «memoryMb применяется к Worker через resourceLimits; для Process — не применяется».
+
+schemas/module-manifest.schema.json — уточнить описание memoryMb.
+
+core/manifest/validate.ts — при валидации: если isolation: 'process' и memoryMb задан — предупреждение в лог.
+
+Критерии готовности:
+
+Документация явно фиксирует ограничение.
+
+Валидация манифеста предупреждает о несовместимости.
+
+Тест: манифест с isolation: 'process' и memoryMb — предупреждение.
+
+A.6. Явно задокументировать границы автоматического recovery
+Файлы:
+
+ARCHITECTURE.md — явно зафиксировать: «автоматический recovery — для unhealthy во время health check; для failed после аварийного завершения — ручной recover()».
+
+core/bootstrap/host.ts — комментарий в коде, объясняющий границу.
+
+Критерии готовности:
+
+Документация явно фиксирует границу.
+
+Комментарий в коде.
+
+A.7. Таблица «механизм → статус подключения» в ARCHITECTURE.md
+Файлы:
+
+ARCHITECTURE.md — добавить таблицу:
+
+Механизм	Реализован	Подключён штатно
+HTTP Authentication	Да	Да
+Anonymous Principal	Да	Да
+Worker Isolation	Да	Нет (механизм готов, доменные модули не используют)
+Process Isolation	Да	Нет
+Event Relay	Да	Да (после A.2)
+File State Persistence	Да	Нет (in-memory по умолчанию, после A.3)
+HUB Lock	Да	Да
+Health Monitoring	Да	Да
+Recovery	Да	Частично (только unhealthy)
+Preview Proxy	Да	Да (после A.1)
+Критерии готовности:
+
+Таблица отражает фактическое состояние.
+
+Обновляется при каждом изменении статуса.
+
+Волна B · Первый функциональный модуль
+Важно: Волна B начинается только после завершения Волны A и зелёного CI.
+
+B.1. Выбор первого модуля
+Рекомендация: journal — журнал действий и событий.
+
+Почему journal:
+
+Инфраструктурный, не доменный.
+
+Не требует Model Router, Policy Engine, персистентного StateStore (пишет в свой файл, как HUB).
+
+Не выполняет действия от имени агента — не требует Policy Gate.
+
+Использует Event Bus — проверяет, что Event Relay работает.
+
+Использует Capability Registry — проверяет, что регистрация возможности работает.
+
+Использует Lifecycle — проверяет, что модуль встаёт в систему.
+
+Использует ConfigProvider — проверяет, что конфигурация модуля работает.
+
+B.2. Манифест модуля journal
+Файлы:
+
+modules/journal/manifest.json (новый) — манифест модуля:
+
+json
+{
+  "id": "journal",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "journal",
+  "name": "Action Journal",
+  "description": "Журнал действий и событий платформы",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "provides": [
+    { "address": "journal.record@1", "contract": "contracts/journal_record@1" },
+    { "address": "journal.query@1", "contract": "contracts/journal_query@1" }
+  ],
+  "requires": [
+    { "address": "state.store@1", "optional": false },
+    { "address": "events.bus@1", "optional": true }
+  ],
+  "resources": { "isolation": "shared", "memoryMb": 64 },
+  "permissions": []
+}
+modules/journal/contracts/journal_record@1.ts (новый) — контракт:
+
+typescript
+export interface JournalRecordV1 {
+  record(entry: JournalEntry): Promise<RecordResult>;
+}
+
+export interface JournalEntry {
+  timestamp: string;
+  moduleId: string;
+  action: string;
+  correlationId?: string;
+  causationId?: string;
+  payload: unknown;
+  severity: 'info' | 'warning' | 'error';
+}
+
+export interface RecordResult {
+  recordId: string;
+  stored: boolean;
+}
+modules/journal/contracts/journal_query@1.ts (новый) — контракт:
+
+typescript
+export interface JournalQueryV1 {
+  query(filter: JournalFilter): Promise<JournalQueryResult>;
+}
+
+export interface JournalFilter {
+  moduleId?: string;
+  action?: string;
+  correlationId?: string;
+  from?: string;
+  to?: string;
+  severity?: 'info' | 'warning' | 'error';
+  limit?: number;
+}
+
+export interface JournalQueryResult {
+  entries: JournalEntry[];
+  total: number;
+}
+Критерии готовности:
+
+Манифест валиден по схеме.
+
+Контракты типизированы.
+
+Модуль зарегистрирован в Module Registry.
+
+Capability journal.record@1 и journal.query@1 зарегистрированы в Capability Registry.
+
+B.3. Реализация модуля journal
+Файлы:
+
+modules/journal/src/index.ts — точка входа, lifecycle.
+
+modules/journal/src/store.ts — файловое хранилище журнала (атомарная запись, уникальные temp-файлы, lockfile).
+
+modules/journal/src/config.ts — схема конфигурации модуля.
+
+modules/journal/tests/journal.test.ts — тесты: запись, чтение, фильтрация, персистентность, health, lifecycle.
+
+Критерии готовности:
+
+Модуль реализует init, start, stop, health.
+
+Capability journal.record@1 и journal.query@1 работают.
+
+Журнал сохраняется на диск и восстанавливается при перезапуске.
+
+Тесты покрывают все сценарии.
+
+B.4. Интеграция модуля в штатный запуск
+Файлы:
+
+servers/main/index.ts — зарегистрировать journal в BootstrapHost.
+
+config/bootstrap.example.json — добавить конфигурацию journal.
+
+.github/workflows/ci.yml — шаг: в multi-process smoke-тесте проверить, что journal.record@1 и journal.query@1 доступны через POST /api/capabilities/invoke.
+
+ARCHITECTURE.md — обновить таблицу «механизм → статус подключения».
+
+Критерии готовности:
+
+journal зарегистрирован в штатном запуске Main.
+
+Capability journal.record@1 и journal.query@1 доступны через Capability API.
+
+CI проверяет доступность capability в multi-process режиме.
+
+ARCHITECTURE.md обновлён.
+
+B.5. Проверка модульности
+Файлы:
+
+tests/architecture/invariants.test.ts — добавить проверку:
+
+journal не импортирует другие модули;
+
+core/ не импортирует journal;
+
+journal зарегистрирован через манифест, а не через прямой импорт в core/.
+
+.github/workflows/ci.yml — шаг: smoke-тест «выключи journal — платформа жива».
+
+Критерии готовности:
+
+journal не нарушает архитектурные инварианты.
+
+Smoke-тест «выключи journal — платформа жива» проходит.
+
+journal.record@1 / journal.query@1 помечаются unavailable при остановке модуля.
+
+Волна C · Интерфейс-пульт и реалтайм
+Важно: Волна C начинается только после завершения Волны B и зелёного CI.
+
+C.1. Решение: веб-UI в Main
+Решение: первый реальный интерфейс — веб-UI на React, встроенный в Main как статический ресурс. Не Tauri, не Desktop Control Center. Веб-UI доступен по http://127.0.0.1:3101/ui/ и использует тот же API Token, что и остальные маршруты.
+
+Принципы:
+
+UI — слой адаптеров над Capability API. UI не импортирует модули, не знает их внутреннее устройство.
+
+UI работает через POST /api/capabilities/invoke и GET /api/capabilities.
+
+UI — статический ресурс, встроенный в Main. Не отдельный сервер.
+
+Файлы:
+
+ARCHITECTURE.md — зафиксировать решение: веб-UI в Main.
+
+docs/UI.md (новый) — описание UI.
+
+C.2. Архитектура веб-UI
+Структура:
+
+ui/ (новый каталог) — исходники React-приложения.
+
+ui/src/ — компоненты, хуки, API-клиент.
+
+ui/public/ — статические ресурсы.
+
+ui/vite.config.ts — конфигурация сборки.
+
+ui/package.json — зависимости (React, Vite, TypeScript).
+
+servers/main/static/ — собранные ресурсы UI.
+
+servers/main/server.ts — маршрут GET /ui/* отдаёт статические ресурсы.
+
+API-клиент UI:
+
+ui/src/api/client.ts — обёртка над fetch с токеном.
+
+ui/src/api/capabilities.ts — вызовы POST /api/capabilities/invoke, GET /api/capabilities.
+
+ui/src/api/diagnostics.ts — вызовы GET /api/diagnostics/health, GET /status.
+
+ui/src/api/events.ts — подписка на поток событий (SSE).
+
+Критерии готовности:
+
+UI собирается через npm run build:ui.
+
+UI доступен по http://127.0.0.1:3101/ui/.
+
+UI использует API Token (если задан).
+
+C.3. Поток событий для интерфейса (реалтайм)
+Решение: SSE (Server-Sent Events) — однонаправленный поток от сервера к интерфейсу. Проще, чем WebSocket, достаточно для реалтайма.
+
+Файлы:
+
+servers/main/sse.ts (новый) — SSE-endpoint GET /api/events/stream.
+
+servers/main/server.ts — подключить SSE-endpoint.
+
+servers/main/sse.ts — каркас публикует события о себе: «модуль зарегистрирован», «модуль запущен», «модуль упал», «возможность зарегистрирована», «возможность недоступна».
+
+ui/src/api/events.ts — подписка на SSE-поток.
+
+ui/src/hooks/useEventStream.ts — хук для подписки и обновления частей экрана.
+
+tests/servers/sse.test.ts — тесты: SSE-endpoint отдаёт события; событие из каркаса доставляется в SSE-поток; интерфейс получает событие.
+
+.github/workflows/ci.yml — шаг: SSE-endpoint доступен, событие доставляется.
+
+Критерии готовности:
+
+SSE-endpoint GET /api/events/stream работает.
+
+Каркас публикует события о себе в SSE-поток.
+
+Интерфейс подписывается и получает события.
+
+Интерфейс обновляет части экрана при событии.
+
+Индикатор связи: «связь жива» / «связь потеряна».
+
+CI проверяет SSE.
+
+C.4. Экран «Направления»
+Файлы:
+
+ui/src/pages/Directions.tsx — экран направлений.
+
+ui/src/components/DirectionCard.tsx — карточка направления.
+
+Что показывает:
+
+Список направлений: агенты, модели, инструменты, оркестрация, знания, память, журнал.
+
+Каждое направление — карточка: сколько модулей, какие статусы, что умеет.
+
+Нажал на направление — открылся список модулей этого направления.
+
+Критерии готовности:
+
+UI показывает список направлений.
+
+UI показывает модули по направлениям.
+
+UI обновляется в реальном времени при событии.
+
+C.5. Экран «Модули»
+Файлы:
+
+ui/src/pages/Modules.tsx — экран модулей.
+
+ui/src/components/ModuleCard.tsx — карточка модуля.
+
+ui/src/components/ModuleActions.tsx — кнопки управления.
+
+Что показывает:
+
+Список модулей: имя, версия, статус, что умеет, что требует.
+
+Кнопки: «Добавить модуль», «Включить», «Выключить», «Перезагрузить», «Удалить».
+
+Нажал «Добавить модуль» — открылось окно: выбери файлы модуля, система проверила, показала, вшила.
+
+Критерии готовности:
+
+UI показывает список модулей.
+
+UI позволяет управлять модулями.
+
+UI обновляется в реальном времени при событии.
+
+C.6. Экран «Модуль»
+Файлы:
+
+ui/src/pages/ModuleDetail.tsx — карточка модуля.
+
+ui/src/components/ModuleCapabilities.tsx — возможности модуля.
+
+ui/src/components/ModuleSettings.tsx — настройки модуля.
+
+ui/src/components/ModuleLogs.tsx — логи модуля.
+
+Что показывает:
+
+Что умеет, что требует, какие настройки, какие данные, какие ошибки, какие логи.
+
+Кнопки: «Включить», «Выключить», «Перезагрузить», «Настройки», «Удалить».
+
+Критерии готовности:
+
+UI показывает карточку модуля.
+
+UI позволяет управлять модулем.
+
+UI показывает ошибки и логи.
+
+C.7. Экран «Возможности»
+Файлы:
+
+ui/src/pages/Capabilities.tsx — экран возможностей.
+
+ui/src/components/CapabilityCard.tsx — карточка возможности.
+
+ui/src/components/CapabilityInvoke.tsx — форма вызова возможности.
+
+Что показывает:
+
+Список возможностей: адрес, версия, кто предоставляет, статус.
+
+Форма вызова: выбрать адрес, ввести JSON, получить JSON-ответ.
+
+История вызовов (локально в UI).
+
+Критерии готовности:
+
+UI показывает список возможностей.
+
+UI позволяет вызвать возможность через POST /api/capabilities/invoke.
+
+UI показывает результат вызова.
+
+C.8. Экран «Журнал»
+Файлы:
+
+ui/src/pages/Journal.tsx — экран журнала.
+
+ui/src/components/JournalFilter.tsx — фильтры.
+
+ui/src/components/JournalEntry.tsx — одна запись журнала.
+
+Что показывает:
+
+Список записей журнала с фильтрацией.
+
+Пагинация.
+
+Детали записи.
+
+Критерии готовности:
+
+UI показывает журнал с фильтрацией.
+
+UI вызывает journal.query@1 через Capability API.
+
+C.9. Интеграция UI в Main
+Файлы:
+
+servers/main/server.ts — маршрут GET /ui/* отдаёт статические ресурсы из servers/main/static/; GET /ui перенаправляет на GET /ui/.
+
+servers/main/static/ — собранные ресурсы UI.
+
+package.json — скрипт npm run build:ui.
+
+.github/workflows/ci.yml — шаг: сборка UI, проверка, что GET /ui/ возвращает 200.
+
+Критерии готовности:
+
+GET /ui/ возвращает 200 и HTML.
+
+GET /ui/* отдаёт статические ресурсы.
+
+UI использует API Token (если задан).
+
+CI проверяет сборку UI и доступность GET /ui/.
+
+Запреты: не создавать отдельный сервер для UI. Не импортировать UI в core/.
+
+C.10. Проверка UI в CI
+Файлы:
+
+.github/workflows/ci.yml — шаг: после запуска Main проверить:
+
+GET /ui/ — 200;
+
+GET /ui/ содержит HTML с корневым элементом;
+
+GET /api/capabilities — 200 (с токеном);
+
+POST /api/capabilities/invoke с journal.query@1 — 200 (с токеном);
+
+SSE-endpoint GET /api/events/stream — 200.
+
+Критерии готовности:
+
+CI проверяет доступность UI.
+
+CI проверяет, что UI может вызвать capability.
+
+CI проверяет SSE.
+
+CI падает, если UI не доступен или capability не вызывается.
+
+C.11. Документация UI
+Файлы:
+
+docs/UI.md (новый) — описание UI: как запустить, как собрать, какие экраны, какие API использует.
+
+README.md — добавить раздел «Интерфейс».
+
+ARCHITECTURE.md — добавить раздел «UI».
+
+Критерии готовности:
+
+Документация описывает UI.
+
+Новый разработчик может собрать и запустить UI по документации.
+
+Волна D · Плагинная архитектура
+Важно: Волна D начинается только после завершения Волны C и зелёного CI.
+
+D.1. Решение: каркас — хост плагинов
+Решение: Main — хост плагинов. Модуль — набор файлов в каталоге modules/<id>/. Каркас обнаруживает, читает, проверяет, загружает, регистрирует, запускает. Без ручной регистрации в Main. Без пересборки. Без изменения каркаса.
+
+Файлы:
+
+ARCHITECTURE.md — зафиксировать: Main — хост плагинов; модуль — набор файлов; каркас не содержит знаний о модулях.
+
+docs/MODULE-FORMAT.md (новый) — строгая инструкция для создания плагина.
+
+D.2. Формат модуля
+Структура каталога:
+
+text
+<module-id>/
+  manifest.json          # обязательно
+  contracts/             # обязательно, если есть capability
+    <address>.ts
+  src/
+    index.ts             # обязательно
+    config.ts            # обязательно
+    store.ts             # опционально
+  data/                  # опционально
+  tests/                 # обязательно
+    <module-id>.test.ts
+Манифест:
+
+json
+{
+  "id": "knowledge-base",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "knowledge",
+  "name": "Knowledge Base",
+  "description": "Система знаний для агентов",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "provides": [
+    { "address": "knowledge.query@1", "contract": "contracts/knowledge_query@1" }
+  ],
+  "requires": [
+    { "address": "state.store@1", "optional": false }
+  ],
+  "resources": { "isolation": "shared", "memoryMb": 128 },
+  "permissions": ["fs.read:data/", "fs.write:data/"]
+}
+Правила:
+
+id — уникальный, совпадает с именем каталога.
+
+version — semver.
+
+apiVersion — версия API каркаса.
+
+direction — одно из семи направлений.
+
+lifecycle — какие методы реализует модуль.
+
+provides — какие capability предоставляет. Адрес вида domain.action@version.
+
+requires — какие capability требует. optional: true — модуль работает без них в деградированном режиме.
+
+resources.isolation — shared, worker или process.
+
+permissions — права на файлы, сеть, процессы.
+
+Файлы:
+
+docs/MODULE-FORMAT.md — описать формат: структура, манифест, контракты, точка входа, конфигурация, тесты.
+
+schemas/module-manifest.schema.json — расширить: apiVersion, direction, permissions, requiresPersistence.
+
+core/manifest/validate.ts — валидация по расширенной схеме.
+
+Критерии готовности:
+
+docs/MODULE-FORMAT.md описывает формат.
+
+Схема манифеста расширена.
+
+Валидация проверяет новые поля.
+
+Тест: манифест с новыми полями валиден.
+
+D.3. Таблица «направление → процесс»
+Решение: каркас знает, куда загружать модуль, по направлению. Это явная таблица, а не автоматическое понимание.
+
+Таблица:
+
+text
+agents        → runtime
+models        → runtime
+tools         → runtime
+orchestration → runtime
+knowledge     → main
+memory        → hub
+journal       → main
+Файлы:
+
+core/direction-registry/direction-registry.ts (новый) — хранит таблицу «направление → процесс».
+
+core/direction-registry/types.ts (новый) — типы.
+
+tests/core-mechanisms.test.ts — тест: модуль направления agents загружается в Runtime; модуль направления knowledge — в Main; модуль направления memory — в HUB.
+
+ARCHITECTURE.md — зафиксировать таблицу.
+
+Критерии готовности:
+
+Таблица «направление → процесс» реализована.
+
+Каркас использует таблицу при загрузке модуля.
+
+Тест покрывает все направления.
+
+ARCHITECTURE.md обновлён.
+
+D.4. Файловый watcher
+Решение: watcher следит за modules/, при появлении нового manifest.json запускает загрузку. Перезагрузка — по явной команде, не автоматически.
+
+Файлы:
+
+core/module-loader/watcher.ts (новый) — следит за modules/; при появлении нового манифеста — валидирует, регистрирует, запускает; при изменении — перерегистрирует (по явной команде); при удалении — останавливает, снимает с регистрации.
+
+servers/main/index.ts — подключить watcher.
+
+tests/core-mechanisms.test.ts — тест: новый модуль в modules/ обнаруживается watcher; модуль регистрируется, запускается.
+
+ARCHITECTURE.md — обновить: watcher — часть загрузки модулей.
+
+Критерии готовности:
+
+Watcher обнаруживает новый модуль.
+
+Модуль регистрируется, запускается.
+
+Перезагрузка — по явной команде.
+
+Тест покрывает обнаружение и загрузку.
+
+ARCHITECTURE.md обновлён.
+
+D.5. Динамическая загрузка кода
+Решение: каркас загружает код модуля через import() (для isolation: shared), new Worker() (для isolation: worker), fork() (для isolation: process).
+
+Файлы:
+
+core/module-loader/loader.ts (новый) — загрузка кода модуля: import(), worker, process; проверка, что класс реализует lifecycle; проверка, что методы capability соответствуют контрактам.
+
+servers/main/index.ts — использовать loader.
+
+tests/core-mechanisms.test.ts — тест: модуль загружается через import(); модуль загружается через worker; модуль загружается через process.
+
+ARCHITECTURE.md — обновить: динамическая загрузка кода.
+
+Критерии готовности:
+
+Код модуля загружается через import(), worker или process.
+
+Проверка lifecycle и контрактов.
+
+Тест покрывает все три режима.
+
+ARCHITECTURE.md обновлён.
+
+D.6. Автоматическая регистрация
+Решение: модуль регистрируется автоматически при обнаружении манифеста. Без ручной регистрации в servers/main/index.ts.
+
+Файлы:
+
+servers/main/index.ts — убрать ручную регистрацию модулей; использовать watcher + loader + автоматическую регистрацию.
+
+tests/core-mechanisms.test.ts — тест: модуль регистрируется автоматически при появлении в modules/.
+
+ARCHITECTURE.md — обновить: автоматическая регистрация.
+
+Критерии готовности:
+
+Модуль регистрируется автоматически.
+
+Ручная регистрация в Main убрана.
+
+Тест покрывает автоматическую регистрацию.
+
+ARCHITECTURE.md обновлён.
+
+D.7. Проверка совместимости версии API каркаса
+Файлы:
+
+core/module-loader/loader.ts — проверить apiVersion модуля; если несовместим — ошибка загрузки с явным сообщением.
+
+tests/core-mechanisms.test.ts — тест: модуль с несовместимым apiVersion — ошибка загрузки.
+
+ARCHITECTURE.md — обновить: проверка совместимости.
+
+Критерии готовности:
+
+Проверка apiVersion при загрузке.
+
+Ошибка загрузки при несовместимости.
+
+Тест покрывает сценарий.
+
+ARCHITECTURE.md обновлён.
+
+D.8. Безопасность загрузки
+Файлы:
+
+core/module-loader/loader.ts — проверить permissions манифеста; если модуль запрашивает права, которые каркас не может дать — ошибка загрузки.
+
+tests/core-mechanisms.test.ts — тест: модуль с недопустимыми правами — ошибка загрузки.
+
+ARCHITECTURE.md — обновить: безопасность загрузки — декларативная проверка.
+
+Критерии готовности:
+
+Проверка permissions при загрузке.
+
+Ошибка загрузки при недопустимых правах.
+
+Тест покрывает сценарий.
+
+ARCHITECTURE.md обновлён.
+
+D.9. API для загрузки модуля через интерфейс
+Файлы:
+
+servers/main/server.ts — endpoint POST /api/modules/upload: принять файлы модуля, проверить, показать, что модуль умеет, спросить подтверждение, вшить.
+
+servers/main/server.ts — endpoint POST /api/modules/:id/reload: перезагрузить модуль.
+
+servers/main/server.ts — endpoint POST /api/modules/:id/stop: остановить модуль.
+
+servers/main/server.ts — endpoint POST /api/modules/:id/start: запустить модуль.
+
+servers/main/server.ts — endpoint DELETE /api/modules/:id: удалить модуль.
+
+servers/main/server.ts — endpoint GET /api/modules: список модулей.
+
+servers/main/server.ts — endpoint GET /api/modules/:id: карточка модуля.
+
+servers/main/server.ts — endpoint GET /api/directions: список направлений.
+
+servers/main/server.ts — endpoint GET /api/directions/:direction/modules: модули направления.
+
+tests/servers/main-server.test.ts — тесты всех endpoint.
+
+docs/UI.md — описать API для UI.
+
+Критерии готовности:
+
+API для загрузки модуля через интерфейс работает.
+
+API для управления модулем работает.
+
+API для направлений работает.
+
+Тесты покрывают все endpoint.
+
+docs/UI.md обновлён.
+
+D.10. UI для загрузки и управления модулями
+Файлы:
+
+ui/src/pages/Modules.tsx — экран модулей с кнопкой «Добавить модуль».
+
+ui/src/components/ModuleUpload.tsx — окно загрузки модуля: выбор файлов, проверка, показ, подтверждение.
+
+ui/src/components/ModuleActions.tsx — кнопки управления.
+
+ui/src/pages/ModuleDetail.tsx — карточка модуля.
+
+ui/src/pages/Directions.tsx — экран направлений.
+
+Критерии готовности:
+
+UI позволяет загрузить модуль через интерфейс.
+
+UI показывает, что модуль умеет, до подтверждения.
+
+UI позволяет управлять модулем.
+
+UI показывает направления и модули по направлениям.
+
+UI обновляется в реальном времени при событии.
+
+D.11. Документация плагинной архитектуры
+Файлы:
+
+docs/MODULE-FORMAT.md — строгая инструкция для создания плагина.
+
+docs/PLUGIN-ARCHITECTURE.md (новый) — описание плагинной архитектуры: каркас — хост, модуль — плагин, автоматическое обнаружение, загрузка, регистрация.
+
+ARCHITECTURE.md — обновить: плагинная архитектура.
+
+README.md — добавить раздел «Плагины».
+
+Критерии готовности:
+
+Документация описывает плагинную архитектуру.
+
+Новый разработчик может создать плагин по документации.
+
+Порядок выполнения
+Волна A (A.1 → A.7). CI зелёный. PR.
+
+Волна B (B.1 → B.5). CI зелёный. PR.
+
+Волна C (C.1 → C.11). CI зелёный. PR.
+
+Волна D (D.1 → D.11). CI зелёный. PR.
+
+Формат отчёта по каждой волне
+В PR описать:
+
+Что сделано.
+
+Какие критерии готовности выполнены (списком).
+
+Какие тесты добавлены.
+
+Какие архитектурные решения приняты.
+
+Какие файлы изменены.
+
+Результат CI.
+
+Запреты общего характера
+Не создавать параллельные механизмы.
+
+Не добавлять доменные слова в core/.
+
+Не добавлять импорты между модулями.
+
+Не добавлять импорты модулей в core/.
+
+Не трогать доменные модули (агенты, модели, инструменты, память, Builder Core) до Волны D.
+
+Не менять поведение существующих механизмов без явной необходимости.
+
+Не начинать следующую волну, пока предыдущая не завершена и CI не зелёный.
+
+Не создавать отдельный сервер для UI.
+
+Не импортировать UI в core/.
+
+UI не импортирует модули напрямую — только через Capability API.

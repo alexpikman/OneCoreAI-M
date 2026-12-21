@@ -87,6 +87,11 @@
 | Preview Proxy | Да | Да (`127.0.0.1` по умолчанию; `0.0.0.0` только с `ONECORE_API_TOKEN`) |
 | Action Journal (`modules/journal/`) | Да | Да (`journal.record@1`, `journal.query@1`, зарегистрирован через манифест) |
 | Web UI (`ui/` → `servers/main/static/`) | Да | Да (`Main` отдаёт `/ui/` без отдельного сервера) |
+| SSE Real-time Stream (`servers/main/sse.ts`) | Да | Да (`GET /api/events/stream`, события жизненного цикла ядра) |
+| Direction Registry (`core/direction-registry/`) | Да | Да (`config/directions.json`, маршрутизация 7 направлений → контуры) |
+| Dynamic Module Loader (`core/module-loader/loader.ts`) | Да | Да (`import()`, `Worker`, `fork()`, проверка `apiVersion` и `permissions`) |
+| Module Watcher (`core/module-loader/watcher.ts`) | Да | Да (подключён к `pluginsDirectory` в `Main` и `servers/all.ts`) |
+| Plugin Upload & Lifecycle API (`servers/main/server.ts`) | Да | Да (`/api/directions*`, `/api/modules*`) |
 
 ## 9. Гейт готовности к Блоку B (первый функциональный модуль)
 - [x] **A.1:** Preview Proxy закрыт (`127.0.0.1` по умолчанию, `0.0.0.0` только с токеном).
@@ -98,11 +103,19 @@
 - [x] **A.7:** Таблица «механизм → статус подключения» добавлена.
 - [x] **B.1–B.5:** Инфраструктурный модуль `journal` реализован (`contracts/journal_record@1.ts`, `contracts/journal_query@1.ts`, `modules/journal/`), подключён через манифест и проверен архитектурными тестами (`CI-8`).
 
-## 10. Встроенный веб-интерфейс (UI)
+## 10. Встроенный веб-интерфейс (UI) и реалтайм (SSE)
 - **Размещение:** исходники в `ui/` (React 19 + TypeScript + Vite + Tailwind CSS v4), результат сборки — статика в `servers/main/static/`.
 - **Раздача:** `Main` обслуживает `GET /ui` (`302` → `/ui/`) и `GET /ui/*` через `servers/main/static-ui.ts` с проверкой path traversal и корректными `content-type`. Отдельный сервер для UI не создаётся.
-- **Граница безопасности:** статическая оболочка (`/ui/`, JS/CSS) доступна без токена, тогда как все API-эндпоинты (`/status`, `/api/*`) по-прежнему защищаются `ONECORE_API_TOKEN`. При HTTP `401` интерфейс запрашивает токен у пользователя и хранит его только в `localStorage` браузера.
-- **Экраны:** «Обзор платформы» (`/status`, `/api/diagnostics/health`, `/api/capabilities`, `journal.query@1`), «Журнал» (`journal.query@1`, `journal.record@1`), «Возможности» (`GET /api/capabilities`, `POST /api/capabilities/invoke`). Подробности — `docs/UI.md`.
+- **Граница безопасности:** статическая оболочка (`/ui/`, JS/CSS) доступна без токена, тогда как все API-эндпоинты (`/status`, `/api/*`, `/api/events/stream`) по-прежнему защищаются `ONECORE_API_TOKEN`. При HTTP `401` интерфейс запрашивает токен у пользователя и хранит его только в `localStorage` браузера.
+- **Реалтайм (SSE):** `GET /api/events/stream` (`servers/main/sse.ts`) транслирует события `EventBus` (включая `module.registered`, `module.started`, `module.stopped`, `module.failed`, `capability.registered`, `capability.unavailable`). В шапке UI отображается статус подключения («связь жива» / «связь потеряна»).
+- **Экраны:** «Обзор платформы» (`/status`, `/api/diagnostics/health`, `/api/capabilities`, `journal.query@1`), «Направления», «Модули» и карточка «Модуль», «Возможности» (`POST /api/capabilities/invoke`), «Журнал» (`journal.query@1`, `journal.record@1`). Подробности — `docs/UI.md`.
 
+## 11. Плагинная архитектура (Волна D)
+- **Модель хоста (D.1):** сервер `Main` (`3101`) является хостом плагинов. Модуль представляет собой каталог `modules/<id>/` (`manifest.json`, `contracts/`, `src/`, `tests/`). Каркас обнаруживает, проверяет, загружает, регистрирует и запускает новые модули автоматически без изменения кода `Main` и без пересборки ядра.
+- **Формат манифеста (D.2):** расширен опциональными полями `direction`, `lifecycle`, `requires` (`{ address, optional? }`), `requiresPersistence`, а `provides` принимает как `{ name, version }`, так и `{ address, contract }`. Спецификация — `docs/MODULE-FORMAT.md` и `schemas/module-manifest.schema.json`.
+- **Таблица направлений (D.3):** `core/direction-registry/` (привязки вынесены в декларативный `config/directions.json`, чтобы в `core/` не появлялись доменные слова `CI-1`): `agents → runtime`, `models → runtime`, `tools → runtime`, `orchestration → runtime`, `knowledge → main`, `memory → hub`, `journal → main`.
+- **Обнаружение и перезагрузка (D.4, D.6):** `ModuleWatcher` (`core/module-loader/watcher.ts`) сканирует `pluginsDirectory` (`./modules` в `config/bootstrap.example.json`) при старте и отслеживает изменения на диске. Новые модули регистрируются и запускаются автоматически; изменение существующего модуля помечается (`pendingReload`), а перезагрузка выполняется только по явной команде (`POST /api/modules/:id/reload`). Удаление каталога останавливает модуль и снимает его с регистрации.
+- **Динамическая загрузка и проверки (D.5, D.7, D.8):** `ModuleLoader` (`core/module-loader/loader.ts`) поддерживает три режима изоляции: динамический `import()` (`shared`), `WorkerIsolatedAdapter` (`worker`) и `ProcessIsolatedAdapter` (`process`). Перед активацией проверяются: (1) SemVer-совместимость `apiVersion` с хостом (`checkContractCompatibility`), (2) декларативные `permissions` (deny-by-default для опасных/неизвестных прав и обхода путей), (3) наличие всех требуемых методов `lifecycle` и регистрация обработчиков для всех объявленных `provides` capabilities.
+- **HTTP API и UI (D.9, D.10):** эндпоинты `/api/directions*`, `/api/modules*` и `POST /api/modules/upload` (два этапа: проверка/превью при `confirm: false` и установка при `confirm: true`) интегрированы с экранами «Направления», «Модули» и «Модуль» в `/ui/`. Подробности — `docs/PLUGIN-ARCHITECTURE.md`.
 
 
