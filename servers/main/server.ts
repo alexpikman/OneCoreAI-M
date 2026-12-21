@@ -510,7 +510,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       sendJson(response, 200, { service: 'main', status: 'online' });
       return;
     }
-    const requestOrigin = request.headers.origin;
+    const requestOrigin = request.headers?.origin;
     const allowedBuilderOrigin = typeof requestOrigin === 'string' && trustedBuilderOrigins.includes(requestOrigin);
     if (allowedBuilderOrigin) {
       response.setHeader('access-control-allow-origin', requestOrigin);
