@@ -35,11 +35,6 @@ export function projectHomeHtml(initialProjectId = ''): string {
     --left-width: 240px;
     --right-width: 260px;
 
-    --accent-teal: #68c9bd;
-    --accent-violet: #a78be8;
-    --brand-gradient: linear-gradient(118deg, #72cfc2 0%, #8298ed 52%, #ad8de8 100%);
-    --brand-gradient-soft: linear-gradient(118deg, rgba(114,207,194,.17), rgba(130,152,237,.14) 52%, rgba(173,141,232,.16));
-    --shadow-soft: 0 12px 34px rgba(72, 105, 132, .09);
   }
 
   :root[data-theme="dark"] {
@@ -467,7 +462,7 @@ export function projectHomeHtml(initialProjectId = ''): string {
   }
 
   body { background: radial-gradient(ellipse at 4% 0%, rgba(112,207,194,.15), transparent 32%), radial-gradient(ellipse at 96% 5%, rgba(167,139,232,.14), transparent 34%), var(--bg); }
-  .topbar { background: rgba(255,255,255,.82); backdrop-filter: blur(18px); }
+  .topbar { background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(18px); }
   .block-card { box-shadow: var(--shadow-soft); border-color: rgba(190,211,218,.8); }
   .block-card.hero-block { background: linear-gradient(125deg, rgba(114,207,194,.16), rgba(130,152,237,.15) 55%, rgba(173,141,232,.17)), var(--surface); }
   .block-card.studio-block { background: linear-gradient(125deg, rgba(130,152,237,.14), rgba(173,141,232,.15)), var(--surface); }
