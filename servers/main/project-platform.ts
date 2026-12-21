@@ -123,14 +123,14 @@ function plainObject(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError(field + ' must be an object');
   return value as Record<string, unknown>;
 }
-function isSafeOrigin(request: IncomingMessage): boolean {
+function isSafeOrigin(request: IncomingMessage, trustedOrigins: ReadonlySet<string>): boolean {
   const origin = request.headers.origin;
   if (origin === undefined) return true;
   const host = request.headers.host;
   if (!host) return false;
   try {
     const parsed = new URL(origin);
-    return parsed.host.toLowerCase() === host.toLowerCase();
+    return parsed.host.toLowerCase() === host.toLowerCase() || trustedOrigins.has(parsed.origin);
   } catch {
     return false;
   }
@@ -141,8 +141,13 @@ export class MainProjectPlatform {
   private database: PlatformDatabase = { ...EMPTY_DATABASE, users: [], sessions: [], projects: [] };
   private readonly lockPath: string;
   private locked = false;
+  private readonly trustedOrigins: ReadonlySet<string>;
 
-  constructor(private readonly storagePath = process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json') {
+  constructor(
+    private readonly storagePath = process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json',
+    trustedOrigins: readonly string[] = [],
+  ) {
+    this.trustedOrigins = new Set(trustedOrigins);
     this.lockPath = storagePath + '.lock';
     mkdirSync(dirname(storagePath), { recursive: true });
     this.acquireLock();
@@ -185,6 +190,10 @@ export class MainProjectPlatform {
     try { unlinkSync(this.lockPath); } catch {}
   }
 
+  getAuthenticatedUser(request: IncomingMessage): AuthenticatedUser | undefined {
+    return this.authenticate(request);
+  }
+
   resolveProjectScope(request: IncomingMessage, projectId: string): ProjectScope | undefined {
     const user = this.authenticate(request);
     if (!user) return undefined;
@@ -206,7 +215,7 @@ export class MainProjectPlatform {
       if (this.database.users.length > 0) { send(response, 409, { error: 'Initial administrator already exists' }); return true; }
       const bootstrapToken = process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN;
       if (!bootstrapToken) { send(response, 503, { error: 'Administrator bootstrap is not configured' }); return true; }
-      if (!isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
       try {
         const body = await readBody(request);
         const supplied = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
