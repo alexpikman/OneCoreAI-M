@@ -251,7 +251,7 @@ jobs:
             const dir = mkdtempSync(join(tmpdir(), "ci-b5-"));
             const cfgPath = join(dir, "bootstrap.json");
             writeFileSync(cfgPath, JSON.stringify({
-              manifestsDirectory: "examples/manifests",
+              manifestsDirectory: "examples/modules",
               autoStart: true,
               ports: { hub: 3190, mainServer: 3191, builder: 3192, runtime: 3193 },
             }));
