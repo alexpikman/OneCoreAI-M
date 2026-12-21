@@ -49,6 +49,7 @@ import { createSseHub } from './sse.js';
 import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
 import { MainProjectPlatform } from './project-platform.js';
+import { signProjectScope } from '../shared/project-scope.js';
 import type { ModuleService } from './topology.js';
 
 export interface MainServerOptions {
@@ -505,6 +506,50 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     }
     if (request.method === 'GET' && path === '/health') {
       sendJson(response, 200, { service: 'main', status: 'online' });
+      return;
+    }
+    const builderScopeMatch = request.method === 'GET'
+      ? path.match(/^\/api\/projects\/([0-9a-f-]{36})\/builder-context$/i)
+      : null;
+    if (builderScopeMatch) {
+      const projectId = builderScopeMatch[1]!;
+      const scope = projectPlatform.resolveProjectScope(request, projectId);
+      if (!scope) {
+        sendFailure(response, 'unknown', unauthorizedError(path), 404);
+        return;
+      }
+      const scopeSecret = process.env.ONECORE_INTERNAL_SECRET ?? apiToken;
+      if (!scopeSecret || !apiToken) {
+        sendFailure(response, 'unknown', createContractError('CAPABILITY_UNAVAILABLE', 'Secure Main-to-Builder credentials are not configured', {
+          retryable: false, target: 'builder',
+        }), 503);
+        return;
+      }
+      try {
+        const scopeToken = signProjectScope({ userId: scope.userId, projectId: scope.projectId, role: scope.role }, scopeSecret);
+        const remote = await fetch('http://127.0.0.1:' + options.builderPort + '/internal/project-scope', {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + apiToken,
+            'content-type': 'application/json',
+            'x-onecore-project-scope': scopeToken,
+          },
+          body: JSON.stringify({ requestId: randomUUID() }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const remoteBody: unknown = await remote.json().catch(() => null);
+        if (!remote.ok) {
+          sendFailure(response, 'unknown', createContractError('CAPABILITY_UNAVAILABLE', 'Builder rejected the project scope', {
+            retryable: remote.status >= 500, target: 'builder', details: { status: remote.status },
+          }), remote.status === 401 || remote.status === 403 ? 502 : 503);
+          return;
+        }
+        sendJson(response, 200, { projectId, builder: remoteBody });
+      } catch (error) {
+        sendFailure(response, 'unknown', createContractError('CAPABILITY_UNAVAILABLE', 'Builder project-scope handoff failed', {
+          retryable: true, target: 'builder', details: { message: error instanceof Error ? error.message : 'unknown error' },
+        }), 503);
+      }
       return;
     }
     if (await projectPlatform.handle(request, response)) return;
