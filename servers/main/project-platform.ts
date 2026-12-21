@@ -230,6 +230,10 @@ export class MainProjectPlatform {
     return this.authenticate(request);
   }
 
+  isTrustedBrowserRequest(request: IncomingMessage): boolean {
+    return isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort);
+  }
+
   resolveProjectScope(request: IncomingMessage, projectId: string): ProjectScope | undefined {
     const user = this.authenticate(request);
     if (!user) return undefined;
