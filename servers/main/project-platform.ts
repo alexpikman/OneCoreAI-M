@@ -255,7 +255,7 @@ export class MainProjectPlatform {
       if (this.database.users.length > 0) { send(response, 409, { error: 'Initial administrator already exists' }); return true; }
       const bootstrapToken = process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN;
       if (!bootstrapToken) { send(response, 503, { error: 'Administrator bootstrap is not configured' }); return true; }
-      if (!isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { await readBody(request).catch(() => undefined); send(response, 403, { error: 'Origin check failed' }); return true; }
       try {
         const body = await readBody(request);
         const supplied = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
@@ -326,7 +326,7 @@ export class MainProjectPlatform {
 
     const user = this.authenticate(request);
     if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
-    if (method !== 'GET' && !isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+    if (method !== 'GET' && !isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { await readBody(request).catch(() => undefined); send(response, 403, { error: 'Origin check failed' }); return true; }
     try {
       if (pathname === '/api/projects' && method === 'GET') {
         const projects = this.database.projects.filter(item => item.project.ownerId === user.id).map(item => item.project);
