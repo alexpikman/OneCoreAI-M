@@ -269,6 +269,13 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
     assert.equal(layoutWrite.status, 200);
     const savedLayout = (await layoutWrite.json() as { layout: { leftWidth: number } }).layout;
     assert.equal(savedLayout.leftWidth, 280);
+    const csrfDenied = await fetch(base + '/api/builder/layout', {
+      method: 'PUT',
+      headers: { origin: 'http://attacker.example', cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ layout: { leftWidth: 300, rightWidth: 260, topHeight: 90, bottomHeight: 170 } }),
+    });
+    assert.equal(csrfDenied.status, 403);
+    await csrfDenied.text();
 
     const createProject = await fetch(base + '/api/projects', {
       method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
