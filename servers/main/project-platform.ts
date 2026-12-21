@@ -155,14 +155,17 @@ function wouldCreatePlacementCycle(placements: readonly PlacementRecord[], place
   return false;
 }
 
-function isSafeOrigin(request: IncomingMessage, trustedOrigins: ReadonlySet<string>): boolean {
+function isSafeOrigin(request: IncomingMessage, trustedOrigins: ReadonlySet<string>, trustedBuilderPort?: number): boolean {
   const origin = headerString(request, 'origin');
   if (origin === undefined) return true;
   const host = headerString(request, 'host');
   if (!host) return false;
   try {
     const parsed = new URL(origin);
-    return parsed.host.toLowerCase() === host.toLowerCase() || trustedOrigins.has(parsed.origin);
+    if (parsed.host.toLowerCase() === host.toLowerCase() || trustedOrigins.has(parsed.origin)) return true;
+    if (trustedBuilderPort === undefined || parsed.protocol !== 'http:') return false;
+    const requestHost = new URL('http://' + host).hostname.toLowerCase();
+    return parsed.hostname.toLowerCase() === requestHost && parsed.port === String(trustedBuilderPort);
   } catch {
     return false;
   }
@@ -179,6 +182,7 @@ export class MainProjectPlatform {
   constructor(
     private readonly storagePath = process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json',
     trustedOrigins: readonly string[] = [],
+    private readonly trustedBuilderPort?: number,
   ) {
     this.trustedOrigins = new Set(trustedOrigins);
     this.lockPath = storagePath + '.lock';
@@ -248,7 +252,7 @@ export class MainProjectPlatform {
       if (this.database.users.length > 0) { send(response, 409, { error: 'Initial administrator already exists' }); return true; }
       const bootstrapToken = process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN;
       if (!bootstrapToken) { send(response, 503, { error: 'Administrator bootstrap is not configured' }); return true; }
-      if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { send(response, 403, { error: 'Origin check failed' }); return true; }
       try {
         const body = await readBody(request);
         const supplied = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
@@ -270,7 +274,7 @@ export class MainProjectPlatform {
       return true;
     }
     if (pathname === '/api/auth/login' && method === 'POST') {
-      if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { send(response, 403, { error: 'Origin check failed' }); return true; }
       const clientKey = request.socket?.remoteAddress ?? 'unknown';
       const attempts = this.loginFailures.get(clientKey);
       if (attempts && attempts.resetAt > Date.now() && attempts.count >= 8) {
@@ -301,7 +305,7 @@ export class MainProjectPlatform {
       return true;
     }
     if (pathname === '/api/auth/logout' && method === 'POST') {
-      if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { send(response, 403, { error: 'Origin check failed' }); return true; }
       const token = readCookie(request, 'onecore_session');
       if (token) this.database.sessions = this.database.sessions.filter(session => session.tokenHash !== hashToken(token));
       this.persist();
@@ -319,7 +323,7 @@ export class MainProjectPlatform {
 
     const user = this.authenticate(request);
     if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
-    if (method !== 'GET' && !isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+    if (method !== 'GET' && !isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { send(response, 403, { error: 'Origin check failed' }); return true; }
     try {
       if (pathname === '/api/projects' && method === 'GET') {
         const projects = this.database.projects.filter(item => item.project.ownerId === user.id).map(item => item.project);
