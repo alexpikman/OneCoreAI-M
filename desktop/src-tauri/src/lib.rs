@@ -2,6 +2,7 @@ use rfd::FileDialog;
 use serde_json::{json, Value};
 use std::{
     fs,
+    net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Output},
     thread,
@@ -147,6 +148,32 @@ async fn run_service_action(
 }
 
 #[tauri::command]
+fn open_control_panel() -> Result<(), String> {
+    const URL: &str = "http://127.0.0.1:3130/ui/";
+    let address = SocketAddr::from(([127, 0, 0, 1], 3130));
+    TcpStream::connect_timeout(&address, Duration::from_secs(2))
+        .map_err(|_| "Control panel is unavailable on port 3130. Start OneCoreAI-M and check the Preview Proxy log.".to_string())?;
+
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("cmd.exe");
+        command.args(["/C", "start", "", URL]).creation_flags(0x08000000);
+        command.spawn().map_err(|error| format!("Could not open the control panel in the browser: {error}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open").arg(URL).spawn()
+            .map_err(|error| format!("Could not open the control panel in the browser: {error}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Command::new("xdg-open").arg(URL).spawn()
+            .map_err(|error| format!("Could not open the control panel in the browser: {error}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn get_dashboard_data(app: AppHandle) -> Result<Value, String> {
     let root = read_project_root(&app)?.ok_or_else(|| "Choose the OneCoreAI-M project folder first.".to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -191,7 +218,8 @@ pub fn run() {
             set_project_root,
             pick_project_root,
             run_service_action,
-            get_dashboard_data
+            get_dashboard_data,
+            open_control_panel
         ])
         .run(tauri::generate_context!())
         .expect("error while running OneCoreAI-M Control Center");
