@@ -12,11 +12,13 @@ const STATE_FILE = join(STATE_DIR, 'services.json');
 const LOCK_FILE = join(STATE_DIR, 'services.lock');
 const CONFIG_FILE = resolve(ROOT, process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json');
 const ORDER = ['hub', 'builder', 'runtime', 'main'];
+const AUXILIARY_ORDER = ['previewProxy'];
 const SERVICES = {
   hub: { entry: 'dist/servers/hub/index.js', env: 'HUB_PORT', fallbackPort: 3100 },
   main: { entry: 'dist/servers/main/index.js', env: 'MAIN_SERVER_PORT', fallbackPort: 3101 },
   builder: { entry: 'dist/servers/builder/index.js', env: 'BUILDER_PORT', fallbackPort: 3102 },
   runtime: { entry: 'dist/servers/runtime/index.js', env: 'RUNTIME_PORT', fallbackPort: 3103 },
+  previewProxy: { entry: 'dist/servers/preview-proxy/index.js', env: 'PREVIEW_PORT', fallbackPort: 3130 },
 };
 const START_TIMEOUT_MS = 15_000;
 const STOP_TIMEOUT_MS = 10_000;
@@ -35,7 +37,7 @@ function printHelp() {
     '  build                       Build all server entry points\n' +
     '  verify                      Run typecheck, tests, and build\n' +
     '  help                        Show this help\n\n' +
-    'Services: hub, main, builder, runtime\n' +
+    'Services: hub, main, builder, runtime, previewProxy (auxiliary)\n' +
     'Ports: HUB 3100, Main 3101, Builder 3102, Runtime 3103 (configurable)\n');
 }
 
@@ -148,7 +150,7 @@ async function health(service, port) {
     const response = await fetch('http://' + host + ':' + port + '/health', { signal: controller.signal });
     if (!response.ok) return { online: false, detail: 'HTTP ' + response.status };
     const body = await response.json();
-    return body?.service === service && body?.status === 'online'
+    return body?.service === (service === 'previewProxy' ? 'main' : service) && body?.status === 'online'
       ? { online: true }
       : { online: false, detail: 'health endpoint belongs to another service' };
   } catch {
@@ -219,7 +221,7 @@ function launchService(service, port, state) {
 
 async function startServices(requested, verify, prepared = false) {
   const ports = readPorts();
-  const targets = requested ? [requested] : ORDER;
+  const targets = requested ? (requested === 'previewProxy' ? [] : [requested]) : ORDER;
   const state = readState();
   const startedNow = [];
 
@@ -278,6 +280,51 @@ async function startServices(requested, verify, prepared = false) {
     writeState(state);
     throw error;
   }
+
+  if (!requested || requested === 'main' || requested === 'previewProxy') {
+    await startAuxiliaryServices(state, ports);
+  }
+}
+
+async function startAuxiliaryServices(state, ports) {
+  for (const service of AUXILIARY_ORDER) {
+    const port = ports[service];
+    try {
+      const existing = state.services[service];
+      if (existing && isExpectedProcess(service, existing)) {
+        const currentHealth = await health(service, port);
+        if (currentHealth.online) {
+          console.log(service + ': already running (PID ' + existing.pid + ', port ' + port + ')');
+          continue;
+        }
+        throw new Error('managed process exists but its health endpoint is unavailable');
+      }
+
+      if (existing) {
+        delete state.services[service];
+        writeState(state);
+      }
+
+      const portHealth = await health(service, port);
+      if (portHealth.online) {
+        console.log(service + ': already online on port ' + port + ', but not managed by this script');
+        continue;
+      }
+      if (portHealth.detail !== 'not responding') {
+        throw new Error('port ' + port + ' is responding but is not the expected Preview Proxy (' + portHealth.detail + ')');
+      }
+
+      const pid = launchService(service, port, state);
+      await waitForHealth(service, port, pid);
+      console.log(service + ': started (PID ' + pid + ', port ' + port + ')');
+    } catch (error) {
+      console.error(service + ': could not start; the four core services remain available. ' + (error instanceof Error ? error.message : String(error)));
+      const record = state.services[service];
+      if (record && isExpectedProcess(service, record)) {
+        try { await stopOne(service, state); } catch {}
+      }
+    }
+  }
 }
 
 async function stopOne(service, state) {
@@ -319,7 +366,9 @@ async function stopOne(service, state) {
 
 async function stopServices(requested) {
   const state = readState();
-  const targets = requested ? [requested] : [...ORDER].reverse();
+  const targets = requested
+    ? (requested === 'main' ? [...AUXILIARY_ORDER, requested] : [requested])
+    : [...AUXILIARY_ORDER, ...ORDER.slice().reverse()];
   const errors = [];
   for (const service of targets) {
     try { await stopOne(service, state); }
@@ -345,16 +394,30 @@ async function showStatus(jsonOutput = false) {
       detail: result.detail ?? null,
     });
   }
-  if (jsonOutput) console.log(JSON.stringify({ services: results }));
-  else for (const item of results) {
-    const status = item.status === 'online' ? 'ONLINE' : item.status === 'external' ? 'ONLINE (external)' : 'OFFLINE';
-    const pid = item.pid ? 'PID ' + item.pid : '';
-    console.log(item.service.padEnd(8) + ' ' + status.padEnd(18) + ' port ' + String(item.port).padEnd(5) + ' ' + pid);
+  const auxiliary = [];
+  for (const service of AUXILIARY_ORDER) {
+    const record = state.services[service];
+    const result = await health(service, ports[service]);
+    const managed = Boolean(record && isExpectedProcess(service, record));
+    auxiliary.push({
+      service, status: result.online ? (managed ? 'online' : 'external') : 'offline',
+      port: ports[service], pid: managed ? record.pid : null, managed,
+      logFile: managed ? record.logFile : join(LOG_DIR, service + '.log'),
+      detail: result.detail ?? null,
+    });
+  }
+  if (jsonOutput) console.log(JSON.stringify({ services: results, auxiliary }));
+  else {
+    for (const item of [...results, ...auxiliary]) {
+      const status = item.status === 'online' ? 'ONLINE' : item.status === 'external' ? 'ONLINE (external)' : 'OFFLINE';
+      const pid = item.pid ? 'PID ' + item.pid : '';
+      console.log(item.service.padEnd(12) + ' ' + status.padEnd(18) + ' port ' + String(item.port).padEnd(5) + ' ' + pid);
+    }
   }
 }
 
 function showLogs(requested, jsonOutput = false) {
-  const targets = requested ? [requested] : ORDER;
+  const targets = requested ? [requested] : [...ORDER, ...AUXILIARY_ORDER];
   const logs = {};
   for (const service of targets) {
     const logFile = join(LOG_DIR, service + '.log');
@@ -368,7 +431,7 @@ function showLogs(requested, jsonOutput = false) {
 
 function parseService(value) {
   if (value === undefined) return null;
-  if (!Object.hasOwn(SERVICES, value)) throw new Error('Unknown service "' + value + '". Use hub, main, builder, or runtime.');
+  if (!Object.hasOwn(SERVICES, value)) throw new Error('Unknown service "' + value + '". Use hub, main, builder, runtime, or previewProxy.');
   return value;
 }
 
