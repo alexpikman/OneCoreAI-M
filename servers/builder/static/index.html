@@ -3,231 +3,153 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#f5f8fb" />
+  <meta name="theme-color" content="#f8fafc" />
   <meta name="onecore-main-port" content="__ONECORE_MAIN_PORT__" />
   <title>OneCore Studio</title>
   <link rel="stylesheet" href="builder.css" />
 </head>
 <body>
-  <main class="workspace" id="workspace">
-    <aside class="panel side-panel" id="left-panel" aria-label="Структура проекта">
-      <div class="panel-heading"><span class="panel-mark"></span>Проект</div>
-      <div class="project-controls">
-        <select id="project-select" aria-label="Выбрать проект"><option value="">Загрузка проектов…</option></select>
-        <button id="create-project" class="quiet-button" type="button">＋ Новый проект</button>
-        <button id="scaffold-home" class="quiet-button" type="button" disabled>Сформировать главную</button>
+  <div class="studio-app">
+    <!-- Clean 1-row Top Bar (3-zone contract) -->
+    <header class="studio-topbar">
+      <div class="topbar-left">
+        <a id="home-link" class="studio-brand" href="/">
+          <span class="brand-dot" aria-hidden="true">O</span>
+          OneCore Studio
+        </a>
+        <div class="mode-switch" role="tablist" aria-label="Режим работы OneCore Studio">
+          <button id="mode-tab-chat-ui" class="mode-switch-btn active" type="button" role="tab">OneCoreAI-M</button>
+          <button id="mode-tab-builder" class="mode-switch-btn" type="button" role="tab">Проекты</button>
+        </div>
       </div>
-      <div class="tree-heading">СТРУКТУРА</div>
-      <div id="structure-tree" class="structure-tree"><p class="panel-note">Войдите в Main и выберите проект.</p></div>
-      <button id="create-element" class="primary-button" type="button" disabled>＋ Добавить элемент</button>
-    </aside>
-    <div class="resize-handle vertical" data-resize="left" role="separator" aria-label="Изменить ширину левой панели" aria-orientation="vertical" tabindex="0"></div>
-    <section class="center-column" aria-label="Центральная рабочая область">
-      <header class="panel top-panel" id="top-panel">
-        <div class="topbar">
-          <div class="brand">
-            <span class="brand-mark">O</span>
-            <div><strong>OneCore Studio</strong><small>Универсальный конструктор</small></div>
-          </div>
-          <div class="dimension-settings" aria-label="Настройки размеров панелей">
-            <label>Левая <input id="left-width" type="number" min="160" max="640" step="1" /> <span>px</span></label>
-            <label>Правая <input id="right-width" type="number" min="160" max="640" step="1" /> <span>px</span></label>
-            <label>Верхняя <input id="top-height" type="number" min="60" max="400" step="1" /> <span>px</span></label>
-            <label>Нижняя <input id="bottom-height" type="number" min="60" max="400" step="1" /> <span>px</span></label>
-          </div>
-          <div class="top-actions">
-            <a id="home-link" class="quiet-button" href="/">Главная</a>
-            <a id="chat-link" class="quiet-button" href="/chat">Чат</a>
-            <a id="open-project-home" class="quiet-button" href="/project/">Главная проекта</a>
-            <a id="control-link" class="quiet-button" href="/ui/">Управление системой</a>
-            <a id="journal-link" class="quiet-button" href="/journal">Журнал</a>
-            <label class="token-label auth-only"><input id="login-username" type="text" autocomplete="username" placeholder="Пользователь" /></label>
-            <label class="token-label auth-only"><input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" /></label>
-            <button id="login-button" type="button" class="quiet-button auth-only">Войти</button>
-            <button id="logout-button" type="button" class="quiet-button auth-only">Выйти</button>
-            <button id="reset-layout" type="button" class="quiet-button">Сбросить</button>
-          </div>
+
+      <nav class="topbar-nav" aria-label="Навигация">
+        <a id="chat-link" href="/chat">Чат</a>
+        <a id="control-link" href="/ui/">Система</a>
+        <a id="journal-link" href="/journal">Журнал</a>
+        <a id="open-project-home" href="/project/">Витрина проекта</a>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="auth-inline auth-only" hidden>
+          <input id="login-username" type="text" autocomplete="username" placeholder="Логин" />
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" />
+          <button id="login-button" type="button" class="btn-secondary btn-sm">Войти</button>
         </div>
-        <div class="status-line"><span id="save-indicator" class="status-dot"></span><span id="save-status">Подключение к Main…</span></div>
-      </header>
-      <div class="resize-handle horizontal" data-resize="top" role="separator" aria-label="Изменить высоту верхней панели" aria-orientation="horizontal" tabindex="0"></div>
-      <section class="panel center-panel" id="center-panel">
-        <div class="studio-mode-tabs" role="tablist" aria-label="Режим работы OneCore Studio">
-          <button id="mode-tab-chat-ui" class="studio-mode-tab active" type="button" role="tab">1. Редактор OneCoreAI-M</button>
-          <button id="mode-tab-builder" class="studio-mode-tab" type="button" role="tab">2. Проекты Studio (создать / подключить)</button>
+        <button id="logout-button" type="button" class="btn-ghost btn-sm auth-only" hidden>Выйти</button>
+        <div class="status-pill" title="Состояние подключения к Main">
+          <span id="save-indicator" class="status-dot"></span>
+          <span id="save-status">Подключение…</span>
         </div>
+        <a id="open-chat-from-studio" class="btn-primary btn-sm" href="/chat" target="_blank" rel="noopener">Открыть чат ↗</a>
+      </div>
+    </header>
 
-        <div id="builder-mode-view" class="proj-mode-view" hidden>
-          <div class="editor-heading">
-            <div>
-              <div class="eyebrow">РЕЖИМ 2 · ВНЕШНИЕ И ПОЛЬЗОВАТЕЛЬСКИЕ ПРОЕКТЫ</div>
-              <h1>Проекты Studio</h1>
-              <p class="entity-id">Создавайте новые проекты или подключайте существующие проекты, созданные в OneCore Studio, для визуального редактирования.</p>
-            </div>
-            <div class="tuner-head-actions">
-              <button id="proj-hub-refresh" class="quiet-button" type="button">Обновить список</button>
-              <button id="proj-disconnect-btn" class="quiet-button" type="button" hidden>Отключиться от проекта</button>
-            </div>
+    <main class="studio-body">
+      <!-- ==================== MODE 1: OneCoreAI-M Editor ==================== -->
+      <section id="chat-ui-mode-view" class="platform-view" aria-label="Редактор платформы OneCoreAI-M">
+        <div class="subnav-bar">
+          <div class="subnav-tabs" role="tablist" aria-label="Разделы редактора OneCoreAI-M">
+            <button id="chat-subtab-structure" class="subnav-tab active" type="button" role="tab">Структура и страницы</button>
+            <button id="chat-subtab-lists" class="subnav-tab" type="button" role="tab">Списки и карточки</button>
+            <button id="chat-subtab-registry" class="subnav-tab" type="button" role="tab">Реестр сущностей</button>
+            <button id="chat-subtab-appearance" class="subnav-tab" type="button" role="tab">Внешний вид /chat</button>
           </div>
-
-          <div id="proj-hub-status" class="tuner-status" hidden></div>
-
-          <div id="proj-hub-grid" class="proj-hub-grid">
-            <div class="tuner-card">
-              <div class="eyebrow">СОЗДАТЬ НОВЫЙ ПРОЕКТ</div>
-              <label class="tuner-field"><span>Название проекта</span><input id="proj-new-name" type="text" placeholder="Например: Личный кабинет или Витрина" /></label>
-              <label class="tuner-check"><input id="proj-new-scaffold" type="checkbox" checked /> <span>Сформировать стартовую главную страницу</span></label>
-              <button id="proj-hub-create-btn" class="primary-button" type="button">Создать и открыть в редакторе</button>
-            </div>
-            <div class="tuner-card">
-              <div class="eyebrow">ПОДКЛЮЧИТЬ СУЩЕСТВУЮЩИЙ ПРОЕКТ ПО ID</div>
-              <label class="tuner-field"><span>Идентификатор проекта (projectId)</span><input id="proj-connect-id" type="text" placeholder="Вставьте ID проекта, созданного в Studio…" /></label>
-              <button id="proj-hub-connect-btn" class="quiet-button" type="button">Подключить и редактировать</button>
-            </div>
-          </div>
-
-          <div id="proj-hub-list-card" class="tuner-card">
-            <div class="struct-tree-head">
-              <span class="eyebrow">ДОСТУПНЫЕ ПРОЕКТЫ В ХРАНИЛИЩЕ STUDIO</span>
-              <span id="proj-hub-count" class="entity-id">0 проектов</span>
-            </div>
-            <div id="proj-hub-list" class="proj-hub-list"></div>
-          </div>
-
-          <div id="proj-inline-add-box" class="tuner-card" hidden>
-            <div class="eyebrow">НОВЫЙ ЭЛЕМЕНТ СТРУКТУРЫ</div>
-            <div class="tuner-row-2">
-              <label class="tuner-field"><span>Название элемента</span><input id="proj-add-title" type="text" placeholder="Например: Первый экран" /></label>
-              <label class="tuner-field"><span>Тип / роль</span><input id="proj-add-type" type="text" value="page" /></label>
-            </div>
-            <div class="tuner-head-actions">
-              <button id="proj-add-confirm" class="primary-button" type="button">Создать элемент</button>
-              <button id="proj-add-cancel" class="quiet-button" type="button">Отмена</button>
-            </div>
-          </div>
-
-          <div id="editor-empty" class="center-placeholder" hidden><span class="center-symbol">＋</span><strong>Проект подключён — выберите элемент в левой панели</strong><span>Или нажмите «＋ Добавить элемент» для создания новой сущности.</span></div>
-          <div id="element-editor" class="element-editor" hidden>
-            <div class="editor-heading"><div><div class="eyebrow">РЕДАКТОР СУЩНОСТИ ПРОЕКТА</div><h1 id="editor-title">Элемент</h1><p id="editor-id" class="entity-id"></p></div><button id="delete-placement" class="danger-button" type="button">Удалить размещение</button></div>
-            <div class="editor-fields">
-              <label>Название<input id="entity-title" type="text" /></label>
-              <label>Роль / тип<input id="entity-type" type="text" /></label>
-              <label>Область размещения<select id="entity-region"><option value="left">Левая панель</option><option value="center">Центральная</option><option value="right">Правая панель</option><option value="top">Верхняя</option><option value="bottom">Нижняя</option></select></label>
-              <label>Родительское размещение<select id="entity-parent"><option value="">Корневой элемент</option></select></label>
-              <label class="wide">Данные сущности (JSON)<textarea id="entity-data" rows="6" spellcheck="false"></textarea></label>
-              <label class="wide">Конфигурация (JSON)<textarea id="entity-config" rows="6" spellcheck="false"></textarea></label>
-              <label class="wide">Переопределения размещения (JSON)<textarea id="placement-overrides" rows="4" spellcheck="false"></textarea></label>
-            </div>
-            <div class="editor-actions"><button id="save-entity" class="primary-button" type="button">Сохранить изменения</button><span id="entity-save-status"></span></div>
+          <div class="subnav-meta">
+            <span id="struct-stats-label" class="sidebar-count">0 сущностей</span>
           </div>
         </div>
 
-        <div id="chat-ui-mode-view" class="chat-tuner">
-          <div class="editor-heading">
-            <div>
-              <div class="eyebrow">РЕЖИМ 1 · РЕДАКТОР ПЛАТФОРМЫ ONECOREAI-M</div>
-              <h1>OneCoreAI-M — Интерфейс чата (/chat)</h1>
-              <p class="entity-id">Постоянные ID сущностей, произвольная вложенность, обязательность страниц у конечных ветвей и мгновенная синхронизация с /chat.</p>
-            </div>
-            <div class="tuner-head-actions">
-              <a id="open-chat-from-studio" class="quiet-button" href="/chat" target="_blank" rel="noopener">Открыть /chat ↗</a>
-              <button id="chat-subtab-structure" class="studio-mode-tab active" type="button">Меню и страницы</button>
-              <button id="chat-subtab-lists" class="studio-mode-tab" type="button">Списки и карточки</button>
-              <button id="chat-subtab-registry" class="studio-mode-tab" type="button">Реестр сущностей</button>
-              <button id="chat-subtab-appearance" class="studio-mode-tab" type="button">Внешний вид и панели</button>
-            </div>
-          </div>
+        <div id="chat-ui-status" class="inline-toast" hidden></div>
 
-          <div id="chat-ui-status" class="tuner-status" hidden></div>
-
-          <!-- SUB-TAB 1: MODULAR MENU & PAGE CONSTRUCTOR -->
-          <div id="cui-structure-pane" class="struct-pane">
-            <div id="struct-validation-bar" class="struct-validation" hidden></div>
-
-            <div class="struct-toolbar" aria-label="Добавить сущность">
-              <span class="eyebrow" style="margin-right:4px;">ДОБАВИТЬ:</span>
-              <button class="quiet-button" data-struct-add="menu" type="button">+ Меню</button>
-              <button class="quiet-button" data-struct-add="menu_item" type="button">+ Пункт меню</button>
-              <button class="quiet-button" data-struct-add="section" type="button">+ Раздел</button>
-              <button class="quiet-button" data-struct-add="subsection" type="button">+ Подраздел</button>
-              <button class="quiet-button" data-struct-add="page" type="button">+ Страница</button>
-              <button class="quiet-button" data-struct-add="page_section" type="button">+ Секция</button>
-              <button class="quiet-button" data-struct-add="block" type="button">+ Блок</button>
-              <button id="struct-reset-btn" class="quiet-button" style="margin-left:auto;" type="button">Сбросить структуру</button>
-            </div>
-
-            <div class="struct-layout">
-              <div class="tuner-card struct-tree-card">
-                <div class="struct-tree-head">
-                  <span class="eyebrow">ДЕРЕВО СУЩНОСТЕЙ</span>
-                  <span id="struct-stats-label" class="entity-id">0 узлов</span>
-                </div>
-                <div id="struct-tree-list" class="struct-tree-list" role="tree"></div>
+        <!-- SUB-TAB 1: Structure & Pages -->
+        <div id="cui-structure-pane" class="subpane">
+          <div class="struct-shell">
+            <aside class="struct-sidebar" aria-label="Дерево сущностей">
+              <div class="sidebar-head">
+                <span class="sidebar-title">Дерево сайта</span>
+                <button id="struct-reset-btn" class="btn-ghost btn-sm" type="button">Сбросить</button>
               </div>
+              <div class="quick-add-grid" aria-label="Добавить сущность">
+                <button class="add-chip" data-struct-add="menu" type="button">+ Меню</button>
+                <button class="add-chip" data-struct-add="menu_item" type="button">+ Пункт</button>
+                <button class="add-chip" data-struct-add="section" type="button">+ Раздел</button>
+                <button class="add-chip" data-struct-add="subsection" type="button">+ Подраздел</button>
+                <button class="add-chip" data-struct-add="page" type="button">+ Страница</button>
+                <button class="add-chip" data-struct-add="page_section" type="button">+ Секция</button>
+                <button class="add-chip" data-struct-add="block" type="button">+ Блок</button>
+              </div>
+              <div id="struct-tree-list" class="struct-tree-list" role="tree"></div>
+            </aside>
 
-              <div class="tuner-card struct-inspector-card">
-                <div id="struct-inspector-empty" class="struct-empty">
-                  <strong>Выберите узел в дереве</strong>
-                  <span>Здесь можно переименовать сущность, сменить её тип без потери ID, переместить в другого родителя, настроить содержимое страницы/блока или создать страницу для конечной ветви.</span>
+            <div class="struct-canvas">
+              <div class="inspector-inner">
+                <div id="struct-validation-bar" class="validation-strip" hidden></div>
+
+                <div id="struct-inspector-empty" class="empty-state">
+                  <strong>Выберите элемент в дереве слева</strong>
+                  <span>Меняйте название, тип или родителя без потери постоянного ID. Конечные разделы автоматически связываются со страницами в /chat.</span>
                 </div>
-                <div id="struct-inspector-form" class="struct-inspector" hidden>
-                  <div class="struct-insp-head">
+
+                <div id="struct-inspector-form" hidden>
+                  <div class="inspector-header">
                     <div>
-                      <div class="eyebrow" id="si-type-kicker">СУЩНОСТЬ</div>
-                      <h2 id="si-title" style="margin:2px 0;font-size:15px;">Узел</h2>
+                      <div id="si-type-kicker" class="inspector-kicker">Сущность</div>
+                      <h1 id="si-title" class="inspector-title">Узел</h1>
+                      <div class="inspector-id-line">
+                        <code id="si-id" class="id-mono"></code>
+                        <span id="si-version">v1</span>
+                        <button id="si-copy-id" class="btn-ghost btn-sm" type="button">Копировать ID</button>
+                        <button id="si-ensure-page" class="btn-primary btn-sm" type="button" hidden>Создать страницу</button>
+                      </div>
                     </div>
-                    <div class="tuner-head-actions">
-                      <button id="si-move-up" class="quiet-button" type="button" title="Поднять выше">↑</button>
-                      <button id="si-move-down" class="quiet-button" type="button" title="Опустить ниже">↓</button>
-                      <a id="si-open-page-link" class="quiet-button" href="/chat" target="_blank" rel="noopener" hidden>Открыть в /chat ↗</a>
+                    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                      <button id="si-move-up" class="btn-secondary btn-sm" type="button" title="Поднять выше">↑</button>
+                      <button id="si-move-down" class="btn-secondary btn-sm" type="button" title="Опустить ниже">↓</button>
+                      <a id="si-open-page-link" class="btn-secondary btn-sm" href="/chat" target="_blank" rel="noopener" hidden>Открыть в /chat ↗</a>
                     </div>
                   </div>
 
-                  <div class="struct-id-row">
-                    <span class="eyebrow">ПОСТОЯННЫЙ ID:</span>
-                    <code id="si-id" class="struct-id-badge"></code>
-                    <span id="si-version" class="reg-version-pill">v1</span>
-                    <button id="si-copy-id" class="quiet-button" type="button">Копировать ID</button>
-                    <button id="si-ensure-page" class="primary-button" type="button" hidden>Создать страницу</button>
-                  </div>
-
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Название</span><input id="si-name" type="text" /></label>
-                    <label class="tuner-field"><span>Тип (преобразование с сохранением ID)</span>
+                  <div class="field-grid-2" style="margin-top:20px;">
+                    <label class="field"><span>Название</span><input id="si-name" type="text" /></label>
+                    <label class="field"><span>Тип сущности (ID сохраняется)</span>
                       <select id="si-type">
                         <option value="menu">Меню</option>
-                        <option value="menu_item">Пункт меню (ссылка)</option>
+                        <option value="menu_item">Пункт меню</option>
                         <option value="section">Раздел</option>
                         <option value="subsection">Подраздел</option>
                         <option value="page">Страница</option>
-                        <option value="page_section">Секция (внутри страницы)</option>
-                        <option value="block">Блок (контент)</option>
+                        <option value="page_section">Секция страницы</option>
+                        <option value="block">Блок</option>
                       </select>
                     </label>
                   </div>
 
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Родительский узел (перемещение)</span>
+                  <div class="field-grid-2" style="margin-top:14px;">
+                    <label class="field"><span>Родительский элемент</span>
                       <select id="si-parent"><option value="">Корневой уровень</option></select>
                     </label>
-                    <label class="tuner-check" style="margin-top:16px;"><input id="si-visible" type="checkbox" checked /> <span>Показывать в меню / на странице</span></label>
+                    <label class="check-row" style="align-self:end;padding-bottom:8px;">
+                      <input id="si-visible" type="checkbox" checked />
+                      <span>Показывать в интерфейсе /chat</span>
+                    </label>
                   </div>
 
-                  <div id="si-link-fields" class="struct-group" hidden>
-                    <div class="eyebrow">НАВИГАЦИЯ И ССЫЛКА</div>
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>Целевая сущность (targetId)</span>
+                  <div id="si-link-fields" class="form-section" style="margin-top:20px;" hidden>
+                    <div class="form-section-title">Навигация и ссылка</div>
+                    <div class="field-grid-2">
+                      <label class="field"><span>Целевая сущность (targetId)</span>
                         <select id="si-target"><option value="">— не задана —</option></select>
                       </label>
-                      <label class="tuner-field"><span>Встроенное действие / маршрут</span>
+                      <label class="field"><span>Действие или маршрут</span>
                         <input id="si-action" type="text" placeholder="drawer:context или href:/journal" />
                       </label>
                     </div>
                   </div>
 
-                  <div id="si-section-fields" class="struct-group" hidden>
-                    <div class="eyebrow">МАКЕТ СЕКЦИИ</div>
-                    <label class="tuner-field"><span>Расположение блоков</span>
+                  <div id="si-section-fields" class="form-section" style="margin-top:20px;" hidden>
+                    <div class="form-section-title">Макет секции</div>
+                    <label class="field"><span>Расположение блоков</span>
                       <select id="si-layout">
                         <option value="stack">Вертикальный стек</option>
                         <option value="hero">Первый экран (Hero)</option>
@@ -237,22 +159,22 @@
                     </label>
                   </div>
 
-                  <div id="si-block-fields" class="struct-group" hidden>
-                    <div class="eyebrow">ПАРАМЕТРЫ БЛОКА (ВЕРСИЯ 2.0)</div>
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>Функциональный тип (из каталога)</span>
+                  <div id="si-block-fields" class="form-section" style="margin-top:20px;" hidden>
+                    <div class="form-section-title">Параметры блока</div>
+                    <div class="field-grid-2">
+                      <label class="field"><span>Функциональный тип</span>
                         <select id="si-block-kind">
-                          <optgroup label="Функциональные типы (§8.1)">
-                            <option value="list">list — Список / таблица</option>
+                          <optgroup label="Функциональные типы">
+                            <option value="list">list — Список / карточки</option>
                             <option value="list-header">list-header — Шапка списка</option>
                             <option value="form">form — Форма</option>
                             <option value="info">info — Информационный блок</option>
-                            <option value="indicator">indicator — Индикатор / показатели</option>
+                            <option value="indicator">indicator — Индикатор</option>
                             <option value="relation-tree">relation-tree — Дерево связей</option>
-                            <option value="event-log">event-log — Журнал событий (Live)</option>
-                            <option value="chart">chart — График / визуализация</option>
-                            <option value="control">control — Блок управления</option>
-                            <option value="auxiliary">auxiliary — Вспомогательное представление</option>
+                            <option value="event-log">event-log — Журнал событий</option>
+                            <option value="chart">chart — График</option>
+                            <option value="control">control — Управление</option>
+                            <option value="auxiliary">auxiliary — Вспомогательный</option>
                           </optgroup>
                           <optgroup label="Контентные типы">
                             <option value="heading">heading — Заголовок</option>
@@ -266,9 +188,9 @@
                           </optgroup>
                         </select>
                       </label>
-                      <label class="tuner-field"><span>Режим отображения (§8.2)</span>
+                      <label class="field"><span>Режим отображения</span>
                         <select id="si-display-mode">
-                          <option value="inline">Встроенный блок (inline)</option>
+                          <option value="inline">Встроенный (inline)</option>
                           <option value="modal">Модальное окно (modal)</option>
                           <option value="sidebar">Боковая панель (sidebar)</option>
                           <option value="dropdown">Выпадающая панель (dropdown)</option>
@@ -276,16 +198,16 @@
                         </select>
                       </label>
                     </div>
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>Режим обновления (§8.3)</span>
+                    <div class="field-grid-2">
+                      <label class="field"><span>Обновление данных</span>
                         <select id="si-update-mode">
-                          <option value="static">Статический (static)</option>
-                          <option value="on-demand">По запросу (on-demand)</option>
-                          <option value="interval">Периодически (interval)</option>
-                          <option value="live">Live-поток (live)</option>
+                          <option value="static">Статический</option>
+                          <option value="on-demand">По запросу</option>
+                          <option value="interval">Периодически</option>
+                          <option value="live">Live-поток</option>
                         </select>
                       </label>
-                      <label class="tuner-field"><span>Роль в группе (§8.4)</span>
+                      <label class="field"><span>Роль в группе</span>
                         <select id="si-block-role">
                           <option value="standalone">Самостоятельный</option>
                           <option value="primary">Основной</option>
@@ -295,21 +217,28 @@
                         </select>
                       </label>
                     </div>
-                    <label class="tuner-field"><span>Текст кнопки (если кнопка / форма)</span><input id="si-button-label" type="text" /></label>
-                    <label class="tuner-field"><span>URL / маршрут (для кнопки, картинки, видео)</span><input id="si-url" type="text" placeholder="/studio/ или https://..." /></label>
-                    <label class="tuner-field"><span>Список элементов (по одному в строке — для списка/галереи/таблицы/формы)</span><textarea id="si-items" rows="3"></textarea></label>
-                    <button id="si-open-list-contract" class="quiet-button" type="button" hidden>Настроить контракт списка (шапка, карточка, фильтры) →</button>
+                    <div class="field-grid-2">
+                      <label class="field"><span>Текст кнопки</span><input id="si-button-label" type="text" /></label>
+                      <label class="field"><span>URL / маршрут</span><input id="si-url" type="text" placeholder="/studio/ или https://..." /></label>
+                    </div>
+                    <label class="field"><span>Элементы (по одному в строке)</span><textarea id="si-items" rows="3"></textarea></label>
+                    <div>
+                      <button id="si-open-list-contract" class="btn-secondary btn-sm" type="button" hidden>Открыть контракт этого списка →</button>
+                    </div>
                   </div>
 
-                  <label class="tuner-field"><span>Описание / подзаголовок</span><input id="si-description" type="text" /></label>
-                  <label class="tuner-field"><span>Содержимое (текст блока или заметка)</span><textarea id="si-content" rows="3"></textarea></label>
+                  <div class="form-section" style="margin-top:20px;">
+                    <div class="form-section-title">Содержимое</div>
+                    <label class="field"><span>Описание / подзаголовок</span><input id="si-description" type="text" /></label>
+                    <label class="field"><span>Основной текст</span><textarea id="si-content" rows="3"></textarea></label>
+                  </div>
 
-                  <div id="si-relations-box" class="struct-group">
-                    <div class="eyebrow">ЯВНЫЕ СВЯЗИ ПО ID (RELATION MANAGER)</div>
+                  <div id="si-relations-box" class="form-section" style="margin-top:20px;">
+                    <div class="form-section-title">Связи по ID</div>
                     <div id="si-relations-list" class="rel-list"></div>
-                    <div class="tuner-row-2" style="grid-template-columns:1fr 140px;">
-                      <select id="si-rel-target"><option value="">— выбрать целевой ID —</option></select>
-                      <select id="si-rel-kind">
+                    <div class="field-grid-2">
+                      <select id="si-rel-target" class="reg-filter"><option value="">— выбрать целевой ID —</option></select>
+                      <select id="si-rel-kind" class="reg-filter">
                         <option value="auxiliary-of">auxiliary-of</option>
                         <option value="header-for">header-for</option>
                         <option value="controls">controls</option>
@@ -319,224 +248,225 @@
                         <option value="reused-in">reused-in</option>
                       </select>
                     </div>
-                    <div class="tuner-head-actions">
+                    <div style="display:flex;gap:8px;align-items:center;">
                       <input id="si-rel-label" class="reg-search" style="max-width:none;" type="text" placeholder="Подпись связи (необязательно)" />
-                      <button id="si-rel-add" class="quiet-button" type="button">+ Добавить связь</button>
+                      <button id="si-rel-add" class="btn-secondary" type="button">Добавить связь</button>
                     </div>
                   </div>
 
-                  <div id="si-preserved-box" class="struct-preserved" hidden></div>
+                  <div id="si-preserved-box" class="preserved-note" style="margin-top:16px;" hidden></div>
 
-                  <div class="struct-actions">
-                    <button id="si-save" class="primary-button" type="button">Сохранить изменения</button>
-                    <button id="si-detach" class="quiet-button" type="button" title="Убрать из меню/родителя, оставив сущность в реестре (§6)">Убрать из меню</button>
-                    <button id="si-del-reparent" class="quiet-button" type="button">Удалить (сохранить детей)</button>
-                    <button id="si-del-cascade" class="danger-button" type="button">Удалить с вложенными</button>
+                  <div class="actions-bar" style="margin-top:24px;">
+                    <button id="si-save" class="btn-primary" type="button">Сохранить изменения</button>
+                    <button id="si-detach" class="btn-secondary" type="button">Убрать из меню</button>
+                    <span class="actions-spacer"></span>
+                    <button id="si-del-reparent" class="btn-secondary btn-sm" type="button">Удалить (оставить детей)</button>
+                    <button id="si-del-cascade" class="btn-danger btn-sm" type="button">Удалить с вложенными</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 2: Lists & Card Component Registry (§19–§25) -->
+        <div id="cui-lists-pane" class="subpane" hidden>
+          <div class="lists-shell">
+            <aside class="lists-sidebar" aria-label="Реестр списков и компонентов">
+              <div class="sidebar-section">
+                <div class="sidebar-head" style="padding:0;">
+                  <span class="sidebar-title">Реестр списков</span>
+                  <button id="lr-toggle-create" class="btn-secondary btn-sm" type="button">+ Список</button>
+                </div>
+                <div id="lr-create-box" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;" hidden>
+                  <label class="field"><span>Название</span><input id="lr-new-name" type="text" placeholder="Например: База знаний" /></label>
+                  <label class="field"><span>Режим</span>
+                    <select id="lr-new-mode">
+                      <option value="editable">Редактируемый (editable)</option>
+                      <option value="read-only">Информационный (read-only)</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>ID блока (необязательно)</span><input id="lr-new-entity" type="text" placeholder="block-100" /></label>
+                  <div style="display:flex;gap:6px;">
+                    <button id="lr-create-confirm" class="btn-primary btn-sm" type="button">Создать</button>
+                    <button id="lr-create-cancel" class="btn-ghost btn-sm" type="button">Отмена</button>
+                  </div>
+                </div>
+                <div id="lr-list-items" class="lr-list"></div>
+              </div>
+
+              <div class="sidebar-section" style="border-bottom:0;">
+                <div class="sidebar-head" style="padding:0;">
+                  <span class="sidebar-title">Компоненты карточки</span>
+                  <button id="ccr-toggle-add" class="btn-ghost btn-sm" type="button">+ Новый</button>
+                </div>
+                <div id="ccr-add-box" style="display:flex;flex-direction:column;gap:8px;padding-top:4px;" hidden>
+                  <label class="field"><span>ID</span><input id="ccr-new-id" type="text" placeholder="priority" /></label>
+                  <label class="field"><span>Название</span><input id="ccr-new-label" type="text" placeholder="Приоритет" /></label>
+                  <label class="field"><span>Категория</span>
+                    <select id="ccr-new-cat">
+                      <option value="info">Информация</option>
+                      <option value="indicator">Индикатор</option>
+                      <option value="control">Управление</option>
+                      <option value="action">Действие</option>
+                      <option value="relation">Связь</option>
+                    </select>
+                  </label>
+                  <div style="display:flex;gap:6px;">
+                    <button id="ccr-add-confirm" class="btn-primary btn-sm" type="button">Добавить</button>
+                    <button id="ccr-add-cancel" class="btn-ghost btn-sm" type="button">Отмена</button>
+                  </div>
+                </div>
+                <div id="ccr-catalog-list" class="ccr-list"></div>
+              </div>
+            </aside>
+
+            <div class="lists-canvas">
+              <div id="lr-config-empty" class="empty-state">
+                <strong>Выберите список слева</strong>
+                <span>Настройте режим, шапку с поиском и двумя фильтрами, состав карточки и сразу проверяйте результат в живом предпросмотре ниже.</span>
+              </div>
+
+              <div id="lr-config-panel" class="lists-canvas-inner" hidden>
+                <!-- Live Interactive Preview FIRST (feels like a real 2027 Studio!) -->
+                <div class="surface-block">
+                  <div class="inspector-header" style="padding-bottom:12px;">
+                    <div>
+                      <div class="inspector-kicker" id="lr-preview-meta">Сборка по конфигурации контракта</div>
+                      <h1 id="lr-cfg-title" class="inspector-title">Список</h1>
+                      <div class="inspector-id-line">
+                        <code id="lr-cfg-id-badge" class="id-mono"></code>
+                        <span id="lr-cfg-mode-pill">editable</span>
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                      <button id="lr-refresh-preview" class="btn-secondary btn-sm" type="button">Обновить</button>
+                    </div>
+                  </div>
+                  <div id="lr-live-preview" class="clb-root"></div>
+                </div>
+
+                <!-- Contract Settings -->
+                <div class="surface-block">
+                  <div class="inspector-header" style="padding-bottom:12px;">
+                    <div>
+                      <div class="form-section-title" style="font-size:15px;">Контракт списка</div>
+                      <div class="inspector-kicker" style="margin:2px 0 0;">Обязательная структура шапки, фильтров и компонентов карточки.</div>
+                    </div>
+                    <button id="lr-cfg-save" class="btn-primary btn-sm" type="button">Сохранить контракт</button>
+                  </div>
+
+                  <div id="lr-contract-warnings" class="lr-warnings" hidden></div>
+
+                  <div class="field-grid-2">
+                    <label class="field"><span>Название списка</span><input id="lr-cfg-name" type="text" /></label>
+                    <label class="field"><span>Режим</span>
+                      <select id="lr-cfg-mode">
+                        <option value="editable">Редактируемый (добавление, правка, удаление)</option>
+                        <option value="read-only">Информационный (только просмотр)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="field-grid-2">
+                    <label class="field"><span>Привязка к ID сущности</span><input id="lr-cfg-entity" type="text" placeholder="например: block-100" /></label>
+                    <label class="field"><span>Текст кнопки добавления</span><input id="lr-cfg-add-label" type="text" placeholder="Добавить элемент" /></label>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-title">Шапка списка</div>
+                    <div class="lr-check-grid">
+                      <label class="check-row"><input id="lr-hdr-search" type="checkbox" /> <span>Строка поиска</span></label>
+                      <label class="check-row"><input id="lr-hdr-filters" type="checkbox" /> <span>2 фильтра в шапке</span></label>
+                      <label class="check-row"><input id="lr-hdr-auto" type="checkbox" /> <span>Автоопределение фильтров</span></label>
+                      <label class="check-row"><input id="lr-hdr-add" type="checkbox" /> <span>Кнопка «Добавить»</span></label>
+                    </div>
+                    <div class="field-grid-2">
+                      <label class="field"><span>Фильтр №1</span>
+                        <select id="lr-hdr-f1">
+                          <option value="">Автоопределение</option>
+                          <option value="category">Категория / тип</option>
+                          <option value="status">Статус</option>
+                          <option value="indicator">Индикатор</option>
+                          <option value="badge">Метка</option>
+                          <option value="relation">Связанная сущность</option>
+                          <option value="toggle">Переключатель</option>
+                        </select>
+                      </label>
+                      <label class="field"><span>Фильтр №2</span>
+                        <select id="lr-hdr-f2">
+                          <option value="">Автоопределение</option>
+                          <option value="category">Категория / тип</option>
+                          <option value="status">Статус</option>
+                          <option value="indicator">Индикатор</option>
+                          <option value="badge">Метка</option>
+                          <option value="relation">Связанная сущность</option>
+                          <option value="toggle">Переключатель</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-title">Состав карточки</div>
+                    <div id="lr-card-comp-grid" class="lr-comp-grid"></div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- SUB-TAB 1B: LIST REGISTRY & CARD COMPONENT REGISTRY (§19–§25) -->
-          <div id="cui-lists-pane" class="struct-pane" hidden>
-            <div class="lists-layout">
-              <div class="lists-sidebar">
-                <div class="tuner-card">
-                  <div class="struct-tree-head">
-                    <span class="eyebrow">РЕЕСТР СПИСКОВ (LIST REGISTRY)</span>
-                    <button id="lr-toggle-create" class="quiet-button" type="button">+ Список</button>
-                  </div>
-                  <div id="lr-create-box" class="struct-group" hidden>
-                    <label class="tuner-field"><span>Название нового списка</span><input id="lr-new-name" type="text" placeholder="Например: База знаний" /></label>
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>Режим</span>
-                        <select id="lr-new-mode">
-                          <option value="editable">editable (редактируемый)</option>
-                          <option value="read-only">read-only (информационный)</option>
-                        </select>
-                      </label>
-                      <label class="tuner-field"><span>ID блока (entityId)</span><input id="lr-new-entity" type="text" placeholder="необязательно" /></label>
-                    </div>
-                    <div class="tuner-head-actions">
-                      <button id="lr-create-confirm" class="primary-button" type="button">Создать</button>
-                      <button id="lr-create-cancel" class="quiet-button" type="button">Отмена</button>
-                    </div>
-                  </div>
-                  <div id="lr-list-items" class="lr-list"></div>
-                </div>
-
-                <div class="tuner-card">
-                  <div class="struct-tree-head">
-                    <span class="eyebrow">РЕЕСТР КОМПОНЕНТОВ КАРТОЧКИ</span>
-                    <button id="ccr-toggle-add" class="quiet-button" type="button">+ Компонент</button>
-                  </div>
-                  <div id="ccr-add-box" class="struct-group" hidden>
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>ID компонента</span><input id="ccr-new-id" type="text" placeholder="priority" /></label>
-                      <label class="tuner-field"><span>Название</span><input id="ccr-new-label" type="text" placeholder="Приоритет" /></label>
-                    </div>
-                    <label class="tuner-field"><span>Категория</span>
-                      <select id="ccr-new-cat">
-                        <option value="info">info — Информация</option>
-                        <option value="indicator">indicator — Индикатор</option>
-                        <option value="control">control — Управление</option>
-                        <option value="action">action — Действие</option>
-                        <option value="relation">relation — Связь</option>
-                      </select>
-                    </label>
-                    <div class="tuner-head-actions">
-                      <button id="ccr-add-confirm" class="primary-button" type="button">Зарегистрировать</button>
-                      <button id="ccr-add-cancel" class="quiet-button" type="button">Отмена</button>
-                    </div>
-                  </div>
-                  <div id="ccr-catalog-list" class="ccr-list"></div>
-                </div>
+          <!-- Inline Modal Form -->
+          <div id="lr-item-modal" class="modal-backdrop" hidden>
+            <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="lr-modal-title">
+              <div class="modal-head">
+                <strong id="lr-modal-title">Запись списка</strong>
+                <button id="lr-modal-close" class="btn-ghost btn-sm" type="button">✕</button>
               </div>
-
-              <div class="lists-main">
-                <div id="lr-config-empty" class="tuner-card struct-empty">
-                  <strong>Выберите список из реестра</strong>
-                  <span>Здесь настраивается контрактная структура блока «Список»: режим (editable / read-only), шапка с поиском и 2 авто-фильтрами, а также состав компонентов карточки.</span>
+              <form id="lr-item-form" class="modal-form">
+                <div class="field-grid-2">
+                  <label class="field"><span>Наименование *</span><input id="lrf-title" type="text" required /></label>
+                  <label class="field"><span>Иконка</span><input id="lrf-icon" type="text" maxlength="8" placeholder="🔹" /></label>
                 </div>
-
-                <div id="lr-config-panel" class="lists-main-inner" hidden>
-                  <div class="tuner-card">
-                    <div class="struct-insp-head">
-                      <div>
-                        <div class="eyebrow">КОНФИГУРАЦИЯ КОНТРАКТНОГО СПИСКА (§19, §21, §23)</div>
-                        <h2 id="lr-cfg-title" style="margin:2px 0;font-size:15px;">Список</h2>
-                      </div>
-                      <div class="tuner-head-actions">
-                        <span id="lr-cfg-id-badge" class="struct-id-badge"></span>
-                        <span id="lr-cfg-mode-pill" class="reg-version-pill">editable</span>
-                        <button id="lr-cfg-save" class="primary-button" type="button">Сохранить контракт</button>
-                      </div>
-                    </div>
-
-                    <div id="lr-contract-warnings" class="lr-warnings" hidden></div>
-
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>Название списка</span><input id="lr-cfg-name" type="text" /></label>
-                      <label class="tuner-field"><span>Режим списка (§19.2)</span>
-                        <select id="lr-cfg-mode">
-                          <option value="editable">editable — Редактируемый (+, изменение, удаление)</option>
-                          <option value="read-only">read-only — Информационный (только просмотр)</option>
-                        </select>
-                      </label>
-                    </div>
-                    <div class="tuner-row-2">
-                      <label class="tuner-field"><span>Привязка к ID сущности (entityId)</span><input id="lr-cfg-entity" type="text" placeholder="например: block-100" /></label>
-                      <label class="tuner-field"><span>Текст кнопки добавления</span><input id="lr-cfg-add-label" type="text" placeholder="Добавить элемент" /></label>
-                    </div>
-
-                    <div class="struct-group">
-                      <div class="eyebrow">ШАПКА СПИСКА (LIST HEADER)</div>
-                      <div class="lr-check-grid">
-                        <label class="tuner-check"><input id="lr-hdr-search" type="checkbox" /> <span>Строка поиска</span></label>
-                        <label class="tuner-check"><input id="lr-hdr-filters" type="checkbox" /> <span>2 фильтра в шапке</span></label>
-                        <label class="tuner-check"><input id="lr-hdr-auto" type="checkbox" /> <span>Автоопределение фильтров</span></label>
-                        <label class="tuner-check"><input id="lr-hdr-add" type="checkbox" /> <span>Кнопка «Добавить»</span></label>
-                      </div>
-                      <div class="tuner-row-2">
-                        <label class="tuner-field"><span>Фильтр №1 (переопределение)</span>
-                          <select id="lr-hdr-f1">
-                            <option value="">Автоопределение</option>
-                            <option value="category">category — Категория / тип</option>
-                            <option value="status">status — Статус</option>
-                            <option value="indicator">indicator — Индикатор</option>
-                            <option value="badge">badge — Метка</option>
-                            <option value="relation">relation — Связанная сущность</option>
-                            <option value="toggle">toggle — Переключатель</option>
-                          </select>
-                        </label>
-                        <label class="tuner-field"><span>Фильтр №2 (переопределение)</span>
-                          <select id="lr-hdr-f2">
-                            <option value="">Автоопределение</option>
-                            <option value="category">category — Категория / тип</option>
-                            <option value="status">status — Статус</option>
-                            <option value="indicator">indicator — Индикатор</option>
-                            <option value="badge">badge — Метка</option>
-                            <option value="relation">relation — Связанная сущность</option>
-                            <option value="toggle">toggle — Переключатель</option>
-                          </select>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div class="struct-group">
-                      <div class="eyebrow">СОСТАВ КАРТОЧКИ (ИЗ CARD COMPONENT REGISTRY)</div>
-                      <div id="lr-card-comp-grid" class="lr-comp-grid"></div>
-                    </div>
-                  </div>
-
-                  <div class="tuner-card">
-                    <div class="struct-insp-head">
-                      <div>
-                        <div class="eyebrow">ЖИВОЙ ПРЕДПРОСМОТР И ДАННЫЕ СПИСКА</div>
-                        <span id="lr-preview-meta" class="entity-id">Сборка шапки и карточек по конфигурации</span>
-                      </div>
-                      <button id="lr-refresh-preview" class="quiet-button" type="button">Обновить</button>
-                    </div>
-                    <div id="lr-live-preview" class="clb-root"></div>
-                  </div>
+                <label class="field"><span>Описание</span><textarea id="lrf-description" rows="2"></textarea></label>
+                <div class="field-grid-2">
+                  <label class="field"><span>Категория / тип</span><input id="lrf-category" type="text" /></label>
+                  <label class="field"><span>Статус</span><input id="lrf-status" type="text" placeholder="Активен" /></label>
                 </div>
-              </div>
-            </div>
-
-            <!-- Inline Modal Form for Create / Edit List Item (§19.2) -->
-            <div id="lr-item-modal" class="clb-modal-backdrop" hidden>
-              <div class="clb-modal" role="dialog" aria-modal="true" aria-labelledby="lr-modal-title">
-                <div class="struct-insp-head">
-                  <strong id="lr-modal-title" style="font-size:14px;">Запись списка</strong>
-                  <button id="lr-modal-close" class="quiet-button" type="button">✕</button>
+                <div class="field-grid-2">
+                  <label class="field"><span>Индикатор</span>
+                    <select id="lrf-indicator">
+                      <option value="Норма">Норма</option>
+                      <option value="Внимание">Внимание</option>
+                      <option value="Ошибка">Ошибка</option>
+                      <option value="Инфо">Инфо</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>Метка</span><input id="lrf-badge" type="text" /></label>
                 </div>
-                <form id="lr-item-form" class="clb-form">
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Наименование *</span><input id="lrf-title" type="text" required /></label>
-                    <label class="tuner-field"><span>Иконка (эмодзи/символ)</span><input id="lrf-icon" type="text" maxlength="8" placeholder="🔹" /></label>
-                  </div>
-                  <label class="tuner-field"><span>Описание</span><textarea id="lrf-description" rows="2"></textarea></label>
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Категория / тип</span><input id="lrf-category" type="text" /></label>
-                    <label class="tuner-field"><span>Статус</span><input id="lrf-status" type="text" placeholder="Активен" /></label>
-                  </div>
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Индикатор</span>
-                      <select id="lrf-indicator">
-                        <option value="Норма">Норма</option>
-                        <option value="Внимание">Внимание</option>
-                        <option value="Ошибка">Ошибка</option>
-                        <option value="Инфо">Инфо</option>
-                      </select>
-                    </label>
-                    <label class="tuner-field"><span>Метка (badge)</span><input id="lrf-badge" type="text" /></label>
-                  </div>
-                  <label class="tuner-field"><span>Дополнительные сведения (metadata)</span><input id="lrf-metadata" type="text" /></label>
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Счётчик</span><input id="lrf-counter" type="number" /></label>
-                    <label class="tuner-field"><span>Прогресс (0–100%)</span><input id="lrf-progress" type="number" min="0" max="100" /></label>
-                  </div>
-                  <div class="tuner-row-2">
-                    <label class="tuner-field"><span>Дата</span><input id="lrf-date" type="date" /></label>
-                    <label class="tuner-field"><span>Связанная сущность (ID)</span><input id="lrf-relation" type="text" placeholder="block-100" /></label>
-                  </div>
-                  <label class="tuner-check"><input id="lrf-toggle" type="checkbox" checked /> <span>Включено (toggle ON/OFF)</span></label>
-                  <div id="lr-modal-error" class="tuner-status" hidden></div>
-                  <div class="tuner-head-actions" style="justify-content:flex-end;">
-                    <button id="lr-modal-cancel" class="quiet-button" type="button">Отмена</button>
-                    <button id="lr-modal-submit" class="primary-button" type="submit">Сохранить запись</button>
-                  </div>
-                </form>
-              </div>
+                <label class="field"><span>Дополнительные сведения</span><input id="lrf-metadata" type="text" /></label>
+                <div class="field-grid-2">
+                  <label class="field"><span>Счётчик</span><input id="lrf-counter" type="number" /></label>
+                  <label class="field"><span>Прогресс (0–100%)</span><input id="lrf-progress" type="number" min="0" max="100" /></label>
+                </div>
+                <div class="field-grid-2">
+                  <label class="field"><span>Дата</span><input id="lrf-date" type="date" /></label>
+                  <label class="field"><span>Связанная сущность (ID)</span><input id="lrf-relation" type="text" placeholder="block-100" /></label>
+                </div>
+                <label class="check-row"><input id="lrf-toggle" type="checkbox" checked /> <span>Включено (ON/OFF)</span></label>
+                <div id="lr-modal-error" class="inline-toast bad" style="border-radius:8px;border:1px solid var(--err-border);" hidden></div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;">
+                  <button id="lr-modal-cancel" class="btn-secondary" type="button">Отмена</button>
+                  <button id="lr-modal-submit" class="btn-primary" type="submit">Сохранить запись</button>
+                </div>
+              </form>
             </div>
           </div>
+        </div>
 
-          <!-- SUB-TAB 2: ENTITY REGISTRY (§14) -->
-          <div id="cui-registry-pane" class="struct-pane" hidden>
-            <div class="struct-toolbar">
-              <span class="eyebrow" style="margin-right:4px;">САЙТ:</span>
-              <span id="reg-site-badge" class="struct-id-badge">chat-main</span>
+        <!-- SUB-TAB 3: Entity Registry -->
+        <div id="cui-registry-pane" class="subpane subpane-scroll" hidden>
+          <div class="reg-container">
+            <div class="reg-toolbar">
               <input id="reg-search" class="reg-search" type="text" placeholder="Поиск по ID, названию или родителю…" />
               <select id="reg-type-filter" class="reg-filter">
                 <option value="">Все типы</option>
@@ -554,63 +484,71 @@
                 <option value="hidden">Скрыт</option>
                 <option value="archived">Архив</option>
               </select>
-              <button id="reg-refresh-btn" class="quiet-button" style="margin-left:auto;" type="button">Обновить реестр</button>
+              <span id="reg-site-badge" class="id-mono">chat-main</span>
+              <button id="reg-refresh-btn" class="btn-secondary" style="margin-left:auto;" type="button">Обновить</button>
             </div>
 
-            <div class="reg-stats-row" id="reg-stats-row"></div>
-            <div class="tuner-card" style="padding:10px 12px;gap:6px;">
-              <div class="eyebrow">КАТАЛОГ ТИПОВ БЛОКОВ (§8.1 — РАСШИРЯЕМЫЙ)</div>
-              <div id="reg-catalog-chips" class="reg-stats-row"></div>
+            <div id="reg-stats-row" class="reg-stats-line"></div>
+
+            <div class="reg-table-wrap">
+              <table class="reg-table" aria-label="Записи единого реестра сущностей">
+                <thead>
+                  <tr>
+                    <th>Постоянный ID</th>
+                    <th>Тип</th>
+                    <th>Название</th>
+                    <th>Родитель</th>
+                    <th>Статус</th>
+                    <th>Версия</th>
+                    <th>Обновлён</th>
+                    <th>Действия</th>
+                  </tr>
+                </thead>
+                <tbody id="reg-table-body"></tbody>
+              </table>
             </div>
 
-            <div class="tuner-card reg-table-card">
-              <div class="reg-table-wrap">
-                <table class="reg-table" aria-label="Записи единого реестра сущностей">
-                  <thead>
-                    <tr>
-                      <th>Постоянный ID</th>
-                      <th>Тип</th>
-                      <th>Название</th>
-                      <th>Родитель</th>
-                      <th>Статус</th>
-                      <th>Версия</th>
-                      <th>Обновлён</th>
-                      <th>Действия</th>
-                    </tr>
-                  </thead>
-                  <tbody id="reg-table-body"></tbody>
-                </table>
-              </div>
-            </div>
-
-            <div class="tuner-card reg-detail-card" id="reg-detail-card" hidden>
-              <div class="struct-insp-head">
+            <div id="reg-detail-card" class="surface-block" hidden>
+              <div class="inspector-header" style="padding-bottom:10px;">
                 <div>
-                  <div class="eyebrow">СВЯЗИ И ЗАПРОС ПО ID (API §14.2)</div>
-                  <strong id="reg-detail-title" style="font-size:13px;"></strong>
+                  <div class="inspector-kicker">Инспектор сущности по постоянному ID</div>
+                  <strong id="reg-detail-title" style="font-size:15px;"></strong>
                 </div>
-                <div class="tuner-head-actions">
-                  <button id="reg-action-canonical" class="quiet-button" type="button">GET /api/entities/:id</button>
-                  <button id="reg-action-get" class="quiet-button" type="button">API: get</button>
-                  <button id="reg-action-relations" class="quiet-button" type="button">API: relations</button>
-                  <button id="reg-action-content" class="quiet-button" type="button">API: content</button>
-                  <button id="reg-open-in-constructor" class="primary-button" type="button">В конструктор</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button id="reg-action-canonical" class="btn-secondary btn-sm" type="button">GET /api/entities/:id</button>
+                  <button id="reg-action-get" class="btn-secondary btn-sm" type="button">get</button>
+                  <button id="reg-action-relations" class="btn-secondary btn-sm" type="button">relations</button>
+                  <button id="reg-action-content" class="btn-secondary btn-sm" type="button">content</button>
+                  <button id="reg-open-in-constructor" class="btn-primary btn-sm" type="button">В конструктор</button>
                 </div>
               </div>
               <pre id="reg-detail-output" class="reg-json-out"></pre>
             </div>
-          </div>
 
-          <!-- SUB-TAB 3: APPEARANCE & PANELS TUNER -->
-          <div id="cui-appearance-pane" hidden>
-            <div class="tuner-head-actions" style="margin-bottom:10px;">
-              <button id="chat-ui-reset" class="quiet-button" type="button">Сбросить внешний вид</button>
-              <button id="chat-ui-save" class="primary-button" type="button">Сохранить и применить</button>
+            <div class="surface-block">
+              <div class="form-section-title">Каталог типов блоков</div>
+              <div id="reg-catalog-chips" class="reg-stats-line"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 4: Appearance & Panels -->
+        <div id="cui-appearance-pane" class="subpane subpane-scroll" hidden>
+          <div class="appear-container">
+            <div class="inspector-header" style="padding-bottom:14px;">
+              <div>
+                <h1 class="inspector-title">Внешний вид /chat</h1>
+                <div class="inspector-kicker" style="margin:3px 0 0;">Ширина панелей, акцентный цвет и видимость блоков синхронизируются с рабочей областью чата.</div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button id="chat-ui-reset" class="btn-secondary" type="button">Сбросить</button>
+                <button id="chat-ui-save" class="btn-primary" type="button">Сохранить и применить</button>
+              </div>
             </div>
 
-            <div id="chat-ui-preview" class="tuner-preview" aria-label="Схема рабочей области чата">
+            <div id="chat-ui-preview" class="chat-mockup" aria-label="Схема рабочей области чата">
               <div id="prev-left" class="prev-col prev-left">
-                <span class="prev-label">Левая</span>
+                <span class="prev-label">Навигация</span>
                 <span id="prev-mode-bar" class="prev-chip">CHAT / PLAN / ACT</span>
                 <span id="prev-menu-count" class="prev-sub">9 пунктов меню</span>
                 <span id="prev-project" class="prev-chip">Проект</span>
@@ -618,7 +556,7 @@
                 <span id="prev-env" class="prev-chip">PROD / DEBUG</span>
               </div>
               <div class="prev-col prev-center">
-                <span class="prev-label">Чат и агент</span>
+                <span class="prev-label">Диалог с агентом</span>
                 <span id="prev-accent-bar" class="prev-accent-line"></span>
                 <span id="prev-density" class="prev-sub">Стандартная плотность</span>
               </div>
@@ -629,28 +567,27 @@
               </div>
             </div>
 
-            <div class="tuner-grid" style="margin-top:12px;">
-              <div class="tuner-card">
-                <div class="eyebrow">РАЗМЕРЫ И ЦВЕТ</div>
-                <label class="tuner-field">
+            <div class="appear-grid">
+              <div class="surface-block">
+                <div class="form-section-title">Размеры и тема</div>
+                <label class="field">
                   <span>Ширина левой панели: <strong id="cui-left-val">248 px</strong></span>
                   <input id="cui-left-width" type="range" min="180" max="420" step="4" value="248" />
                 </label>
-                <label class="tuner-field">
+                <label class="field">
                   <span>Ширина правой панели: <strong id="cui-right-val">320 px</strong></span>
                   <input id="cui-right-width" type="range" min="240" max="480" step="4" value="320" />
                 </label>
-                <button id="cui-sync-studio-widths" class="quiet-button" type="button">Взять ширину панелей из Studio</button>
-                <div class="tuner-row-2">
-                  <label class="tuner-field"><span>Акцент</span>
+                <div class="field-grid-2">
+                  <label class="field"><span>Акцент</span>
                     <select id="cui-accent">
-                      <option value="blue">Синий (концепт)</option>
+                      <option value="blue">Синий</option>
                       <option value="indigo">Индиго</option>
                       <option value="teal">Бирюзовый</option>
                       <option value="rose">Розовый</option>
                     </select>
                   </label>
-                  <label class="tuner-field"><span>Режим</span>
+                  <label class="field"><span>Режим</span>
                     <select id="cui-mode">
                       <option value="chat">CHAT</option>
                       <option value="plan">PLAN</option>
@@ -658,69 +595,182 @@
                     </select>
                   </label>
                 </div>
-                <div class="tuner-row-2">
-                  <label class="tuner-field"><span>Профиль</span>
+                <div class="field-grid-2">
+                  <label class="field"><span>Профиль</span>
                     <select id="cui-profile">
                       <option value="lite">LITE</option>
                       <option value="standard">STANDARD</option>
                       <option value="profi">PROFI</option>
                     </select>
                   </label>
-                  <label class="tuner-field"><span>Среда</span>
+                  <label class="field"><span>Среда</span>
                     <select id="cui-env">
                       <option value="prod">PROD</option>
                       <option value="debug">DEBUG</option>
                     </select>
                   </label>
                 </div>
-                <label class="tuner-field">
+                <label class="field">
                   <span>Подсказка в поле ввода</span>
                   <input id="cui-placeholder" type="text" placeholder="По умолчанию для выбранного режима" />
                 </label>
               </div>
 
-              <div class="tuner-card">
-                <div class="eyebrow">ВИДИМОСТЬ БЛОКОВ</div>
-                <label class="tuner-check"><input id="cui-show-left" type="checkbox" checked /> <span>Левая панель навигации</span></label>
-                <label class="tuner-check"><input id="cui-show-right" type="checkbox" checked /> <span>Правая панель (Монитор / История)</span></label>
-                <label class="tuner-check"><input id="cui-show-resources" type="checkbox" checked /> <span>Карточка «Ресурсы системы»</span></label>
-                <label class="tuner-check"><input id="cui-show-live" type="checkbox" checked /> <span>Карточка «Агент и система (Live)»</span></label>
-                <label class="tuner-check"><input id="cui-show-project" type="checkbox" checked /> <span>Карточка проекта и счётчики</span></label>
-                <label class="tuner-check"><input id="cui-show-mode" type="checkbox" checked /> <span>Переключатель CHAT / PLAN / ACT</span></label>
-                <label class="tuner-check"><input id="cui-show-profile" type="checkbox" checked /> <span>Переключатель LITE / STANDARD / PROFI</span></label>
-                <label class="tuner-check"><input id="cui-show-env" type="checkbox" checked /> <span>Переключатель PROD / DEBUG</span></label>
-                <label class="tuner-check"><input id="cui-compact" type="checkbox" /> <span>Компактные отступы сообщений</span></label>
+              <div class="surface-block">
+                <div class="form-section-title">Видимость блоков</div>
+                <label class="check-row"><input id="cui-show-left" type="checkbox" checked /> <span>Левая панель навигации</span></label>
+                <label class="check-row"><input id="cui-show-right" type="checkbox" checked /> <span>Правая панель (Монитор)</span></label>
+                <label class="check-row"><input id="cui-show-resources" type="checkbox" checked /> <span>Карточка «Ресурсы системы»</span></label>
+                <label class="check-row"><input id="cui-show-live" type="checkbox" checked /> <span>Карточка «Агент и система»</span></label>
+                <label class="check-row"><input id="cui-show-project" type="checkbox" checked /> <span>Карточка проекта</span></label>
+                <label class="check-row"><input id="cui-show-mode" type="checkbox" checked /> <span>Переключатель CHAT / PLAN / ACT</span></label>
+                <label class="check-row"><input id="cui-show-profile" type="checkbox" checked /> <span>Переключатель LITE / STD / PROFI</span></label>
+                <label class="check-row"><input id="cui-show-env" type="checkbox" checked /> <span>Переключатель PROD / DEBUG</span></label>
+                <label class="check-row"><input id="cui-compact" type="checkbox" /> <span>Компактные отступы</span></label>
               </div>
 
-              <div class="tuner-card">
-                <div class="eyebrow">ФИЛЬТР ВСТРОЕННЫХ ПУНКТОВ</div>
-                <label class="tuner-check"><input data-cui-menu="context" type="checkbox" checked /> <span>Контекст</span></label>
-                <label class="tuner-check"><input data-cui-menu="providers" type="checkbox" checked /> <span>Провайдеры</span></label>
-                <label class="tuner-check"><input data-cui-menu="models" type="checkbox" checked /> <span>Модели</span></label>
-                <label class="tuner-check"><input data-cui-menu="agents" type="checkbox" checked /> <span>Агенты</span></label>
-                <label class="tuner-check"><input data-cui-menu="integrations" type="checkbox" checked /> <span>Интеграции</span></label>
-                <label class="tuner-check"><input data-cui-menu="settings" type="checkbox" checked /> <span>Настройки</span></label>
-                <label class="tuner-check"><input data-cui-menu="modules" type="checkbox" checked /> <span>Модули</span></label>
-                <label class="tuner-check"><input data-cui-menu="system" type="checkbox" checked /> <span>Система</span></label>
-                <label class="tuner-check"><input data-cui-menu="journal" type="checkbox" checked /> <span>Журналы</span></label>
+              <div class="surface-block">
+                <div class="form-section-title">Пункты меню</div>
+                <label class="check-row"><input data-cui-menu="context" type="checkbox" checked /> <span>Контекст</span></label>
+                <label class="check-row"><input data-cui-menu="providers" type="checkbox" checked /> <span>Провайдеры</span></label>
+                <label class="check-row"><input data-cui-menu="models" type="checkbox" checked /> <span>Модели</span></label>
+                <label class="check-row"><input data-cui-menu="agents" type="checkbox" checked /> <span>Агенты</span></label>
+                <label class="check-row"><input data-cui-menu="integrations" type="checkbox" checked /> <span>Интеграции</span></label>
+                <label class="check-row"><input data-cui-menu="settings" type="checkbox" checked /> <span>Настройки</span></label>
+                <label class="check-row"><input data-cui-menu="modules" type="checkbox" checked /> <span>Модули</span></label>
+                <label class="check-row"><input data-cui-menu="system" type="checkbox" checked /> <span>Система</span></label>
+                <label class="check-row"><input data-cui-menu="journal" type="checkbox" checked /> <span>Журналы</span></label>
               </div>
             </div>
           </div>
         </div>
       </section>
-      <div class="resize-handle horizontal" data-resize="bottom" role="separator" aria-label="Изменить высоту нижней панели" aria-orientation="horizontal" tabindex="0"></div>
-      <footer class="panel bottom-panel" id="bottom-panel">
-        <div class="panel-heading"><span class="panel-mark"></span>Состояние и операции</div>
-        <p id="workspace-info" class="panel-note">Структура проекта будет загружена из единого хранилища Main.</p>
-        <div id="operation-log" class="operation-log" aria-live="polite"></div>
-      </footer>
-    </section>
-    <div class="resize-handle vertical" data-resize="right" role="separator" aria-label="Изменить ширину правой панели" aria-orientation="vertical" tabindex="0"></div>
-    <aside class="panel side-panel properties-panel" id="right-panel" aria-label="Свойства элемента">
-      <div class="panel-heading"><span class="panel-mark"></span>Свойства</div>
-      <div id="properties-content" class="properties-content"><p class="panel-note">Выберите элемент, чтобы увидеть его идентификаторы и параметры.</p></div>
-    </aside>
-  </main>
+
+      <!-- ==================== MODE 2: Studio Projects Hub & Editor ==================== -->
+      <section id="builder-mode-view" class="projects-view" hidden aria-label="Проекты Studio">
+        <div id="proj-hub-container" class="proj-hub-scroll">
+          <div class="proj-hub-inner">
+            <div class="proj-hub-head">
+              <div>
+                <h1>Проекты Studio</h1>
+                <p>Создавайте новые проекты или подключайте существующие по ID для редактирования их структуры.</p>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button id="proj-hub-refresh" class="btn-secondary" type="button">Обновить список</button>
+                <button id="proj-disconnect-btn" class="btn-secondary" type="button" hidden>К списку проектов</button>
+              </div>
+            </div>
+
+            <div id="proj-hub-status" class="inline-toast" style="border:1px solid var(--border);border-radius:var(--radius-md);" hidden></div>
+
+            <div id="proj-hub-grid" class="proj-hub-grid">
+              <div class="surface-block">
+                <div class="form-section-title" style="font-size:15px;">Создать новый проект</div>
+                <label class="field"><span>Название проекта</span><input id="proj-new-name" type="text" placeholder="Например: Личный кабинет или Витрина" /></label>
+                <label class="check-row"><input id="proj-new-scaffold" type="checkbox" checked /> <span>Сформировать стартовую главную страницу</span></label>
+                <div>
+                  <button id="proj-hub-create-btn" class="btn-primary" type="button">Создать и открыть</button>
+                </div>
+              </div>
+              <div class="surface-block">
+                <div class="form-section-title" style="font-size:15px;">Подключить по ID</div>
+                <label class="field"><span>Идентификатор проекта (projectId)</span><input id="proj-connect-id" type="text" placeholder="Вставьте ID существующего проекта…" /></label>
+                <div>
+                  <button id="proj-hub-connect-btn" class="btn-secondary" type="button">Подключить и редактировать</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="proj-hub-list-card" class="surface-block">
+              <div class="sidebar-head" style="padding:0;">
+                <span class="form-section-title" style="font-size:15px;">Доступные проекты</span>
+                <span id="proj-hub-count" class="sidebar-count">0 проектов</span>
+              </div>
+              <div id="proj-hub-list" class="proj-hub-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connected Project 3-col Visual Editor -->
+        <div id="proj-editor-shell" class="proj-editor-shell" hidden>
+          <aside class="proj-tree-pane">
+            <select id="project-select" class="reg-filter" style="width:100%;" aria-label="Выбрать проект"><option value="">Загрузка проектов…</option></select>
+            <div style="display:flex;gap:6px;">
+              <button id="create-element" class="btn-primary btn-sm" style="flex:1;" type="button" disabled>+ Элемент</button>
+              <button id="scaffold-home" class="btn-secondary btn-sm" type="button" disabled>Главная</button>
+            </div>
+            <button id="create-project" class="btn-ghost btn-sm" type="button">+ Новый проект</button>
+            <div id="structure-tree" style="flex:1;overflow-y:auto;"></div>
+            <button id="proj-editor-back" class="btn-secondary btn-sm" type="button">← Все проекты</button>
+          </aside>
+
+          <div class="proj-center-pane">
+            <div id="proj-inline-add-box" class="surface-block" style="max-width:720px;margin:0 auto 20px;" hidden>
+              <div class="form-section-title">Новый элемент структуры</div>
+              <div class="field-grid-2">
+                <label class="field"><span>Название элемента</span><input id="proj-add-title" type="text" placeholder="Например: Первый экран" /></label>
+                <label class="field"><span>Тип / роль</span><input id="proj-add-type" type="text" value="page" /></label>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button id="proj-add-confirm" class="btn-primary btn-sm" type="button">Создать элемент</button>
+                <button id="proj-add-cancel" class="btn-ghost btn-sm" type="button">Отмена</button>
+              </div>
+            </div>
+
+            <div id="editor-empty" class="empty-state">
+              <strong>Выберите элемент в левой панели</strong>
+              <span>Или нажмите «+ Элемент», чтобы добавить страницу, секцию или блок в проект.</span>
+            </div>
+
+            <div id="element-editor" class="inspector-inner" hidden>
+              <div class="inspector-header">
+                <div>
+                  <div class="inspector-kicker">Элемент проекта</div>
+                  <h1 id="editor-title" class="inspector-title">Элемент</h1>
+                  <code id="editor-id" class="id-mono" style="display:inline-block;margin-top:6px;"></code>
+                </div>
+                <button id="delete-placement" class="btn-danger btn-sm" type="button">Удалить</button>
+              </div>
+
+              <div class="field-grid-2" style="margin-top:18px;">
+                <label class="field"><span>Название</span><input id="entity-title" type="text" /></label>
+                <label class="field"><span>Роль / тип</span><input id="entity-type" type="text" /></label>
+                <label class="field"><span>Область размещения</span>
+                  <select id="entity-region">
+                    <option value="left">Левая панель</option>
+                    <option value="center">Центральная</option>
+                    <option value="right">Правая панель</option>
+                    <option value="top">Верхняя</option>
+                    <option value="bottom">Нижняя</option>
+                  </select>
+                </label>
+                <label class="field"><span>Родительское размещение</span>
+                  <select id="entity-parent"><option value="">Корневой элемент</option></select>
+                </label>
+              </div>
+              <label class="field" style="margin-top:14px;"><span>Данные сущности (JSON)</span><textarea id="entity-data" class="mono" rows="5" spellcheck="false"></textarea></label>
+              <label class="field" style="margin-top:14px;"><span>Конфигурация (JSON)</span><textarea id="entity-config" class="mono" rows="5" spellcheck="false"></textarea></label>
+              <label class="field" style="margin-top:14px;"><span>Переопределения размещения (JSON)</span><textarea id="placement-overrides" class="mono" rows="3" spellcheck="false"></textarea></label>
+              <div class="editor-actions" style="margin-top:18px;">
+                <button id="save-entity" class="btn-primary" type="button">Сохранить изменения</button>
+                <span id="entity-save-status"></span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="proj-props-pane">
+            <div class="sidebar-title">Свойства и журнал</div>
+            <div id="properties-content"><p style="font-size:12.5px;color:var(--text-muted);margin:0;">Выберите элемент, чтобы увидеть его идентификаторы.</p></div>
+            <div class="form-section" style="margin-top:auto;">
+              <div class="form-section-title" style="font-size:12px;">Операции</div>
+              <p id="workspace-info" style="font-size:12px;color:var(--text-muted);margin:0;"></p>
+              <div id="operation-log" class="operation-log" aria-live="polite"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
   <script src="builder.js" defer></script>
 </body>
 </html>

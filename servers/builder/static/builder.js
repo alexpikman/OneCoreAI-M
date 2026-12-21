@@ -36,12 +36,17 @@
     return data;
   }
   function applyLayout() {
-    workspace.style.setProperty('--left-width', state.leftWidth + 'px');
-    workspace.style.setProperty('--right-width', state.rightWidth + 'px');
-    centerColumn.style.setProperty('--top-height', state.topHeight + 'px');
-    centerColumn.style.setProperty('--bottom-height', state.bottomHeight + 'px');
+    if (workspace) {
+      workspace.style.setProperty('--left-width', state.leftWidth + 'px');
+      workspace.style.setProperty('--right-width', state.rightWidth + 'px');
+    }
+    if (centerColumn) {
+      centerColumn.style.setProperty('--top-height', state.topHeight + 'px');
+      centerColumn.style.setProperty('--bottom-height', state.bottomHeight + 'px');
+    }
     for (const [key, id] of Object.entries({ leftWidth: 'left-width', rightWidth: 'right-width', topHeight: 'top-height', bottomHeight: 'bottom-height' })) {
-      document.getElementById(id).value = String(state[key]);
+      const inp = document.getElementById(id);
+      if (inp) inp.value = String(state[key]);
     }
   }
   function setValue(key, value, persist = true) {
@@ -108,16 +113,24 @@
   function setProjHubStatus(text, kind = '') {
     const el = document.getElementById('proj-hub-status');
     if (!el) return;
-    if (!text) { el.hidden = true; el.textContent = ''; el.className = 'tuner-status'; return; }
+    if (!text) { el.hidden = true; el.textContent = ''; el.className = 'inline-toast'; return; }
     el.hidden = false;
     el.textContent = text;
-    el.className = 'tuner-status' + (kind ? ' ' + kind : '');
+    el.className = 'inline-toast' + (kind ? ' ' + kind : '');
+  }
+  function syncProjectView() {
+    const hub = document.getElementById('proj-hub-container');
+    const editor = document.getElementById('proj-editor-shell');
+    const disconnectBtn = document.getElementById('proj-disconnect-btn');
+    const hasProject = Boolean(selectedProjectId);
+    if (hub) hub.hidden = hasProject;
+    if (editor) editor.hidden = !hasProject;
+    if (disconnectBtn) disconnectBtn.hidden = !hasProject;
   }
   function renderProjectHub() {
     const list = document.getElementById('proj-hub-list');
     const count = document.getElementById('proj-hub-count');
-    const disconnectBtn = document.getElementById('proj-disconnect-btn');
-    if (disconnectBtn) disconnectBtn.hidden = !selectedProjectId;
+    syncProjectView();
     if (count) count.textContent = projects.length + ' проектов';
     if (!list) return;
     list.replaceChildren();
@@ -137,15 +150,17 @@
       title.className = 'proj-hub-name';
       title.textContent = project.name || project.id;
       const idCode = document.createElement('code');
-      idCode.className = 'struct-id-badge';
+      idCode.className = 'id-mono';
       idCode.textContent = project.id;
       meta.append(title, idCode);
 
       const actions = document.createElement('div');
-      actions.className = 'tuner-head-actions';
+      actions.style.display = 'flex';
+      actions.style.gap = '8px';
+      actions.style.alignItems = 'center';
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
-      copyBtn.className = 'quiet-button';
+      copyBtn.className = 'btn-secondary btn-sm';
       copyBtn.textContent = 'Копировать ID';
       copyBtn.addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(project.id); } catch {
@@ -159,15 +174,15 @@
         setProjHubStatus('ID проекта скопирован: ' + project.id, 'good');
       });
       const home = document.createElement('a');
-      home.className = 'quiet-button';
+      home.className = 'btn-secondary btn-sm';
       home.setAttribute('href', mainBaseUrl + '/project/' + encodeURIComponent(project.id));
       home.setAttribute('target', '_blank');
       home.setAttribute('rel', 'noopener');
       home.textContent = 'Главная ↗';
       const connectBtn = document.createElement('button');
       connectBtn.type = 'button';
-      connectBtn.className = project.id === selectedProjectId ? 'quiet-button' : 'primary-button';
-      connectBtn.textContent = project.id === selectedProjectId ? 'Подключён' : 'Подключить и редактировать';
+      connectBtn.className = project.id === selectedProjectId ? 'btn-secondary btn-sm' : 'btn-primary btn-sm';
+      connectBtn.textContent = project.id === selectedProjectId ? 'Подключён' : 'Подключить';
       connectBtn.addEventListener('click', () => void connectToProject(project.id));
       actions.append(copyBtn, home, connectBtn);
       row.append(meta, actions);
@@ -192,7 +207,7 @@
       selectedProjectId = found.id;
       selectedPlacementId = '';
       projectSelect.value = selectedProjectId;
-      await loadStructure(selectedProjectId);
+      await loadProjectStructure(selectedProjectId);
       renderProjectHub();
       setProjHubStatus('Подключён проект: ' + (found.name || found.id), 'good');
       status('Подключён проект Studio: ' + (found.name || found.id), 'good');
@@ -223,7 +238,7 @@
     else { selectedProjectId = ''; entities = []; placements = []; }
     updateProjectHomeLink();
     renderProjectHub();
-    if (selectedProjectId) await loadStructure(selectedProjectId);
+    if (selectedProjectId) await loadProjectStructure(selectedProjectId);
     else { renderTree(); showEmpty(); }
   }
   function updateProjectHomeLink() {
@@ -236,9 +251,10 @@
     if (scaffoldBtn) scaffoldBtn.disabled = !selectedProjectId;
   }
   function projectPath(suffix = '') { return '/projects/' + encodeURIComponent(selectedProjectId) + suffix; }
-  async function loadStructure(projectId) {
+  async function loadProjectStructure(projectId) {
     if (!projectId) return;
     selectedProjectId = projectId;
+    syncProjectView();
     updateProjectHomeLink();
     const [entityData, placementData] = await Promise.all([
       mainApi(projectPath('/entities')), mainApi(projectPath('/placements')),
@@ -267,7 +283,7 @@
       return;
     }
     const regions = ['left', 'center', 'right', 'top', 'bottom'];
-    const labels = { left: 'ЛЕВАЯ ПАНЕЛЬ', center: 'ЦЕНТРАЛЬНАЯ ПАНЕЛЬ', right: 'ПРАВАЯ ПАНЕЛЬ', top: 'ВЕРХНЯЯ ПАНЕЛЬ', bottom: 'НИЖНЯЯ ПАНЕЛЬ' };
+    const labels = { left: 'Левая панель', center: 'Центральная панель', right: 'Правая панель', top: 'Верхняя панель', bottom: 'Нижняя панель' };
     const appendPlacement = (parent, placement, depth = 0) => {
       const entity = entityFor(placement);
       const button = document.createElement('button');
@@ -290,7 +306,7 @@
     const otherRegions = [...new Set(placements.map(item => item.region).filter(region => !regions.includes(region)))];
     for (const region of otherRegions) {
       const group = document.createElement('div'); group.className = 'tree-region';
-      const heading = document.createElement('div'); heading.className = 'tree-region-title'; heading.textContent = region.toUpperCase(); group.append(heading);
+      const heading = document.createElement('div'); heading.className = 'tree-region-title'; heading.textContent = region; group.append(heading);
       placements.filter(item => item.region === region && item.parentId === null).sort((a,b) => a.position-b.position).forEach(item => appendPlacement(group, item));
       root.append(group);
     }
@@ -389,7 +405,7 @@
     if (btn) btn.textContent = 'Сформировать главную';
     try {
       await mainApi(projectPath('/scaffold-home'), { method: 'POST', body: JSON.stringify({ force }) });
-      await loadStructure(selectedProjectId);
+      await loadProjectStructure(selectedProjectId);
       setProjHubStatus('Главная страница проекта сформирована', 'good');
       status('Главная страница проекта сформирована', 'good');
     } catch (error) { status(error.message || 'Не удалось сформировать главную страницу', 'bad'); }
@@ -414,7 +430,7 @@
       if (titleEl) titleEl.value = '';
       const box = document.getElementById('proj-inline-add-box');
       if (box) box.hidden = true;
-      await loadStructure(selectedProjectId);
+      await loadProjectStructure(selectedProjectId);
       const created = placements.find(item => item.entityId === entityResult.entity.id);
       if (created) selectPlacement(created.id);
       setProjHubStatus('Элемент "' + title + '" создан', 'good');
@@ -434,9 +450,9 @@
       if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration) || !overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw new Error('Конфигурация и переопределения должны быть JSON-объектами');
       await mainApi(projectPath('/entities/' + entity.id), { method: 'PATCH', body: JSON.stringify({ type: document.getElementById('entity-type').value, data, configuration }) });
       await mainApi(projectPath('/placements/' + placement.id), { method: 'PATCH', body: JSON.stringify({ region: document.getElementById('entity-region').value, parentId: document.getElementById('entity-parent').value || null, overrides }) });
-      await loadStructure(selectedProjectId);
+      await loadProjectStructure(selectedProjectId);
       selectPlacement(placement.id);
-      document.getElementById('entity-save-status').textContent = 'Сохранено в Main';
+      document.getElementById('entity-save-status').textContent = 'Сохранено';
       status('Изменения сущности и размещения сохранены', 'good');
     } catch (error) { document.getElementById('entity-save-status').textContent = error.message || 'Ошибка сохранения'; status(error.message || 'Не удалось сохранить элемент', 'bad'); }
   }
@@ -450,41 +466,44 @@
       clearTimeout(pendingDeletePlacementTimer);
       pendingDeletePlacementTimer = setTimeout(() => {
         pendingDeletePlacement = false;
-        if (btn) btn.textContent = 'Удалить размещение';
+        if (btn) btn.textContent = 'Удалить';
       }, 4500);
       return;
     }
     pendingDeletePlacement = false;
     clearTimeout(pendingDeletePlacementTimer);
-    if (btn) btn.textContent = 'Удалить размещение';
+    if (btn) btn.textContent = 'Удалить';
     try {
       await mainApi(projectPath('/placements/' + placement.id), { method: 'DELETE' });
       const stillUsed = placements.some(item => item.id !== placement.id && item.entityId === placement.entityId);
       if (!stillUsed) await mainApi(projectPath('/entities/' + placement.entityId), { method: 'DELETE' });
       selectedPlacementId = '';
-      await loadStructure(selectedProjectId);
+      await loadProjectStructure(selectedProjectId);
       status('Размещение удалено', 'good');
     } catch (error) { status(error.message || 'Не удалось удалить размещение', 'bad'); }
   }
 
   for (const [key, id] of Object.entries({ leftWidth: 'left-width', rightWidth: 'right-width', topHeight: 'top-height', bottomHeight: 'bottom-height' })) {
     const input = document.getElementById(id);
+    if (!input) continue;
     input.addEventListener('change', () => { const value = Number(input.value); if (!Number.isFinite(value)) { applyLayout(); return; } setValue(key, value); });
     input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
   }
-  document.getElementById('reset-layout').addEventListener('click', () => { Object.assign(state, DEFAULTS); applyLayout(); queueSave(); });
-  document.getElementById('login-button').addEventListener('click', login);
-  passwordInput.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
-  usernameInput.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
-  document.getElementById('logout-button').addEventListener('click', logout);
-  document.getElementById('create-project').addEventListener('click', createProject);
+  document.getElementById('reset-layout')?.addEventListener('click', () => { Object.assign(state, DEFAULTS); applyLayout(); queueSave(); });
+  document.getElementById('login-button')?.addEventListener('click', login);
+  passwordInput?.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
+  usernameInput?.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
+  document.getElementById('logout-button')?.addEventListener('click', logout);
+  document.getElementById('create-project')?.addEventListener('click', createProject);
   document.getElementById('scaffold-home')?.addEventListener('click', scaffoldHome);
-  document.getElementById('create-element').addEventListener('click', createElement);
-  document.getElementById('save-entity').addEventListener('click', saveEntity);
-  document.getElementById('delete-placement').addEventListener('click', deletePlacement);
-  projectSelect.addEventListener('change', async () => {
+  document.getElementById('create-element')?.addEventListener('click', createElement);
+  document.getElementById('save-entity')?.addEventListener('click', saveEntity);
+  document.getElementById('delete-placement')?.addEventListener('click', deletePlacement);
+  document.getElementById('proj-editor-back')?.addEventListener('click', disconnectProject);
+  projectSelect?.addEventListener('change', async () => {
     selectedProjectId = projectSelect.value; selectedPlacementId = '';
-    try { await loadStructure(selectedProjectId); status('Структура проекта загружена', 'good'); }
+    if (!selectedProjectId) { disconnectProject(); return; }
+    try { await loadProjectStructure(selectedProjectId); status('Структура проекта загружена', 'good'); }
     catch (error) { status(error.message || 'Не удалось загрузить проект', 'bad'); }
   });
   function beginResize(event, key) {
@@ -552,10 +571,10 @@
 
   function setChatUiStatus(text, kind = '') {
     if (!chatUiStatusEl) return;
-    if (!text) { chatUiStatusEl.hidden = true; chatUiStatusEl.textContent = ''; chatUiStatusEl.className = 'tuner-status'; return; }
+    if (!text) { chatUiStatusEl.hidden = true; chatUiStatusEl.textContent = ''; chatUiStatusEl.className = 'inline-toast'; return; }
     chatUiStatusEl.hidden = false;
     chatUiStatusEl.textContent = text;
-    chatUiStatusEl.className = 'tuner-status' + (kind ? ' ' + kind : '');
+    chatUiStatusEl.className = 'inline-toast' + (kind ? ' ' + kind : '');
   }
 
   function switchStudioTab(mode) {
@@ -568,6 +587,8 @@
       void loadChatUiConfig();
       void loadStructure();
       void loadRegistry();
+    } else {
+      syncProjectView();
     }
   }
 
@@ -689,17 +710,17 @@
       bar.append(makeEl('div', { className: 'struct-val-row', textContent: 'Структура корректна: постоянные ID уникальны, все конечные разделы и подразделы имеют собственные страницы.' }));
       return;
     }
-    bar.className = 'struct-validation';
+    bar.className = 'validation-strip';
     for (const issue of issues) {
-      const row = makeEl('div', { className: 'struct-val-row' });
+      const row = makeEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;' });
       const msg = makeEl('span', { textContent: (issue.severity === 'error' ? '⚠ ' : 'ℹ ') + issue.message });
       row.append(msg);
       if (issue.code === 'LEAF_REQUIRES_PAGE') {
-        const fixBtn = makeEl('button', { type: 'button', className: 'primary-button', textContent: 'Создать страницу' });
+        const fixBtn = makeEl('button', { type: 'button', className: 'btn-primary btn-sm', textContent: 'Создать страницу' });
         fixBtn.addEventListener('click', () => void ensurePageFor(issue.entityId));
         row.append(fixBtn);
       } else {
-        const jumpBtn = makeEl('button', { type: 'button', className: 'quiet-button', textContent: 'Выбрать' });
+        const jumpBtn = makeEl('button', { type: 'button', className: 'btn-secondary btn-sm', textContent: 'Выбрать' });
         jumpBtn.addEventListener('click', () => { selectedStructId = issue.entityId; renderStructTree(); renderStructInspector(); });
         row.append(jumpBtn);
       }
@@ -742,14 +763,14 @@
         visited.add(item.id);
         const btn = makeEl('button', {
           type: 'button',
-          className: 'struct-node' + (item.id === selectedStructId ? ' selected' : '') + (item.visible ? '' : ' is-hidden'),
-          style: `padding-left:${8 + depth * 14}px`,
+          className: 'struct-node' + (item.id === selectedStructId ? ' selected' : '') + (item.visible ? '' : ' hidden-node'),
+          style: `padding-left:${10 + depth * 14}px`,
           title: `${item.name} · ${item.id} · v${item.version || 1}`,
         });
-        btn.append(makeEl('span', { className: `struct-type-tag t-${item.type}`, textContent: TYPE_LABELS[item.type] || item.type }));
-        btn.append(makeEl('span', { className: 'struct-node-name', textContent: item.name }));
+        btn.append(makeEl('span', { className: 'struct-node-label', textContent: item.name }));
+        btn.append(makeEl('span', { className: 'struct-node-kind', textContent: TYPE_LABELS[item.type] || item.type }));
         if (issueMap.has(item.id)) {
-          btn.append(makeEl('span', { className: 'struct-warn-dot', textContent: '⚠', title: issueMap.get(item.id) }));
+          btn.append(makeEl('span', { className: 'struct-node-flag', textContent: '!', title: issueMap.get(item.id) }));
         }
         btn.addEventListener('click', () => {
           selectedStructId = item.id;
@@ -903,11 +924,11 @@
           const row = makeEl('div', { className: 'rel-item' }, [
             makeEl('span', { textContent: r.dir }),
             makeEl('span', { className: 'rel-kind-badge', textContent: r.kind }),
-            makeEl('code', { className: 'struct-id-badge', textContent: otherId }),
+            makeEl('code', { className: 'id-mono', textContent: otherId }),
             makeEl('span', { textContent: other ? other.name : '' }),
           ]);
           if (r.label) row.append(makeEl('span', { className: 'rel-empty', textContent: '· ' + r.label }));
-          const delBtn = makeEl('button', { type: 'button', className: 'quiet-button', style: 'margin-left:auto;height:22px;padding:0 7px;', textContent: '×' });
+          const delBtn = makeEl('button', { type: 'button', className: 'btn-ghost btn-sm', textContent: '×' });
           delBtn.addEventListener('click', () => void removeEntityRelation(entity.id, r.id));
           row.append(delBtn);
           relList.append(row);
@@ -1259,7 +1280,7 @@
         catEl.replaceChildren();
         for (const entry of catData.entries) {
           catEl.append(makeEl('span', {
-            className: 'reg-stat-chip',
+            className: 'catalog-entry-meta',
             textContent: `${entry.type} (${entry.defaultDisplayMode}/${entry.defaultUpdateMode})`,
             title: entry.description || entry.label,
           }));
@@ -1268,10 +1289,13 @@
       if (siteBadge) siteBadge.textContent = data.siteId || 'chat-main';
       if (statsRow && data.stats) {
         statsRow.replaceChildren(
-          makeEl('span', { className: 'reg-stat-chip', textContent: `Всего записей: ${data.stats.total}` }),
-          makeEl('span', { className: 'reg-stat-chip', textContent: `Активные: ${data.stats.active}` }),
-          makeEl('span', { className: 'reg-stat-chip', textContent: `Скрытые: ${data.stats.hidden}` }),
-          makeEl('span', { className: 'reg-stat-chip', textContent: `Сайтов в верхнем реестре: ${data.stats.sitesCount}` }),
+          makeEl('span', { textContent: `Всего: ${data.stats.total}` }),
+          makeEl('span', { textContent: '·' }),
+          makeEl('span', { textContent: `Активные: ${data.stats.active}` }),
+          makeEl('span', { textContent: '·' }),
+          makeEl('span', { textContent: `Скрытые: ${data.stats.hidden}` }),
+          makeEl('span', { textContent: '·' }),
+          makeEl('span', { textContent: `Сайтов: ${data.stats.sitesCount}` }),
         );
       }
       tbody.replaceChildren();
@@ -1287,16 +1311,16 @@
       for (const rec of records) {
         const tr = makeEl('tr');
         tr.append(
-          makeEl('td', {}, [makeEl('code', { className: 'struct-id-badge', textContent: rec.id })]),
-          makeEl('td', {}, [makeEl('span', { className: `struct-type-tag t-${rec.type}`, textContent: TYPE_LABELS[rec.type] || rec.type })]),
-          makeEl('td', { textContent: rec.name }),
-          makeEl('td', { textContent: rec.parentId || '— корень —' }),
-          makeEl('td', {}, [makeEl('span', { className: `reg-status-pill s-${rec.status}`, textContent: STATUS_LABELS[rec.status] || rec.status })]),
-          makeEl('td', {}, [makeEl('span', { className: 'reg-version-pill', textContent: 'v' + rec.version })]),
-          makeEl('td', { textContent: rec.updatedAt ? new Date(rec.updatedAt).toLocaleString('ru-RU', { hour12: false }) : '—' }),
+          makeEl('td', {}, [makeEl('code', { className: 'id-mono', textContent: rec.id })]),
+          makeEl('td', { textContent: TYPE_LABELS[rec.type] || rec.type }),
+          makeEl('td', { style: 'font-weight:500;', textContent: rec.name }),
+          makeEl('td', { className: 'mono', style: 'color:var(--text-muted);font-size:12px;', textContent: rec.parentId || '—' }),
+          makeEl('td', { textContent: STATUS_LABELS[rec.status] || rec.status }),
+          makeEl('td', { className: 'mono', textContent: 'v' + rec.version }),
+          makeEl('td', { className: 'mono', style: 'color:var(--text-muted);font-size:12px;', textContent: rec.updatedAt ? new Date(rec.updatedAt).toLocaleString('ru-RU', { hour12: false }) : '—' }),
         );
         const actTd = makeEl('td');
-        const inspectBtn = makeEl('button', { type: 'button', className: 'quiet-button', textContent: 'API / Связи' });
+        const inspectBtn = makeEl('button', { type: 'button', className: 'btn-secondary btn-sm', textContent: 'API / Связи' });
         inspectBtn.addEventListener('click', () => {
           selectedRegistryId = rec.id;
           void runRegistryAction(rec.id, 'get');
@@ -1551,7 +1575,7 @@
 
   async function loadListRegistry(preferIdOrEntityId) {
     try {
-      const data = await mainJson('/api/lists');
+      const data = await mainApi('/lists');
       listSummaries = Array.isArray(data?.lists) ? data.lists : [];
       cardComponentCatalog = Array.isArray(data?.cardComponents) ? data.cardComponents : [];
       if (preferIdOrEntityId) {
@@ -1592,7 +1616,7 @@
       }, [
         makeDom('div', { className: 'lr-item-top' }, [
           makeDom('span', { textContent: cfg.name }),
-          makeDom('span', { className: 'lr-mode-tag ' + (cfg.mode === 'editable' ? 'editable' : 'readonly'), textContent: cfg.mode }),
+          makeDom('span', { className: 'lr-mode-text ' + (cfg.mode === 'editable' ? 'editable' : 'readonly'), textContent: cfg.mode === 'editable' ? 'editable' : 'read-only' }),
         ]),
         makeDom('div', { className: 'lr-item-meta' }, [
           makeDom('code', { textContent: cfg.id }),
@@ -1639,7 +1663,7 @@
 
   async function toggleGlobalCardComponent(id, enabled) {
     try {
-      const data = await mainJson('/api/card-components/' + encodeURIComponent(id), {
+      const data = await mainApi('/card-components/' + encodeURIComponent(id), {
         method: 'PATCH',
         body: JSON.stringify({ enabled }),
       });
@@ -1660,7 +1684,7 @@
       if (lrFilterState.filter1) params.set('filter1', lrFilterState.filter1);
       if (lrFilterState.filter2) params.set('filter2', lrFilterState.filter2);
       const qs = params.toString();
-      const bundle = await mainJson('/api/lists/' + encodeURIComponent(listId) + (qs ? '?' + qs : ''));
+      const bundle = await mainApi('/lists/' + encodeURIComponent(listId) + (qs ? '?' + qs : ''));
       activeListBundle = bundle;
       renderListConfigurator(bundle);
       renderContractListPreview(bundle);
@@ -1798,26 +1822,26 @@
     if (isEditable || cfg.header?.addButton) {
       const addBtn = makeDom('button', {
         type: 'button',
-        className: 'primary-button',
-        textContent: '＋ ' + (cfg.header?.addButtonLabel || 'Добавить элемент'),
+        className: 'btn-primary btn-sm',
+        textContent: '+ ' + (cfg.header?.addButtonLabel || 'Добавить элемент'),
       });
       addBtn.addEventListener('click', () => openListItemModal(null));
       header.append(addBtn);
     }
     root.append(header);
 
-    // 2. Cards
+    // 2. Cards (Clean unboxed metadata separated by middots — Zero-Pill discipline)
     const cardsWrap = makeDom('div', { className: 'clb-cards' });
     const items = Array.isArray(bundle.items) ? bundle.items : [];
     if (items.length === 0) {
-      cardsWrap.append(makeDom('p', { className: 'panel-note', textContent: 'Нет записей, подходящих под условия поиска/фильтрации.' }));
+      cardsWrap.append(makeDom('div', { className: 'clb-card', style: 'justify-content:center;color:var(--text-muted);', textContent: 'Нет записей, подходящих под условия поиска или фильтрации.' }));
     }
     for (const item of items) {
       const bodyChildren = [];
       const titleRow = makeDom('div', { className: 'clb-title-row' });
       if (hasComp('title')) titleRow.append(makeDom('span', { className: 'clb-title', textContent: item.title }));
-      if (hasComp('badge') && item.badge) titleRow.append(makeDom('span', { className: 'clb-chip', textContent: item.badge }));
-      if (hasComp('counter') && typeof item.counter === 'number') titleRow.append(makeDom('span', { className: 'clb-chip', textContent: '×' + item.counter }));
+      if (hasComp('badge') && item.badge) titleRow.append(makeDom('span', { className: 'clb-meta', textContent: '· ' + item.badge }));
+      if (hasComp('counter') && typeof item.counter === 'number') titleRow.append(makeDom('span', { className: 'clb-meta mono', textContent: '· ×' + item.counter }));
       bodyChildren.push(titleRow);
 
       if (hasComp('description') && item.description) bodyChildren.push(makeDom('div', { className: 'clb-desc', textContent: item.description }));
@@ -1825,12 +1849,19 @@
         bodyChildren.push(makeDom('div', { className: 'clb-meta', textContent: [item.category, item.metadata].filter(Boolean).join(' · ') }));
       }
 
-      const chips = makeDom('div', { className: 'clb-chips' });
-      if (hasComp('status') && item.status) chips.append(makeDom('span', { className: 'clb-chip' + statusToneClass(item.status), textContent: item.status }));
-      if (hasComp('indicator') && item.indicator) chips.append(makeDom('span', { className: 'clb-chip' + statusToneClass(item.indicator), textContent: '● ' + item.indicator }));
-      if (hasComp('date') && item.date) chips.append(makeDom('span', { className: 'clb-chip', textContent: item.date }));
-      if (hasComp('relation') && item.relation) chips.append(makeDom('span', { className: 'clb-chip', textContent: '→ ' + item.relation }));
-      if (chips.childElementCount > 0) bodyChildren.push(chips);
+      const metaParts = [];
+      if (hasComp('status') && item.status) metaParts.push(makeDom('span', { className: statusToneClass(item.status).trim(), textContent: item.status }));
+      if (hasComp('indicator') && item.indicator) metaParts.push(makeDom('span', { className: statusToneClass(item.indicator).trim(), textContent: item.indicator }));
+      if (hasComp('date') && item.date) metaParts.push(makeDom('span', { className: 'mono', textContent: item.date }));
+      if (hasComp('relation') && item.relation) metaParts.push(makeDom('span', { className: 'mono', textContent: '→ ' + item.relation }));
+      if (metaParts.length > 0) {
+        const metaLine = makeDom('div', { className: 'clb-meta-line' });
+        metaParts.forEach((node, i) => {
+          if (i > 0) metaLine.append(makeDom('span', { textContent: '·' }));
+          metaLine.append(node);
+        });
+        bodyChildren.push(metaLine);
+      }
 
       if (hasComp('progress') && typeof item.progress === 'number') {
         const bar = makeDom('div', { className: 'clb-progress-bar' });
@@ -1857,14 +1888,14 @@
       if (hasComp('action-custom')) {
         const customBtn = makeDom('button', {
           type: 'button',
-          className: 'quiet-button',
+          className: 'btn-secondary btn-sm',
           textContent: cfg.card?.customActionLabel || 'Открыть',
         });
         customBtn.addEventListener('click', () => setChatUiStatus('Действие для записи «' + item.title + '» (' + item.id + ')'));
         side.append(customBtn);
       }
       if (isEditable && hasComp('action-edit')) {
-        const eBtn = makeDom('button', { type: 'button', className: 'quiet-button', textContent: 'Изменить' });
+        const eBtn = makeDom('button', { type: 'button', className: 'btn-secondary btn-sm', textContent: 'Изменить' });
         eBtn.addEventListener('click', () => openListItemModal(item));
         side.append(eBtn);
       }
@@ -1872,7 +1903,7 @@
         const armed = lrPendingDeleteId === item.id;
         const dBtn = makeDom('button', {
           type: 'button',
-          className: 'danger-button',
+          className: 'btn-danger btn-sm',
           textContent: armed ? 'Подтвердить?' : 'Удалить',
         });
         dBtn.addEventListener('click', () => {
@@ -1921,7 +1952,7 @@
       card: { components },
     };
     try {
-      const updated = await mainJson('/api/lists/' + encodeURIComponent(selectedListId), {
+      const updated = await mainApi('/lists/' + encodeURIComponent(selectedListId), {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
@@ -1946,7 +1977,7 @@
 
   async function toggleListItem(listId, itemId, nextVal) {
     try {
-      await mainJson('/api/lists/' + encodeURIComponent(listId) + '/items/' + encodeURIComponent(itemId), {
+      await mainApi('/lists/' + encodeURIComponent(listId) + '/items/' + encodeURIComponent(itemId), {
         method: 'PATCH',
         body: JSON.stringify({ toggle: nextVal, status: nextVal ? 'Активен' : 'Отключён' }),
       });
@@ -1959,7 +1990,7 @@
 
   async function deleteListItem(listId, itemId) {
     try {
-      await mainJson('/api/lists/' + encodeURIComponent(listId) + '/items/' + encodeURIComponent(itemId), {
+      await mainApi('/lists/' + encodeURIComponent(listId) + '/items/' + encodeURIComponent(itemId), {
         method: 'DELETE',
       });
       broadcastChatUpdate();
@@ -2028,9 +2059,9 @@
     };
     try {
       const url = lrEditingItemId
-        ? '/api/lists/' + encodeURIComponent(selectedListId) + '/items/' + encodeURIComponent(lrEditingItemId)
-        : '/api/lists/' + encodeURIComponent(selectedListId) + '/items';
-      await mainJson(url, { method: lrEditingItemId ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
+        ? '/lists/' + encodeURIComponent(selectedListId) + '/items/' + encodeURIComponent(lrEditingItemId)
+        : '/lists/' + encodeURIComponent(selectedListId) + '/items';
+      await mainApi(url, { method: lrEditingItemId ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
       closeListItemModal();
       broadcastChatUpdate();
       await loadListRegistry(selectedListId);
@@ -2039,7 +2070,7 @@
       if (errEl) {
         errEl.hidden = false;
         errEl.textContent = error.message || 'Ошибка сохранения';
-        errEl.className = 'tuner-status bad';
+        errEl.className = 'inline-toast bad';
       }
     }
   }
@@ -2061,7 +2092,7 @@
     const name = (document.getElementById('lr-new-name')?.value || '').trim();
     if (!name) return;
     try {
-      const created = await mainJson('/api/lists', {
+      const created = await mainApi('/lists', {
         method: 'POST',
         body: JSON.stringify({
           name,
@@ -2092,7 +2123,7 @@
     const label = (document.getElementById('ccr-new-label')?.value || '').trim();
     if (!id || !label) return;
     try {
-      await mainJson('/api/card-components', {
+      await mainApi('/card-components', {
         method: 'POST',
         body: JSON.stringify({
           id,
