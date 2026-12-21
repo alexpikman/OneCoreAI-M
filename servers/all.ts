@@ -29,160 +29,174 @@ async function start(): Promise<void> {
   const hubStoragePath = resolve(process.env.HUB_STORAGE_PATH ?? '.onecoreai/hub/sessions.json');
 
   const eventBus = new EventBus();
-  const hub = await createHubServer({
-    port: hubPort,
-    host: '127.0.0.1',
-    storagePath: hubStoragePath,
-    eventBus,
-    ...(apiToken !== undefined ? { apiToken } : {}),
-  });
-  const builder = await createBuilderServer({
-    port: config.ports.builder,
-    host: '127.0.0.1',
-    syncApi: createServiceSyncApi('builder'),
-    eventBus,
-    mainServerPort: mainPort,
-    layoutStoragePath: resolve(process.env.BUILDER_LAYOUT_STORAGE_PATH ?? '.onecoreai/builder/layout.json'),
-    ...(apiToken !== undefined ? { apiToken } : {}),
-  });
-  const runtime = await createRuntimeServer({
-    port: config.ports.runtime,
-    host: '127.0.0.1',
-    syncApi: createServiceSyncApi('runtime'),
-    eventBus,
-    ...(apiToken !== undefined ? { apiToken } : {}),
-  });
-
-  const directionRegistry = new DirectionRegistry();
-  const host = new BootstrapHost(config, createSystemAdapters(), {
-    events: eventBus,
-    directionRegistry,
-    enforcePolicyOnInvoke,
-  });
-  await host.run();
-
-  const pluginsDir = config.pluginsDirectory !== undefined ? resolve(config.pluginsDirectory) : undefined;
+  let hub: Awaited<ReturnType<typeof createHubServer>> | undefined;
+  let builder: Awaited<ReturnType<typeof createBuilderServer>> | undefined;
+  let runtime: Awaited<ReturnType<typeof createRuntimeServer>> | undefined;
+  let host: BootstrapHost | undefined;
   let watcher: ModuleWatcher | undefined;
-  if (pluginsDir !== undefined) {
-    watcher = new ModuleWatcher({
-      modulesDirectory: pluginsDir,
-      host,
-      directionRegistry,
-      autoStart: config.autoStart,
-      onError: (error) => {
-        console.warn('Module watcher error:', error instanceof Error ? error.message : String(error));
-      },
-    });
-    await watcher.scan();
-    watcher.startWatching();
-  }
-
-  if (healthCheckIntervalMs > 0) {
-    host.startHealthMonitor(healthCheckIntervalMs);
-  }
-
+  let main: Awaited<ReturnType<typeof createMainServer>> | undefined;
   let activePreviewPort = previewPort;
   let previewProxy: RunningPreviewProxy | undefined;
   let devPortProxy: RunningPreviewProxy | undefined;
 
-  const main = await createMainServer({
-    port: mainPort,
-    host: hostAddress,
-    hubPort: hub.port,
-    hubHost: '127.0.0.1',
-    builderPort: builder.port,
-    runtimePort: runtime.port,
-    registry: host.registry,
-    capabilities: host.capabilities,
-    healthAggregator: host.healthAggregator,
-    policyGate: host.policyGate,
-    enforcePolicyOnInvoke,
-    syncApi: createServiceSyncApi('main'),
-    eventBus,
-    hostInstance: host,
-    directionRegistry,
-    ...(watcher !== undefined ? { watcher } : {}),
-    pluginsDirectory: pluginsDir ?? resolve('modules'),
-    projectPlatformStoragePath: resolve(process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json'),
-    getPreviewTelemetry: () => previewProxy?.telemetry() ?? devPortProxy?.telemetry() ?? null,
-    ...(apiToken !== undefined ? { apiToken } : {}),
-  });
+  const cleanupStarted = async (): Promise<PromiseSettledResult<void>[]> => {
+    watcher?.stop();
+    const tasks: Array<Promise<void>> = [];
+    if (devPortProxy !== undefined) tasks.push(devPortProxy.close());
+    if (previewProxy !== undefined) tasks.push(previewProxy.close());
+    if (main !== undefined) tasks.push(main.close());
+    if (hub !== undefined) tasks.push(hub.close());
+    if (builder !== undefined) tasks.push(builder.close());
+    if (runtime !== undefined) tasks.push(runtime.close());
+    if (host !== undefined) tasks.push(host.stop());
+    return Promise.allSettled(tasks);
+  };
 
-  if (previewPort !== main.port) {
-    try {
-      previewProxy = await startPreviewProxy({
-        listenPort: previewPort,
-        listenHost: previewHost,
-        targetPort: main.port,
-        ...(apiToken !== undefined ? { apiToken } : {}),
+  try {
+    hub = await createHubServer({
+      port: hubPort,
+      host: '127.0.0.1',
+      storagePath: hubStoragePath,
+      eventBus,
+      ...(apiToken !== undefined ? { apiToken } : {}),
+    });
+    builder = await createBuilderServer({
+      port: config.ports.builder,
+      host: '127.0.0.1',
+      syncApi: createServiceSyncApi('builder'),
+      eventBus,
+      mainServerPort: mainPort,
+      layoutStoragePath: resolve(process.env.BUILDER_LAYOUT_STORAGE_PATH ?? '.onecoreai/builder/layout.json'),
+      ...(apiToken !== undefined ? { apiToken } : {}),
+    });
+    runtime = await createRuntimeServer({
+      port: config.ports.runtime,
+      host: '127.0.0.1',
+      syncApi: createServiceSyncApi('runtime'),
+      eventBus,
+      ...(apiToken !== undefined ? { apiToken } : {}),
+    });
+
+    const directionRegistry = new DirectionRegistry();
+    host = new BootstrapHost(config, createSystemAdapters(), {
+      events: eventBus,
+      directionRegistry,
+      enforcePolicyOnInvoke,
+    });
+    await host.run();
+
+    const pluginsDir = config.pluginsDirectory !== undefined ? resolve(config.pluginsDirectory) : undefined;
+    if (pluginsDir !== undefined) {
+      watcher = new ModuleWatcher({
+        modulesDirectory: pluginsDir,
+        host,
+        directionRegistry,
+        autoStart: config.autoStart,
+        onError: (error) => {
+          console.warn('Module watcher error:', error instanceof Error ? error.message : String(error));
+        },
       });
-    } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (code === 'EADDRINUSE' && !explicitPreviewPort && previewPort !== DEFAULT_PREVIEW_PORT && main.port !== DEFAULT_PREVIEW_PORT) {
-        console.warn(`Preview port ${previewPort} is already in use; falling back to default dev port ${DEFAULT_PREVIEW_PORT}.`);
-        activePreviewPort = DEFAULT_PREVIEW_PORT;
+      await watcher.scan();
+      watcher.startWatching();
+    }
+
+    if (healthCheckIntervalMs > 0) {
+      host.startHealthMonitor(healthCheckIntervalMs);
+    }
+
+    main = await createMainServer({
+      port: mainPort,
+      host: hostAddress,
+      hubPort: hub.port,
+      hubHost: '127.0.0.1',
+      builderPort: builder.port,
+      runtimePort: runtime.port,
+      registry: host.registry,
+      capabilities: host.capabilities,
+      healthAggregator: host.healthAggregator,
+      policyGate: host.policyGate,
+      enforcePolicyOnInvoke,
+      syncApi: createServiceSyncApi('main'),
+      eventBus,
+      hostInstance: host,
+      directionRegistry,
+      ...(watcher !== undefined ? { watcher } : {}),
+      pluginsDirectory: pluginsDir ?? resolve('modules'),
+      projectPlatformStoragePath: resolve(process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json'),
+      getPreviewTelemetry: () => previewProxy?.telemetry() ?? devPortProxy?.telemetry() ?? null,
+      ...(apiToken !== undefined ? { apiToken } : {}),
+    });
+
+    if (previewPort !== main.port) {
+      try {
         previewProxy = await startPreviewProxy({
-          listenPort: DEFAULT_PREVIEW_PORT,
+          listenPort: previewPort,
           listenHost: previewHost,
           targetPort: main.port,
           ...(apiToken !== undefined ? { apiToken } : {}),
         });
-      } else {
-        watcher?.stop();
-        await Promise.allSettled([main.close(), hub.close(), builder.close(), runtime.close(), host.stop()]);
-        throw error;
+      } catch (error) {
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code === 'EADDRINUSE' && !explicitPreviewPort && previewPort !== DEFAULT_PREVIEW_PORT && main.port !== DEFAULT_PREVIEW_PORT) {
+          console.warn(`Preview port ${previewPort} is already in use; falling back to default dev port ${DEFAULT_PREVIEW_PORT}.`);
+          activePreviewPort = DEFAULT_PREVIEW_PORT;
+          previewProxy = await startPreviewProxy({
+            listenPort: DEFAULT_PREVIEW_PORT,
+            listenHost: previewHost,
+            targetPort: main.port,
+            ...(apiToken !== undefined ? { apiToken } : {}),
+          });
+        } else if (code === 'EADDRINUSE' && !explicitPreviewPort) {
+          console.warn(`Default preview port ${previewPort} is already in use; continuing without preview proxy.`);
+        } else {
+          throw error;
+        }
       }
     }
-  }
 
-  const rawEnvPort = process.env.PORT?.trim();
-  const envPort = rawEnvPort !== undefined && rawEnvPort !== '' ? Number(rawEnvPort) : undefined;
-  const reservedPorts = new Set<number>([main.port, hub.port, builder.port, runtime.port, activePreviewPort]);
-  if (envPort !== undefined && Number.isInteger(envPort) && envPort >= 1 && envPort <= 65535 && !reservedPorts.has(envPort)) {
-    try {
-      devPortProxy = await startPreviewProxy({
-        listenPort: envPort,
-        listenHost: previewHost,
-        targetPort: main.port,
-        ...(apiToken !== undefined ? { apiToken } : {}),
-      });
-    } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (code === 'EADDRINUSE') {
-        console.warn(`Container PORT ${envPort} is already in use; continuing with preview proxy on ${activePreviewPort}.`);
-      } else {
-        throw error;
+    const rawEnvPort = process.env.PORT?.trim();
+    const envPort = rawEnvPort !== undefined && rawEnvPort !== '' ? Number(rawEnvPort) : undefined;
+    const reservedPorts = new Set<number>([main.port, hub.port, builder.port, runtime.port]);
+    if (previewProxy !== undefined) reservedPorts.add(activePreviewPort);
+    if (envPort !== undefined && Number.isInteger(envPort) && envPort >= 1 && envPort <= 65535 && !reservedPorts.has(envPort)) {
+      try {
+        devPortProxy = await startPreviewProxy({
+          listenPort: envPort,
+          listenHost: previewHost,
+          targetPort: main.port,
+          ...(apiToken !== undefined ? { apiToken } : {}),
+        });
+      } catch (error) {
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code === 'EADDRINUSE') {
+          console.warn(`Container PORT ${envPort} is already in use; continuing with preview proxy on ${activePreviewPort}.`);
+        } else {
+          throw error;
+        }
       }
     }
+
+    let stopping = false;
+    const shutdown = async (): Promise<void> => {
+      if (stopping) return;
+      stopping = true;
+      const results = await cleanupStarted();
+      if (results.some(result => result.status === 'rejected')) {
+        console.error('OneCoreAI-M shutdown encountered errors', results);
+        process.exitCode = 1;
+      }
+    };
+
+    process.once('SIGINT', () => { void shutdown(); });
+    process.once('SIGTERM', () => { void shutdown(); });
+
+    const previewNote = previewProxy !== undefined ? `, preview proxy: ${previewProxy.host}:${activePreviewPort}->${main.port}` : '';
+    const devPortNote = devPortProxy !== undefined ? `, dev port: ${devPortProxy.host}:${devPortProxy.port}->${main.port}` : '';
+    console.log(`OneCoreAI-M Main listening on http://${hostAddress}:${main.port} (hub: ${hub.port}, builder: ${builder.port}, runtime: ${runtime.port}${previewNote}${devPortNote})`);
+  } catch (error) {
+    await cleanupStarted();
+    throw error;
   }
-
-  let stopping = false;
-  const shutdown = async (): Promise<void> => {
-    if (stopping) return;
-    stopping = true;
-    watcher?.stop();
-    const tasks: Array<Promise<void>> = [
-      main.close(),
-      hub.close(),
-      builder.close(),
-      runtime.close(),
-      host.stop(),
-    ];
-    if (previewProxy !== undefined) tasks.unshift(previewProxy.close());
-    if (devPortProxy !== undefined) tasks.unshift(devPortProxy.close());
-    const results = await Promise.allSettled(tasks);
-    if (results.some(result => result.status === 'rejected')) {
-      console.error('OneCoreAI-M shutdown encountered errors', results);
-      process.exitCode = 1;
-    }
-  };
-
-  process.once('SIGINT', () => { void shutdown(); });
-  process.once('SIGTERM', () => { void shutdown(); });
-
-  const previewNote = previewProxy !== undefined ? `, preview proxy: ${previewProxy.host}:${activePreviewPort}->${main.port}` : '';
-  const devPortNote = devPortProxy !== undefined ? `, dev port: ${devPortProxy.host}:${devPortProxy.port}->${main.port}` : '';
-  console.log(`OneCoreAI-M Main listening on http://${hostAddress}:${main.port} (hub: ${hub.port}, builder: ${builder.port}, runtime: ${runtime.port}${previewNote}${devPortNote})`);
 }
 
 void start().catch((error: unknown) => {

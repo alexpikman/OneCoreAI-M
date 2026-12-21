@@ -44,13 +44,25 @@ import {
 import type { RunningHttpServer } from '../shared/http-types.js';
 import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from '../shared/process-telemetry.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
+import { chatPageHtml } from './chat.js';
 import { diagnosticsHtml } from './diagnostics.js';
 import { homeHtml } from './home.js';
+import { journalPageHtml } from './journal-page.js';
 import { projectHomeHtml } from './project-home.js';
 import { createSseHub } from './sse.js';
 import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
 import { MainProjectPlatform } from './project-platform.js';
+import {
+  clearServerConsoleLogs,
+  getProviderStatuses,
+  getServerConsoleLogs,
+  installServerConsoleCapture,
+  runProviderChat,
+  WorkspaceConfigStore,
+  type ChatTurnMessage,
+  type ProviderId,
+} from './workspace.js';
 import { signProjectScope } from '../shared/project-scope.js';
 import type { ModuleService } from './topology.js';
 
@@ -469,6 +481,11 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const uiStaticDir = resolveUiStaticDir(options.uiStaticDir);
   const sseHub = createSseHub(options.eventBus);
   const trustedBuilderOrigins = [`http://127.0.0.1:${options.builderPort}`, `http://localhost:${options.builderPort}`];
+  installServerConsoleCapture();
+  const workspaceStoragePath = options.projectPlatformStoragePath !== undefined
+    ? join(dirname(resolve(options.projectPlatformStoragePath)), 'workspace.json')
+    : resolve(process.env.MAIN_WORKSPACE_STORAGE_PATH ?? '.onecoreai/main/workspace.json');
+  const workspaceStore = new WorkspaceConfigStore(workspaceStoragePath);
   const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins, options.builderPort);
   try { projectPlatform.initialize(); }
   catch (error) { projectPlatform.close(); throw error; }
@@ -510,6 +527,20 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         runtimePort: options.runtimePort,
         ...(options.hubPort !== undefined ? { hubPort: options.hubPort } : {}),
       }));
+      return;
+    }
+    if (request.method === 'GET' && path === '/chat') {
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
+      response.end(chatPageHtml());
+      return;
+    }
+    if (request.method === 'GET' && path === '/journal') {
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
+      response.end(journalPageHtml());
       return;
     }
     if (request.method === 'GET' && path === '/diagnostics') {
@@ -645,7 +676,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         sendJson(response, 401, { error: 'Authentication required' });
         return;
       }
-      if (!apiToken) {
+      if (!apiToken && !projectPlatform.isOpenWorkspaceMode()) {
         sendJson(response, 503, { error: 'Main-to-Builder service credentials are not configured' });
         return;
       }
@@ -655,7 +686,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         const remote = await fetch('http://127.0.0.1:' + options.builderPort + '/api/layout', {
           method: request.method,
           headers: {
-            authorization: 'Bearer ' + apiToken,
+            ...(apiToken ? { authorization: 'Bearer ' + apiToken } : {}),
             ...(request.method === 'PUT' ? { 'content-type': 'application/json' } : {}),
           },
           ...(request.method === 'PUT' ? { body: JSON.stringify(body) } : {}),
@@ -1289,6 +1320,181 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     }
     if (request.method === 'GET' && path === '/api/diagnostics/health') {
       sendJson(response, 200, healthAggregator.snapshot());
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/server-console') {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const requestedLimit = Number(url.searchParams.get('limit') ?? 200);
+      const limit = Number.isInteger(requestedLimit) ? Math.min(500, Math.max(1, requestedLimit)) : 200;
+      sendJson(response, 200, {
+        generatedAt: new Date().toISOString(),
+        logs: getServerConsoleLogs(limit),
+      });
+      return;
+    }
+    if (request.method === 'DELETE' && path === '/api/diagnostics/server-console') {
+      clearServerConsoleLogs();
+      sendJson(response, 200, { cleared: true });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/workspace/config') {
+      sendJson(response, 200, {
+        config: workspaceStore.get(),
+        providers: getProviderStatuses(),
+      });
+      return;
+    }
+    if (request.method === 'PUT' && path === '/api/workspace/config') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        const config = workspaceStore.update(body);
+        sendJson(response, 200, {
+          config,
+          providers: getProviderStatuses(),
+        });
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid workspace config'));
+      }
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/workspace/chat') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      if (options.hubPort === undefined) {
+        sendFailure(response, 'unknown', createContractError('CAPABILITY_UNAVAILABLE', 'HUB service is not configured', {
+          retryable: false, target: 'hub',
+        }), 503);
+        return;
+      }
+      let body: Record<string, unknown>;
+      try {
+        const parsed = await readJsonBody(request);
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          throw new TypeError('Request body must be a JSON object');
+        }
+        body = parsed as Record<string, unknown>;
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body'));
+        return;
+      }
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      const messageText = typeof body.message === 'string' ? body.message.trim() : '';
+      if (!sessionId || !messageText) {
+        sendFailure(response, 'unknown', invalidRequestError('sessionId and message are required'));
+        return;
+      }
+      const currentConfig = workspaceStore.get();
+      const agentId = typeof body.agentId === 'string' && body.agentId.trim().length > 0
+        ? body.agentId.trim()
+        : currentConfig.activeAgentId;
+      const agent = currentConfig.agents.find(a => a.id === agentId);
+      const validProviders = new Set<ProviderId>(['gemini', 'openai', 'anthropic', 'local']);
+      const requestedProvider = typeof body.provider === 'string' && validProviders.has(body.provider as ProviderId)
+        ? (body.provider as ProviderId)
+        : (agent?.provider ?? currentConfig.activeProvider);
+      const requestedModel = typeof body.model === 'string' && body.model.trim().length > 0
+        ? body.model.trim().slice(0, 120)
+        : (agent?.model ?? currentConfig.activeModel);
+      const requestedTemp = typeof body.temperature === 'number' && Number.isFinite(body.temperature)
+        ? Math.max(0, Math.min(2, body.temperature))
+        : (agent?.temperature ?? currentConfig.temperature);
+      const requestedMaxTokens = typeof body.maxTokens === 'number' && Number.isFinite(body.maxTokens)
+        ? Math.round(Math.max(64, Math.min(32768, body.maxTokens)))
+        : (agent?.maxTokens ?? currentConfig.maxTokens);
+      const requestedSystemPrompt = typeof body.systemPrompt === 'string'
+        ? body.systemPrompt.slice(0, 8000)
+        : (agent?.systemPrompt ?? currentConfig.systemPrompt);
+
+      const sessionBaseUrl = `http://${hubHost}:${options.hubPort}/api/hub/sessions/${encodeURIComponent(sessionId)}`;
+      const appendMessage = async (role: 'user' | 'assistant' | 'system', content: string, author: string) => {
+        const res = await fetch(`${sessionBaseUrl}/messages`, {
+          method: 'POST',
+          headers: buildAuthHeaders(apiToken, { 'content-type': 'application/json' }),
+          body: JSON.stringify({ role, content, metadata: { author } }),
+          signal: AbortSignal.timeout(syncTimeoutMs),
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          throw new Error(`HUB HTTP ${res.status}${text ? ': ' + text.slice(0, 200) : ''}`);
+        }
+        return await res.json().catch(() => null) as {
+          session?: { conversationContext?: Array<{ role?: string; content?: string }> };
+        } | null;
+      };
+
+      try {
+        await appendMessage('user', messageText, 'user');
+        const sessionRes = await fetch(sessionBaseUrl, {
+          method: 'GET',
+          headers: buildAuthHeaders(apiToken),
+          signal: AbortSignal.timeout(syncTimeoutMs),
+        });
+        const sessionPayload = sessionRes.ok
+          ? (await sessionRes.json().catch(() => null) as {
+              session?: { conversationContext?: Array<{ role?: string; content?: string }> };
+            } | null)
+          : null;
+        const rawMessages = sessionPayload?.session?.conversationContext ?? [{ role: 'user', content: messageText }];
+        const history: ChatTurnMessage[] = rawMessages
+          .filter((m): m is { role: 'system' | 'user' | 'assistant' | 'tool'; content: string } =>
+            typeof m?.content === 'string' &&
+            (m.role === 'system' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
+          .map(m => ({ role: m.role, content: m.content }));
+
+        const completion = await runProviderChat({
+          provider: requestedProvider,
+          model: requestedModel,
+          systemPrompt: requestedSystemPrompt,
+          temperature: requestedTemp,
+          maxTokens: requestedMaxTokens,
+          messages: history,
+        });
+        const replyAuthor = completion.role === 'assistant'
+          ? `${agent?.name ?? requestedProvider} (${requestedModel})`
+          : 'system';
+        const appended = await appendMessage(completion.role, completion.reply, replyAuthor);
+        const updatedSessionRes = appended?.session
+          ? appended
+          : await fetch(sessionBaseUrl, {
+              method: 'GET',
+              headers: buildAuthHeaders(apiToken),
+              signal: AbortSignal.timeout(syncTimeoutMs),
+            }).then(r => r.json()).catch(() => null);
+
+        void capabilities.invoke('journal.record@1', {
+          timestamp: new Date().toISOString(),
+          moduleId: 'workspace.chat',
+          action: completion.ok ? 'chat.turn' : 'chat.error',
+          severity: completion.ok ? 'info' : 'error',
+          payload: {
+            sessionId,
+            agentId,
+            provider: requestedProvider,
+            model: requestedModel,
+            configured: completion.configured,
+            promptLength: messageText.length,
+            replyLength: completion.reply.length,
+          },
+        }, { timeoutMs: syncTimeoutMs }).catch(() => undefined);
+
+        sendJson(response, 200, {
+          session: (updatedSessionRes as { session?: unknown } | null)?.session ?? updatedSessionRes,
+          completion,
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'HUB request failed';
+        sendFailure(response, 'unknown', createContractError('CAPABILITY_UNAVAILABLE', msg, {
+          retryable: true, target: 'hub',
+        }), 502);
+      }
       return;
     }
     if (request.method === 'DELETE' && path === '/api/diagnostics/events') {

@@ -495,8 +495,10 @@ export function projectHomeHtml(initialProjectId = ''): string {
 
       <div class="top-actions">
         <button id="scaffold-home-btn" class="btn-secondary" type="button" hidden>Сформировать главную</button>
+        <a class="btn-secondary" href="/chat">Чат</a>
         <a id="open-studio-btn" class="btn-primary" href="/studio/">Перейти в OneCore Studio</a>
         <a class="btn-secondary" href="/ui/?tab=projects">Управление системой</a>
+        <a class="btn-secondary" href="/journal">Журнал</a>
         <button id="theme-toggle" class="btn-icon" type="button" title="Переключить тему" aria-label="Переключить тему">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />

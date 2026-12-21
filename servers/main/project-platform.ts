@@ -70,6 +70,7 @@ export interface ProjectScope {
 }
 
 const EMPTY_DATABASE: PlatformDatabase = { version: 1, users: [], sessions: [], projects: [] };
+const LOCAL_WORKSPACE_USER: AuthenticatedUser = { id: 'local-workspace', username: 'workspace', roles: ['admin'] };
 
 function send(response: ServerResponse, status: number, body: unknown): void {
   response.statusCode = status;
@@ -228,8 +229,18 @@ export class MainProjectPlatform {
     try { unlinkSync(this.lockPath); } catch {}
   }
 
+  isOpenWorkspaceMode(): boolean {
+    if (this.database.users.length > 0) return false;
+    if (process.env.ONECORE_REQUIRE_AUTH === 'true') return false;
+    if (process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN?.trim()) return false;
+    if (process.env.ONECORE_ADMIN_USERNAME?.trim() || process.env.ONECORE_ADMIN_PASSWORD) return false;
+    return true;
+  }
+
   getAuthenticatedUser(request: IncomingMessage): AuthenticatedUser | undefined {
-    return this.authenticate(request);
+    const user = this.authenticate(request);
+    if (user !== undefined) return user;
+    return this.isOpenWorkspaceMode() ? LOCAL_WORKSPACE_USER : undefined;
   }
 
   isTrustedBrowserRequest(request: IncomingMessage): boolean {
@@ -237,7 +248,7 @@ export class MainProjectPlatform {
   }
 
   resolveProjectScope(request: IncomingMessage, projectId: string): ProjectScope | undefined {
-    const user = this.authenticate(request);
+    const user = this.getAuthenticatedUser(request);
     if (!user) return undefined;
     const project = this.database.projects.find(item => item.project.id === projectId && item.project.ownerId === user.id);
     if (!project) return undefined;
@@ -250,7 +261,9 @@ export class MainProjectPlatform {
     if (!pathname.startsWith('/api/auth/') && pathname !== '/api/auth' && !pathname.startsWith('/api/projects')) return false;
 
     if (pathname === '/api/auth/status' && method === 'GET') {
-      send(response, 200, { configured: this.database.users.length > 0, session: this.authenticate(request) !== undefined });
+      const openAccess = this.isOpenWorkspaceMode();
+      const authenticated = this.getAuthenticatedUser(request) !== undefined;
+      send(response, 200, { configured: this.database.users.length > 0 || openAccess, session: authenticated, openAccess });
       return true;
     }
     if (pathname === '/api/auth/bootstrap' && method === 'POST') {
@@ -319,14 +332,14 @@ export class MainProjectPlatform {
       return true;
     }
     if (pathname === '/api/auth/me' && method === 'GET') {
-      const user = this.authenticate(request);
+      const user = this.getAuthenticatedUser(request);
       if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
-      send(response, 200, { user });
+      send(response, 200, { user, openAccess: this.isOpenWorkspaceMode() });
       return true;
     }
     if (pathname.startsWith('/api/auth/')) { send(response, 404, { error: 'Not found' }); return true; }
 
-    const user = this.authenticate(request);
+    const user = this.getAuthenticatedUser(request);
     if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
     if (method !== 'GET' && !isSafeOrigin(request, this.trustedOrigins, this.trustedBuilderPort)) { await readBody(request).catch(() => undefined); send(response, 403, { error: 'Origin check failed' }); return true; }
     try {

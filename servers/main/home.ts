@@ -256,6 +256,19 @@ export function homeHtml(options: HomePageOptions): string {
     color: var(--text-secondary);
   }
 
+  .hero-actions {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hero-cta {
+    padding: 11px 20px;
+    font-size: 14px;
+  }
+
   .hero-meta {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -628,9 +641,10 @@ export function homeHtml(options: HomePageOptions): string {
       </a>
 
       <nav class="top-nav" aria-label="Основные разделы">
-        <a href="/ui/">Управление системой</a>
-        <a href="/studio/">OneCore Studio</a>
-        <a href="/diagnostics">Техническая диагностика</a>
+        <a href="/chat">1. Чат</a>
+        <a href="/studio/">2. OneCore Studio</a>
+        <a href="/ui/">3. Управление системой</a>
+        <a href="/journal">4. Журнал</a>
       </nav>
 
       <div class="top-actions">
@@ -639,7 +653,7 @@ export function homeHtml(options: HomePageOptions): string {
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
           </svg>
         </button>
-        <a class="btn-primary" href="/ui/">Control Center</a>
+        <a class="btn-primary" href="/chat">Войти в рабочую зону</a>
       </div>
     </div>
   </header>
@@ -648,10 +662,15 @@ export function homeHtml(options: HomePageOptions): string {
     <section class="hero">
       <div>
         <div class="hero-eyebrow">Платформа OneCoreAI-M · Портал среды</div>
-        <h1>Единая точка входа в управление системой и конструктор проектов</h1>
+        <h1>Единая точка входа в рабочую зону, Studio и управление системой</h1>
         <p class="hero-lead">
-          Наблюдайте за серверными контурами, модулями, контрактами и событиями в Control Center или проектируйте структуру приложений, сущностей и панелей в OneCore Studio.
+          Откройте рабочую зону для чата с агентами и настройки моделей, проектируйте структуру в OneCore Studio, контролируйте контуры и изучайте все системные журналы в одном месте.
         </p>
+        <div class="hero-actions">
+          <a class="btn-primary hero-cta" href="/chat">Войти в рабочую зону (Чат)</a>
+          <a class="btn-secondary hero-cta" href="/studio/">Открыть OneCore Studio</a>
+          <a class="btn-secondary hero-cta" href="/journal">Открыть журнал</a>
+        </div>
       </div>
 
       <div class="hero-meta" aria-label="Доступность рабочих сред">
@@ -672,43 +691,38 @@ export function homeHtml(options: HomePageOptions): string {
       </div>
     </section>
 
-    <section class="workspaces" aria-label="Рабочие пространства">
+    <section class="workspaces" aria-label="Основные разделы">
       <article class="workspace-card">
         <div>
           <div class="card-header">
             <div>
-              <div class="card-index mono">01 · CONTROL CENTER</div>
-              <h2 class="card-title">Управление системой</h2>
+              <div class="card-index mono">01 · WORKSPACE</div>
+              <h2 class="card-title">Чат</h2>
               <p class="card-desc">
-                Операционная оболочка наблюдаемости и управления инфраструктурой платформы: процессы, модули, направления, контракты и потоки событий.
+                Рабочая зона для диалога с агентами, управления HUB-сессиями и настройки провайдеров, моделей и системных промптов.
               </p>
             </div>
             <div class="card-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="7" height="9" rx="1" />
-                <rect x="14" y="3" width="7" height="5" rx="1" />
-                <rect x="14" y="12" width="7" height="9" rx="1" />
-                <rect x="3" y="16" width="7" height="5" rx="1" />
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
             </div>
           </div>
 
           <ul class="card-list">
-            <li>5 серверных контуров и процессы</li>
-            <li>Модули и 7 направлений платформы</li>
-            <li>Реестр и вызов Capabilities</li>
-            <li>Карта архитектуры AS-IS / TO-BE</li>
-            <li>Поток EventBus / SSE и коммуникации</li>
-            <li>HUB-сессии, логи и журнал</li>
+            <li>Чат с агентами (Orchestrator, Architect, Coder, Reviewer)</li>
+            <li>Выбор провайдера: Gemini, OpenAI, Anthropic, Local</li>
+            <li>Настройка модели, температуры и maxTokens</li>
+            <li>История сессий в HUB с контрольными точками</li>
+            <li>Системные промпты и профили агентов</li>
+            <li>Копирование сообщений и всего диалога</li>
           </ul>
         </div>
 
         <div class="card-actions">
-          <a class="btn-primary" href="/ui/">Перейти в управление системой</a>
+          <a class="btn-primary" href="/chat">Войти в рабочую зону</a>
           <div class="quick-links">
-            <a href="/ui/?tab=processes">Процессы</a>
-            <a href="/ui/?tab=modules">Модули</a>
-            <a href="/ui/?tab=projects">Проекты</a>
+            <a href="/chat">Агенты и модели</a>
           </div>
         </div>
       </article>
@@ -737,14 +751,93 @@ export function homeHtml(options: HomePageOptions): string {
             <li>Редактор сущностей и JSON-конфигов</li>
             <li>Вложенность и переопределения размещений</li>
             <li>Настраиваемые размеры панелей</li>
-            <li>Общая сессия с Control Center</li>
+            <li>Вход без обязательной авторизации</li>
           </ul>
         </div>
 
         <div class="card-actions">
           <a class="btn-primary" href="/studio/">Открыть OneCore Studio</a>
-          <a class="btn-secondary" href="/project/">Открыть главную проекта</a>
+          <a class="btn-secondary" href="/project/">Открыть проект</a>
           <a id="direct-studio-link" class="btn-secondary mono" href="http://127.0.0.1:${builderPort}/" target="_blank" rel="noopener">Прямой порт :${builderPort}</a>
+        </div>
+      </article>
+
+      <article class="workspace-card">
+        <div>
+          <div class="card-header">
+            <div>
+              <div class="card-index mono">03 · CONTROL CENTER</div>
+              <h2 class="card-title">Управление системой</h2>
+              <p class="card-desc">
+                Операционная оболочка наблюдаемости и управления инфраструктурой платформы: процессы, модули, направления, контракты и потоки событий.
+              </p>
+            </div>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="9" rx="1" />
+                <rect x="14" y="3" width="7" height="5" rx="1" />
+                <rect x="14" y="12" width="7" height="9" rx="1" />
+                <rect x="3" y="16" width="7" height="5" rx="1" />
+              </svg>
+            </div>
+          </div>
+
+          <ul class="card-list">
+            <li>5 серверных контуров и процессы</li>
+            <li>Модули и 7 направлений платформы</li>
+            <li>Реестр и вызов Capabilities</li>
+            <li>Карта архитектуры AS-IS / TO-BE</li>
+            <li>Поток EventBus / SSE и коммуникации</li>
+            <li>HUB-сессии и телеметрия сервисов</li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <a class="btn-primary" href="/ui/">Перейти в управление системой</a>
+          <div class="quick-links">
+            <a href="/ui/?tab=processes">Процессы</a>
+            <a href="/ui/?tab=modules">Модули</a>
+            <a href="/ui/?tab=projects">Проекты</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="workspace-card">
+        <div>
+          <div class="card-header">
+            <div>
+              <div class="card-index mono">04 · LOGS & JOURNAL</div>
+              <h2 class="card-title">Журнал</h2>
+              <p class="card-desc">
+                Единый центр всех логов платформы: консоль сервера, системные логи, события, ошибки, межпроцессные коммуникации, журнал действий и live SSE.
+              </p>
+            </div>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6" />
+                <path d="M8 13h8" />
+                <path d="M8 17h8" />
+                <path d="M8 9h2" />
+              </svg>
+            </div>
+          </div>
+
+          <ul class="card-list">
+            <li>Консоль сервера (stdout/stderr)</li>
+            <li>Системные логи и диагностика сбоев</li>
+            <li>События EventBus, SSE и коммуникации</li>
+            <li>Журнал действий, HUB и процессы</li>
+            <li>Circuit breakers, модули и топология</li>
+            <li>Копирование строк, вкладок и экспорт JSON/LOG</li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <a class="btn-primary" href="/journal">Открыть журнал</a>
+          <div class="quick-links">
+            <a href="/diagnostics">Диагностика</a>
+          </div>
         </div>
       </article>
     </section>
@@ -800,8 +893,10 @@ export function homeHtml(options: HomePageOptions): string {
     <footer class="footer">
       <span>OneCoreAI-M · Unified Infrastructure Portal</span>
       <div class="footer-links">
-        <a href="/ui/">Control Center (/ui/)</a>
+        <a href="/chat">Чат (/chat)</a>
         <a href="/studio/">OneCore Studio (/studio/)</a>
+        <a href="/ui/">Управление системой (/ui/)</a>
+        <a href="/journal">Журнал (/journal)</a>
         <a href="/diagnostics">Diagnostics (/diagnostics)</a>
         <a class="mono" href="/health">/health</a>
       </div>

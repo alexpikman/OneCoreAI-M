@@ -37,12 +37,14 @@
           </div>
           <div class="top-actions">
             <a id="home-link" class="quiet-button" href="/">Главная</a>
+            <a id="chat-link" class="quiet-button" href="/chat">Чат</a>
             <a id="open-project-home" class="quiet-button" href="/project/">Главная проекта</a>
-            <a id="control-link" class="quiet-button" href="/ui/">Control Center</a>
-            <label class="token-label"><input id="login-username" type="text" autocomplete="username" placeholder="Пользователь" /></label>
-            <label class="token-label"><input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" /></label>
-            <button id="login-button" type="button" class="quiet-button">Войти</button>
-            <button id="logout-button" type="button" class="quiet-button">Выйти</button>
+            <a id="control-link" class="quiet-button" href="/ui/">Управление системой</a>
+            <a id="journal-link" class="quiet-button" href="/journal">Журнал</a>
+            <label class="token-label auth-only"><input id="login-username" type="text" autocomplete="username" placeholder="Пользователь" /></label>
+            <label class="token-label auth-only"><input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" /></label>
+            <button id="login-button" type="button" class="quiet-button auth-only">Войти</button>
+            <button id="logout-button" type="button" class="quiet-button auth-only">Выйти</button>
             <button id="reset-layout" type="button" class="quiet-button">Сбросить</button>
           </div>
         </div>

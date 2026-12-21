@@ -80,6 +80,9 @@
     try {
       const data = await mainApi('/auth/status');
       authenticated = data.session === true;
+      const openAccess = data.openAccess === true;
+      const authEls = document.querySelectorAll('.auth-only');
+      authEls.forEach(el => { el.hidden = openAccess; });
       if (!data.configured) { status('Администратор не настроен. Задайте ONECORE_ADMIN_USERNAME и ONECORE_ADMIN_PASSWORD.', 'bad'); return; }
       if (!authenticated) { status('Войдите в Main, чтобы редактировать проекты.'); return; }
       await initializeWorkspace();
