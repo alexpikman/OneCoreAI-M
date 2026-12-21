@@ -1,7 +1,8 @@
 declare module 'node:fs/promises' { export function readFile(path: string | URL, encoding: string): Promise<string>; export function readdir(path: string): Promise<string[]>; export function mkdtemp(prefix: string): Promise<string>; export function mkdir(path: string, options?: unknown): Promise<void>; export function writeFile(path: string, data: string): Promise<void>; export function rm(path: string, options?: unknown): Promise<void>; }
-declare module 'node:fs' { export function closeSync(fd: number): void; export function existsSync(path: string): boolean; export function mkdirSync(path: string, options?: unknown): void; export function openSync(path: string, flags: string): number; export function readFileSync(path: string, encoding: string): string; export function renameSync(oldPath: string, newPath: string): void; export function unlinkSync(path: string): void; export function writeFileSync(path: string | number, data: string, encoding?: string): void; }
+declare module 'node:fs' { export function closeSync(fd: number): void; export function existsSync(path: string): boolean; export function mkdirSync(path: string, options?: unknown): void; export function openSync(path: string, flags: string): number; export function readFileSync(path: string, encoding: string): string; export function readFileSync(path: string): Uint8Array; export function renameSync(oldPath: string, newPath: string): void; export function statSync(path: string): { isFile(): boolean }; export function unlinkSync(path: string): void; export function writeFileSync(path: string | number, data: string, encoding?: string): void; }
 declare module 'node:crypto' { export function randomUUID(): string; }
-declare module 'node:path' { export function dirname(path: string): string; export function join(...parts: string[]): string; export function resolve(path: string): string; }
+declare module 'node:path' { export function dirname(path: string): string; export function extname(path: string): string; export function join(...parts: string[]): string; export function resolve(...parts: string[]): string; export const sep: string; }
+declare module 'node:url' { export function fileURLToPath(url: string | URL): string; }
 declare module 'node:os' { export function tmpdir(): string; }
 declare module 'node:worker_threads' {
   export interface WorkerResourceLimits {
@@ -26,11 +27,15 @@ declare module 'node:worker_threads' {
 declare module 'node:child_process' {
   export interface ChildProcess {
     readonly pid?: number;
+    readonly exitCode?: number | null;
+    readonly signalCode?: string | null;
     send(message: unknown): boolean;
     kill(signal?: number | string): boolean;
     on(event: 'message', listener: (message: unknown) => void): this;
     on(event: 'error', listener: (error: Error) => void): this;
     on(event: 'exit', listener: (code: number | null, signal: string | null) => void): this;
+    once(event: 'exit', listener: (code: number | null, signal: string | null) => void): this;
+    removeListener(event: 'exit', listener: (code: number | null, signal: string | null) => void): this;
   }
   export function fork(modulePath: string, args?: readonly string[], options?: { execArgv?: string[]; silent?: boolean }): ChildProcess;
 }
@@ -46,7 +51,7 @@ declare module 'node:http' {
   export interface ServerResponse {
     statusCode: number;
     setHeader(name: string, value: string): void;
-    end(data?: string): void;
+    end(data?: string | Uint8Array): void;
   }
   export interface AddressInfo { address: string; family: string; port: number }
   export interface Server {

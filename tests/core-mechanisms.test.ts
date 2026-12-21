@@ -20,6 +20,7 @@ import {
   WorkerIsolatedAdapter,
   planModuleLaunch,
   runWithBoundary,
+  validateManifest,
 } from '../core/index.js';
 import type { LifecycleAdapter } from '../core/lifecycle/dependency-plan.js';
 import type { ModuleManifest } from '../core/types.js';
@@ -702,5 +703,80 @@ test('StateStore with FileStatePersistence persists atomically and stays separat
     assert.ok(!files.some(name => name.endsWith('.tmp')), `stray temp files found: ${files.join(', ')}`);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('StateStore defaults to in-memory and does not persist across instances without FileStatePersistence (A.3)', () => {
+  const first = new StateStore();
+  first.forModule('mod.ephemeral').set('counter', 5);
+  assert.equal(first.get('mod.ephemeral', 'counter'), 5);
+
+  const second = new StateStore();
+  assert.equal(second.get('mod.ephemeral', 'counter'), undefined);
+});
+
+test('ProcessIsolatedAdapter.stop() escalates to SIGKILL after stopTimeoutMs when child ignores SIGTERM (A.4)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-sigkill-'));
+  const warnings: string[] = [];
+  try {
+    const stubScript = `
+      process.on('SIGTERM', () => { /* intentionally ignored */ });
+      process.on('message', (msg) => {
+        if (msg.op === 'init' || msg.op === 'start') {
+          process.send({ id: msg.id, ok: true });
+          return;
+        }
+        if (msg.op === 'stop') {
+          // Intentionally hang without responding to trigger SIGKILL escalation.
+          return;
+        }
+      });
+    `;
+    const entryPath = join(dir, 'stuck-child.mjs');
+    await writeFile(entryPath, stubScript);
+
+    const adapter = new ProcessIsolatedAdapter({
+      entryPath,
+      requestTimeoutMs: 120,
+      stopTimeoutMs: 150,
+      onWarn: (msg) => { warnings.push(msg); },
+    });
+
+    const dummyCtx = {
+      moduleId: 'mod.stuck',
+      state: new StateStore().forModule('mod.stuck'),
+      capabilities: new CapabilityRegistry(),
+      events: new EventBus(),
+      policy: new PolicyGate(),
+    };
+    assert.equal((await adapter.init(dummyCtx)).ok, true);
+    assert.equal((await adapter.start()).ok, true);
+
+    const stopStarted = Date.now();
+    const stopRes = await adapter.stop();
+    const elapsed = Date.now() - stopStarted;
+    assert.equal(stopRes.ok, true);
+    assert.ok(elapsed >= 120, `expected stop to wait for SIGKILL escalation, got ${elapsed}ms`);
+    assert.ok(warnings.some(w => w.includes('SIGKILL')), `expected SIGKILL warning log, got: ${JSON.stringify(warnings)}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('validateManifest warns when isolation is process and memoryMb is set (A.5)', () => {
+  const originalWarn = console.warn;
+  const warnings: string[] = [];
+  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
+  try {
+    validateManifest(manifest({
+      id: 'mod.proc-warn',
+      resources: { memoryMb: 128, worker: false, isolation: 'process' },
+    }));
+    assert.ok(
+      warnings.some(w => w.includes('memoryMb') && w.includes('process')),
+      `expected memoryMb warning for process isolation, got: ${JSON.stringify(warnings)}`,
+    );
+  } finally {
+    console.warn = originalWarn;
   }
 });

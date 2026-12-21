@@ -26,6 +26,11 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Install UI dependencies and build web UI
+        run: |
+          npm --prefix ui install --no-audit --no-fund
+          npm run build:ui
+
       - name: Run full verification suite
         run: npm run check
 
@@ -35,14 +40,18 @@ jobs:
             echo "ERROR: Main started on 0.0.0.0 without ONECORE_API_TOKEN"
             exit 1
           fi
-          echo "OK: 0.0.0.0 without ONECORE_API_TOKEN was rejected."
+          if PREVIEW_HOST=0.0.0.0 ONECORE_API_TOKEN="" node dist/servers/all.js; then
+            echo "ERROR: Preview Proxy started on 0.0.0.0 without ONECORE_API_TOKEN"
+            exit 1
+          fi
+          echo "OK: 0.0.0.0 without ONECORE_API_TOKEN was rejected for Main and Preview Proxy."
 
       - name: Start all four independent services with API token
         env:
           ONECORE_API_TOKEN: ci-smoke-token
         run: npm run services -- start
 
-      - name: Verify multi-process status, security, diagnostics parity, and capability invocation
+      - name: Verify multi-process status, security, event relay, diagnostics parity, and capability invocation
         env:
           ONECORE_API_TOKEN: ci-smoke-token
         run: |
@@ -66,6 +75,17 @@ jobs:
               const healthRes = await fetch("http://127.0.0.1:3101/health");
               if (healthRes.status !== 200) throw new Error(`Expected /health 200, got ${healthRes.status}`);
 
+              // C.7: GET /ui/ serves the built web UI shell without requiring API token.
+              const uiRedirectRes = await fetch("http://127.0.0.1:3101/ui", { redirect: "manual" });
+              if (uiRedirectRes.status !== 302 || uiRedirectRes.headers.get("location") !== "/ui/") {
+                throw new Error(`Expected /ui 302 -> /ui/, got ${uiRedirectRes.status} (${uiRedirectRes.headers.get("location")})`);
+              }
+              const uiRes = await fetch("http://127.0.0.1:3101/ui/");
+              const uiHtml = await uiRes.text();
+              if (uiRes.status !== 200 || !uiHtml.includes('id="root"')) {
+                throw new Error(`Expected /ui/ 200 with #root, got ${uiRes.status}`);
+              }
+
               // Protected endpoint without token or with wrong token must return 401.
               const noTokenRes = await fetch("http://127.0.0.1:3101/api/capabilities/invoke", {
                 method: "POST",
@@ -82,6 +102,13 @@ jobs:
               if (badTokenRes.status !== 401) throw new Error(`Expected 401 with wrong token, got ${badTokenRes.status}`);
 
               const authHeaders = { "content-type": "application/json", authorization: `Bearer ${token}` };
+              const capsRes = await fetch("http://127.0.0.1:3101/api/capabilities", { headers: authHeaders });
+              if (!capsRes.ok) throw new Error(`GET /api/capabilities HTTP ${capsRes.status}`);
+              const capsBody = await capsRes.json();
+              if (!Array.isArray(capsBody?.capabilities) || capsBody.capabilities.length === 0) {
+                throw new Error(`Expected non-empty capabilities list, got ${JSON.stringify(capsBody)}`);
+              }
+
               const mainStatusRes = await fetch("http://127.0.0.1:3101/status", { headers: authHeaders });
               if (!mainStatusRes.ok) throw new Error(`Main /status HTTP ${mainStatusRes.status}`);
               const body = await mainStatusRes.json();
@@ -103,7 +130,70 @@ jobs:
               if (!invokeRes.ok || invokeBody?.ok !== true) {
                 throw new Error(`Capability invoke failed: ${JSON.stringify(invokeBody)}`);
               }
-              console.log("Multi-process & security smoke check passed.");
+
+              // B.4: Verify journal module is running and supports record + query via capabilities.
+              const journalMod = (body?.modules ?? []).find((m) => m?.manifest?.id === "journal");
+              if (journalMod?.status !== "running") {
+                throw new Error(`Expected journal module to be running in standalone Main, got: ${JSON.stringify(journalMod)}`);
+              }
+              const recordRes = await fetch("http://127.0.0.1:3101/api/capabilities/invoke", {
+                method: "POST",
+                headers: authHeaders,
+                body: JSON.stringify({
+                  requestId: "ci-journal-rec-1",
+                  address: "journal.record@1",
+                  payload: {
+                    timestamp: new Date().toISOString(),
+                    moduleId: "ci-smoke",
+                    action: "smoke.verify",
+                    severity: "info",
+                    correlationId: "ci-corr-journal-1",
+                    payload: { source: "ci" },
+                  },
+                }),
+              });
+              const recordBody = await recordRes.json();
+              if (!recordRes.ok || recordBody?.ok !== true || !recordBody?.data?.recordId) {
+                throw new Error(`journal.record@1 invoke failed: ${JSON.stringify(recordBody)}`);
+              }
+              const queryRes = await fetch("http://127.0.0.1:3101/api/capabilities/invoke", {
+                method: "POST",
+                headers: authHeaders,
+                body: JSON.stringify({
+                  requestId: "ci-journal-qry-1",
+                  address: "journal.query@1",
+                  payload: { correlationId: "ci-corr-journal-1", limit: 10 },
+                }),
+              });
+              const queryBody = await queryRes.json();
+              if (!queryRes.ok || queryBody?.ok !== true || !(queryBody?.data?.entries ?? []).some((e) => e.recordId === recordBody.data.recordId)) {
+                throw new Error(`journal.query@1 invoke failed or entry missing: ${JSON.stringify(queryBody)}`);
+              }
+
+              // A.2: Publish event in Runtime and verify HTTP relay delivers it to Main.
+              const relayRes = await fetch("http://127.0.0.1:3103/api/events", {
+                method: "POST",
+                headers: authHeaders,
+                body: JSON.stringify({
+                  eventId: "ci-relay-1",
+                  eventName: "ci.runtime.relay",
+                  contractVersion: "1.0.0",
+                  timestamp: new Date().toISOString(),
+                  sourceModuleId: "runtime",
+                  correlationId: "ci-corr-1",
+                  causationId: "ci-cause-1",
+                  payload: { ok: true },
+                }),
+              });
+              if (!relayRes.ok) throw new Error(`Runtime /api/events HTTP ${relayRes.status}`);
+              const feedRes = await fetch("http://127.0.0.1:3101/api/diagnostics/events?type=event&limit=20", { headers: authHeaders });
+              const feed = await feedRes.json();
+              const relayed = (feed?.entries ?? []).find((e) => e?.data?.event?.eventId === "ci-relay-1");
+              if (!relayed || relayed.data.event.correlationId !== "ci-corr-1" || relayed.data.event.causationId !== "ci-cause-1") {
+                throw new Error(`Relayed event missing in Main diagnostics feed: ${JSON.stringify(feed)}`);
+              }
+
+              console.log("Multi-process, security, journal, and event relay smoke check passed.");
             })().catch((err) => { console.error(err); process.exit(1); });
           '
 

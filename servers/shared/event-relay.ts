@@ -12,6 +12,16 @@ export function isRelayedEvent(request: IncomingMessage): boolean {
   return false;
 }
 
+export function serviceBaseUrl(port: number, rawHost?: string): string {
+  const trimmed = rawHost?.trim() ?? '';
+  const host = trimmed === '' || trimmed === '0.0.0.0' || trimmed === '::' || trimmed === '[::]'
+    ? '127.0.0.1'
+    : trimmed.includes(':') && !trimmed.startsWith('[')
+      ? `[${trimmed}]`
+      : trimmed;
+  return `http://${host}:${port}`;
+}
+
 export interface HttpEventRelayOptions {
   readonly targets: readonly string[];
   readonly apiToken?: string;

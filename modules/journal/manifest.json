@@ -1,0 +1,32 @@
+{
+  "id": "journal",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "name": "Action Journal",
+  "description": "Infrastructure journal for platform actions and events.",
+  "dependencies": [],
+  "provides": [
+    {
+      "name": "journal.record",
+      "version": "1.0.0"
+    },
+    {
+      "name": "journal.query",
+      "version": "1.0.0"
+    }
+  ],
+  "consumes": [],
+  "publishes": [
+    {
+      "name": "journal.entry.recorded"
+    }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 64,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

@@ -1,4 +1,3 @@
-import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { loadBootstrapConfig } from '../core/bootstrap/config.js';
 import { BootstrapHost } from '../core/bootstrap/host.js';
@@ -8,7 +7,9 @@ import { createHubServer } from './hub/server.js';
 import { createSystemAdapters } from './main/diagnostics-adapter.js';
 import { createMainServer } from './main/server.js';
 import { createRuntimeServer } from './runtime/server.js';
-import { resolveBindHost } from './shared/http-server.js';
+import { resolveApiToken, resolveBindHost } from './shared/http-server.js';
+import { resolvePreviewHost, startPreviewProxy } from './shared/preview-proxy.js';
+import type { RunningPreviewProxy } from './shared/preview-proxy.js';
 import { createServiceSyncApi } from './shared/sync-api.js';
 
 function resolvePort(rawValue: string | undefined, fallback: number, name: string): number {
@@ -20,63 +21,12 @@ function resolvePort(rawValue: string | undefined, fallback: number, name: strin
   return port;
 }
 
-function readRawBody(request: Parameters<Parameters<typeof createServer>[0]>[0]): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    let body = '';
-    request.on('data', chunk => { body += chunk.toString(); });
-    request.on('error', reject);
-    request.on('end', () => resolveBody(body));
-  });
-}
-
-async function startPreviewProxy(listenPort: number, listenHost: string, targetPort: number): Promise<() => Promise<void>> {
-  const proxy = createServer((request, response) => {
-    void (async () => {
-      const method = request.method ?? 'GET';
-      const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
-      const body = hasBody ? await readRawBody(request) : undefined;
-      const forwardHeaders: Record<string, string> = {};
-      if (hasBody) forwardHeaders['content-type'] = 'application/json';
-      const authHeader = request.headers?.authorization;
-      if (typeof authHeader === 'string') forwardHeaders.authorization = authHeader;
-      const tokenHeader = request.headers?.['x-onecore-token'];
-      if (typeof tokenHeader === 'string') forwardHeaders['x-onecore-token'] = tokenHeader;
-      const remote = await fetch(`http://127.0.0.1:${targetPort}${request.url ?? '/'}`, {
-        method,
-        headers: forwardHeaders,
-        ...(hasBody && body !== undefined && body.length > 0 ? { body } : {}),
-      });
-      const contentType = remote.headers.get('content-type');
-      const cacheControl = remote.headers.get('cache-control');
-      response.statusCode = remote.status;
-      if (contentType !== null) response.setHeader('content-type', contentType);
-      if (cacheControl !== null) response.setHeader('cache-control', cacheControl);
-      response.end(await remote.text());
-    })().catch((error: unknown) => {
-      response.statusCode = 502;
-      response.setHeader('content-type', 'application/json; charset=utf-8');
-      response.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'Preview proxy error' }));
-    });
-  });
-
-  await new Promise<void>((resolveListen, reject) => {
-    proxy.once('error', reject);
-    proxy.listen(listenPort, listenHost, () => {
-      proxy.removeListener('error', reject);
-      resolveListen();
-    });
-  });
-
-  return () => new Promise<void>((resolveClose, reject) => {
-    proxy.close(error => (error !== undefined ? reject(error) : resolveClose()));
-  });
-}
-
 async function start(): Promise<void> {
   const configPath = process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json';
   const config = await loadBootstrapConfig(configPath);
-  const hostAddress = resolveBindHost(process.env.ONECORE_HOST ?? '127.0.0.1');
-  const previewHost = process.env.PREVIEW_HOST ?? process.env.HOST ?? '0.0.0.0';
+  const apiToken = resolveApiToken();
+  const hostAddress = resolveBindHost(process.env.ONECORE_HOST ?? '127.0.0.1', apiToken);
+  const previewHost = resolvePreviewHost(process.env.PREVIEW_HOST, apiToken);
   const enforcePolicyOnInvoke = process.env.ENFORCE_POLICY === 'true';
   const mainPort = config.ports.mainServer; // 3101 by default (or MAIN_SERVER_PORT)
   const hubPort = config.ports.hub; // 3100 by default (or HUB_PORT)
@@ -86,23 +36,30 @@ async function start(): Promise<void> {
   const healthCheckIntervalMs = Number.isInteger(rawInterval) && rawInterval >= 0 ? rawInterval : 30_000;
   const hubStoragePath = resolve(process.env.HUB_STORAGE_PATH ?? '.onecoreai/hub/sessions.json');
 
+  const eventBus = new EventBus();
   const hub = await createHubServer({
     port: hubPort,
     host: '127.0.0.1',
     storagePath: hubStoragePath,
+    eventBus,
+    ...(apiToken !== undefined ? { apiToken } : {}),
   });
   const builder = await createBuilderServer({
     port: config.ports.builder,
     host: '127.0.0.1',
     syncApi: createServiceSyncApi('builder'),
+    eventBus,
+    ...(apiToken !== undefined ? { apiToken } : {}),
   });
   const runtime = await createRuntimeServer({
     port: config.ports.runtime,
     host: '127.0.0.1',
     syncApi: createServiceSyncApi('runtime'),
+    eventBus,
+    ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
-  const host = new BootstrapHost(config, createSystemAdapters(), { enforcePolicyOnInvoke });
+  const host = new BootstrapHost(config, createSystemAdapters(), { events: eventBus, enforcePolicyOnInvoke });
   await host.run();
   if (healthCheckIntervalMs > 0) {
     host.startHealthMonitor(healthCheckIntervalMs);
@@ -121,20 +78,31 @@ async function start(): Promise<void> {
     policyGate: host.policyGate,
     enforcePolicyOnInvoke,
     syncApi: createServiceSyncApi('main'),
-    eventBus: new EventBus(),
+    eventBus,
+    ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
   let activePreviewPort = previewPort;
-  let closePreviewProxy: (() => Promise<void>) | undefined;
+  let previewProxy: RunningPreviewProxy | undefined;
   if (previewPort !== main.port) {
     try {
-      closePreviewProxy = await startPreviewProxy(previewPort, previewHost, main.port);
+      previewProxy = await startPreviewProxy({
+        listenPort: previewPort,
+        listenHost: previewHost,
+        targetPort: main.port,
+        ...(apiToken !== undefined ? { apiToken } : {}),
+      });
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
       if (code === 'EADDRINUSE' && explicitPreviewPort === undefined && previewPort !== 3000 && main.port !== 3000) {
         console.warn(`Preview port ${previewPort} is already in use; falling back to default dev port 3000.`);
         activePreviewPort = 3000;
-        closePreviewProxy = await startPreviewProxy(3000, previewHost, main.port);
+        previewProxy = await startPreviewProxy({
+          listenPort: 3000,
+          listenHost: previewHost,
+          targetPort: main.port,
+          ...(apiToken !== undefined ? { apiToken } : {}),
+        });
       } else {
         await Promise.allSettled([main.close(), hub.close(), builder.close(), runtime.close(), host.stop()]);
         throw error;
@@ -153,7 +121,7 @@ async function start(): Promise<void> {
       runtime.close(),
       host.stop(),
     ];
-    if (closePreviewProxy !== undefined) tasks.unshift(closePreviewProxy());
+    if (previewProxy !== undefined) tasks.unshift(previewProxy.close());
     const results = await Promise.allSettled(tasks);
     if (results.some(result => result.status === 'rejected')) {
       console.error('OneCoreAI-M shutdown encountered errors', results);
@@ -164,7 +132,7 @@ async function start(): Promise<void> {
   process.once('SIGINT', () => { void shutdown(); });
   process.once('SIGTERM', () => { void shutdown(); });
 
-  const previewNote = closePreviewProxy !== undefined ? `, preview proxy: ${activePreviewPort}->${main.port}` : '';
+  const previewNote = previewProxy !== undefined ? `, preview proxy: ${previewProxy.host}:${activePreviewPort}->${main.port}` : '';
   console.log(`OneCoreAI-M Main listening on http://${hostAddress}:${main.port} (hub: ${hub.port}, builder: ${builder.port}, runtime: ${runtime.port}${previewNote})`);
 }
 

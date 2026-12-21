@@ -52,9 +52,11 @@
 6. **Планирование зависимостей:** каноническим планировщиком запуска является `planModuleLaunch` (`core/lifecycle/dependency-plan.ts`). Функция `resolveDependencyOrder` (`core/lifecycle/dependency-order.ts`) помечена `@deprecated`; общий helper `satisfiesVersion` переиспользуется без дублирования.
 7. **Мониторинг здоровья и автовосстановление:** `BootstrapHost` предоставляет периодический планировщик `startHealthMonitor(intervalMs)` / `stopHealthMonitor()` с защитой от наложения проверок и автоматической остановкой в `host.stop()`. При `health() -> unhealthy` и наличии `adapter.recover` вызывается `recover(moduleId)`; при сбое старта `rollbackStarted` освобождает ресурсы уже инициализированных модулей (сохраняя статус `failed` у упавшего); `stop()` не блокируется ошибкой одного модуля.
 8. **Единая конфигурация HUB:** `ports.hub` (по умолчанию `3100`, env `HUB_PORT`) включён в `ServicePorts` и `loadBootstrapConfig` наравне с `mainServer`, `builder` и `runtime`. `Main` и `scripts/services.mjs` используют `HUB_HOST` (нормализуя wildcard-адреса `0.0.0.0`/`::` к `127.0.0.1` для клиентских запросов).
-9. **Изоляция модулей (Волна 3):** `BootstrapHost` поддерживает `isolatedEntries` для манифестов с `resources.isolation = 'worker'` (`WorkerIsolatedAdapter` на `node:worker_threads` с `resourceLimits` по `memoryMb`) и `'process'` (`ProcessIsolatedAdapter` на `node:child_process#fork` IPC). Вызовы контрактов проксируются через IPC, сбой воркера/процесса не роняет хост, переводит модуль в `failed` и capabilities в `unavailable`, а `recover()` перезапускает воркер/процесс.
-10. **Межпроцессная шина событий (Волна 3):** `EventBus` поддерживает подключаемый `EventTransport`; в `servers/shared/event-relay.ts` реализован `createHttpEventRelayTransport` поверх `POST /api/events` (с сохранением `correlationId`/`causationId`, заголовком `x-onecore-event-relay: 1` для защиты от echo-циклов, передачей `ONECORE_API_TOKEN` и изоляцией ошибок недоступного получателя).
-11. **Разделение персистентности (Волна 3):** оперативное состояние модулей ядра (`StateStore`) поддерживает опциональный `FileStatePersistence` (атомарная запись через `.pid.uuid.tmp`), строго отделённый от `HubSessionStore` (файл сессий/чекпоинтов HUB с эксклюзивным lockfile и захватом stale lock от мёртвых PID) и будущей долговременной памяти (`Memory`).
+9. **Изоляция модулей (Волна 3 / A.4 / A.5):** `BootstrapHost` поддерживает `isolatedEntries` для манифестов с `resources.isolation = 'worker'` (`WorkerIsolatedAdapter` на `node:worker_threads` с `resourceLimits` по `memoryMb`) и `'process'` (`ProcessIsolatedAdapter` на `node:child_process#fork` IPC). `ProcessIsolatedAdapter.stop()` выполняет `SIGTERM`, ждёт тайм-аут (`stopTimeoutMs`, по умолчанию `5000` мс) и при игнорировании отправляет `SIGKILL` с предупреждением в лог. Поле `memoryMb` применяется **только к Worker** через `resourceLimits`; для `Process` оно не применяется (валидатор манифеста выводит предупреждение).
+10. **Межпроцессная шина событий (Волна 3 / A.2):** `EventBus` поддерживает подключаемый `EventTransport`; в `servers/shared/event-relay.ts` реализован `createHttpEventRelayTransport` поверх `POST /api/events` (с сохранением `correlationId`/`causationId`, заголовком `x-onecore-event-relay: 1` для защиты от echo-циклов, передачей `ONECORE_API_TOKEN`, изоляцией ошибок недоступного получателя через `Promise.allSettled`). Штатные точки запуска (`servers/{main,hub,builder,runtime}/index.ts`) подключают Event Relay автоматически.
+11. **Разделение персистентности (Волна 3 / A.3, путь 2):** `StateStore` по умолчанию — **in-memory**. Для персистентности необходимо явно передать `FileStatePersistence` (атомарная запись через `.pid.uuid.tmp`). Модули, которым нужна персистентность, объявляют это в манифесте через опциональное поле `requiresPersistence: true`. Хранилище `HubSessionStore` строго отделено от `StateStore` и будущей долговременной памяти (`Memory`).
+12. **Границы автоматического recovery (A.6):** периодический `checkHealth()` автоматически вызывает `recover()` **только** для модулей в статусе `running` или `degraded`, вернувших `unhealthy`. Модули в статусе `failed` (например, после аварийного завершения изолированного worker/process) автоматически не опрашиваются и требуют ручного вызова `recover(moduleId)`.
+13. **Preview Proxy (A.1):** локальный Preview Proxy (`servers/shared/preview-proxy.ts`) по умолчанию слушает строго `127.0.0.1`. Привязка `PREVIEW_HOST=0.0.0.0` (или `::`) разрешена **только** при заданном `ONECORE_API_TOKEN`.
 
 ## 7. Карта источников истины
 
@@ -64,17 +66,43 @@
 | Реестр возможностей | `CapabilityRegistry` в `Main` | In-memory (обновляется из манифестов и адаптеров) |
 | Порядок запуска и lifecycle | `BootstrapHost` + `planModuleLaunch` | Runtime-состояние процесса |
 | Незавершённые сессии, чекпоинты, восстановление | `HubSessionStore` в `HUB` (`3100`) | Персистентный JSON (атомарная запись, `.lock` от второго процесса) |
-| Оперативное состояние модулей ядра | `StateStore` в `core/storage/` | In-memory или отдельный `FileStatePersistence` (изолировано по `moduleId`) |
+| Оперативное состояние модулей ядра | `StateStore` в `core/storage/` | In-memory по умолчанию; опционально `FileStatePersistence` (`requiresPersistence`) |
 | Конфигурация и секреты модулей | `ConfigProvider` в `core/storage/` | In-memory (разделено от state) |
-| События и ошибки границы | `EventBus` (`core/event-bus/`) | In-process + HTTP relay (`createHttpEventRelayTransport`, защита от echo-loop) |
-| Долговременная память (Memory) | Внешний доменный модуль (будущий) | Не реализовано (гейт Волны 4) |
+| События и ошибки границы | `EventBus` (`core/event-bus/`) | In-process + HTTP relay (`createHttpEventRelayTransport`, подключён во всех 4 серверах) |
+| Долговременная память (Memory) | Внешний доменный модуль (будущий) | Не реализовано |
 
-## 8. Гейт готовности к Волне 4 (НЕ выполнялась)
-Доменные модули (`Agents`, `Model Router`, интеграции провайдеров моделей, `Tools`, `Memory`, `Builder Core`) **намеренно не реализовывались** в рамках Волн 1–3. Начинать Волну 4 допустимо только при выполнении всех критериев:
-- [ ] **Волна 1 закрыта:** `PolicyGate` без обхода (`ANONYMOUS_PRINCIPAL`), `127.0.0.1` по умолчанию, отказ bind на `0.0.0.0`/`::` без `ONECORE_API_TOKEN`, CI проверяет безопасность и smoke 4 процессов.
-- [ ] **Волна 2 закрыта:** rollback при сбое `start()` после `init()`, неблокирующий `stop()`, `health() -> recover()`, единый `ports.hub` (`3100`), паритет режимов запуска, эксклюзивный `.lock` у `HubSessionStore`.
-- [ ] **Волна 3 закрыта:** `WorkerIsolatedAdapter` и `ProcessIsolatedAdapter` с краш-изоляцией и `recover()`, межпроцессный HTTP relay `EventBus`, опциональный `FileStatePersistence` для `StateStore` отдельно от `HubSessionStore`.
-- [ ] **Архитектурные инварианты соблюдены:** 0 доменных слов в `core/`, нет импортов между модулями и нет импортов из `servers/`/`modules/` в `core/`.
-- [ ] **Включение Policy:** перед подключением первого доменного модуля, выполняющего действия, `enforcePolicyOnInvoke` должен быть включён с боевым `PolicyEvaluator` (deny-by-default).
+## 8. Таблица «механизм → статус подключения»
+
+| Механизм | Реализован | Подключён штатно |
+| --- | --- | --- |
+| HTTP Authentication | Да | Да |
+| Anonymous Principal | Да | Да |
+| Worker Isolation | Да | Нет (механизм готов, доменные модули не используют) |
+| Process Isolation | Да | Нет (`SIGTERM → timeout → SIGKILL`, `memoryMb` не применяется) |
+| Event Relay | Да | Да (`servers/{main,hub,builder,runtime}/index.ts`) |
+| File State Persistence | Да | Нет (выбран путь 2: `StateStore` по умолчанию in-memory) |
+| HUB Lock | Да | Да |
+| Health Monitoring | Да | Да |
+| Recovery | Да | Частично (только `unhealthy` во время health check; `failed` — ручной `recover()`) |
+| Preview Proxy | Да | Да (`127.0.0.1` по умолчанию; `0.0.0.0` только с `ONECORE_API_TOKEN`) |
+| Action Journal (`modules/journal/`) | Да | Да (`journal.record@1`, `journal.query@1`, зарегистрирован через манифест) |
+| Web UI (`ui/` → `servers/main/static/`) | Да | Да (`Main` отдаёт `/ui/` без отдельного сервера) |
+
+## 9. Гейт готовности к Блоку B (первый функциональный модуль)
+- [x] **A.1:** Preview Proxy закрыт (`127.0.0.1` по умолчанию, `0.0.0.0` только с токеном).
+- [x] **A.2:** Event Relay подключён в штатном запуске всех четырёх серверов.
+- [x] **A.3:** Выбран и зафиксирован путь 2 (`StateStore` по умолчанию in-memory, `requiresPersistence` в схеме).
+- [x] **A.4:** `ProcessIsolatedAdapter.stop()` — `SIGTERM` → тайм-аут → `SIGKILL` с логом.
+- [x] **A.5:** Ограничение `memoryMb` для Process задокументировано, добавлено предупреждение в `validateManifest`.
+- [x] **A.6:** Границы автоматического и ручного `recover()` задокументированы в коде и `ARCHITECTURE.md`.
+- [x] **A.7:** Таблица «механизм → статус подключения» добавлена.
+- [x] **B.1–B.5:** Инфраструктурный модуль `journal` реализован (`contracts/journal_record@1.ts`, `contracts/journal_query@1.ts`, `modules/journal/`), подключён через манифест и проверен архитектурными тестами (`CI-8`).
+
+## 10. Встроенный веб-интерфейс (UI)
+- **Размещение:** исходники в `ui/` (React 19 + TypeScript + Vite + Tailwind CSS v4), результат сборки — статика в `servers/main/static/`.
+- **Раздача:** `Main` обслуживает `GET /ui` (`302` → `/ui/`) и `GET /ui/*` через `servers/main/static-ui.ts` с проверкой path traversal и корректными `content-type`. Отдельный сервер для UI не создаётся.
+- **Граница безопасности:** статическая оболочка (`/ui/`, JS/CSS) доступна без токена, тогда как все API-эндпоинты (`/status`, `/api/*`) по-прежнему защищаются `ONECORE_API_TOKEN`. При HTTP `401` интерфейс запрашивает токен у пользователя и хранит его только в `localStorage` браузера.
+- **Экраны:** «Обзор платформы» (`/status`, `/api/diagnostics/health`, `/api/capabilities`, `journal.query@1`), «Журнал» (`journal.query@1`, `journal.record@1`), «Возможности» (`GET /api/capabilities`, `POST /api/capabilities/invoke`). Подробности — `docs/UI.md`.
+
 
 

@@ -1,10 +1,20 @@
 {
   "manifestsDirectory": "./examples/modules",
+  "additionalManifestDirectories": [
+    "./modules/journal"
+  ],
   "autoStart": true,
   "ports": {
     "hub": 3100,
     "mainServer": 3101,
     "builder": 3102,
     "runtime": 3103
+  },
+  "moduleConfigs": {
+    "journal": {
+      "storagePath": ".onecoreai/journal/entries.json",
+      "maxEntries": 5000,
+      "rotateKeepEntries": 2500
+    }
   }
 }

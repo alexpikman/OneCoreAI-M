@@ -72,6 +72,11 @@ export class BootstrapHost {
     this.policyGate = options.policyGate ?? new PolicyGate();
     this.enforcePolicyOnInvoke = options.enforcePolicyOnInvoke ?? false;
     this.isolatedEntries = options.isolatedEntries ?? {};
+    if (config.moduleConfigs !== undefined) {
+      for (const [moduleId, moduleCfg] of Object.entries(config.moduleConfigs)) {
+        this.configProvider.set(moduleId, moduleCfg);
+      }
+    }
     for (const [id, adapter] of Object.entries(adapters)) {
       this.adapters.set(id, adapter);
     }
@@ -86,21 +91,26 @@ export class BootstrapHost {
   }
 
   async load(): Promise<ModuleManifest[]> {
-    let files: string[];
-    try {
-      files = (await readdir(this.config.manifestsDirectory)).filter(file => file.endsWith('.json')).sort();
-    } catch (error) {
-      throw new BootstrapError(`Cannot read manifests directory: ${this.config.manifestsDirectory}`, { cause: error });
-    }
-
+    const directories = [
+      this.config.manifestsDirectory,
+      ...(this.config.additionalManifestDirectories ?? []),
+    ];
     const manifests: ModuleManifest[] = [];
-    for (const file of files) {
+    for (const directory of directories) {
+      let files: string[];
       try {
-        const value: unknown = JSON.parse(await readFile(join(this.config.manifestsDirectory, file), 'utf8'));
-        validateManifest(value);
-        manifests.push(value);
+        files = (await readdir(directory)).filter(file => file.endsWith('.json')).sort();
       } catch (error) {
-        throw new BootstrapError(`Failed to load manifest ${file}`, { cause: error });
+        throw new BootstrapError(`Cannot read manifests directory: ${directory}`, { cause: error });
+      }
+      for (const file of files) {
+        try {
+          const value: unknown = JSON.parse(await readFile(join(directory, file), 'utf8'));
+          validateManifest(value);
+          manifests.push(value);
+        } catch (error) {
+          throw new BootstrapError(`Failed to load manifest ${file}`, { cause: error });
+        }
       }
     }
 
@@ -316,6 +326,10 @@ export class BootstrapHost {
   }
 
   async checkHealth(): Promise<Map<string, HealthStatus>> {
+    // Recovery boundary: automatic recovery runs only for modules currently in
+    // `running` or `degraded` that report `unhealthy` during a health check.
+    // Modules already in `failed` (for example after an isolated worker/process
+    // crash) are NOT polled automatically and require an explicit recover() call.
     const results = new Map<string, HealthStatus>();
     for (const manifest of this.allManifests) {
       const adapter = this.adapters.get(manifest.id);

@@ -152,7 +152,7 @@ test('API token rejects missing/wrong token with 401 and maps valid token to aut
 
 test('standalone Main and servers/all.ts share identical system adapter set', async () => {
   const adapters = createSystemAdapters();
-  assert.deepEqual(Object.keys(adapters).sort(), ['system.diagnostics']);
+  assert.deepEqual(Object.keys(adapters).sort(), ['journal', 'system.diagnostics']);
   const [mainEntry, allEntry] = await Promise.all([
     readFile('servers/main/index.ts', 'utf8'),
     readFile('servers/all.ts', 'utf8'),

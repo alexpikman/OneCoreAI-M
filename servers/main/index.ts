@@ -1,7 +1,8 @@
 import { loadBootstrapConfig } from '../../core/bootstrap/config.js';
 import { BootstrapHost } from '../../core/bootstrap/host.js';
 import { EventBus } from '../../core/event-bus/event-bus.js';
-import { resolveBindHost } from '../shared/http-server.js';
+import { createHttpEventRelayTransport, serviceBaseUrl } from '../shared/event-relay.js';
+import { resolveApiToken, resolveBindHost } from '../shared/http-server.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { createSystemAdapters } from './diagnostics-adapter.js';
 import { createMainServer } from './server.js';
@@ -18,15 +19,26 @@ function resolveHealthCheckIntervalMs(rawValue: string | undefined): number {
 async function start(): Promise<void> {
   const configPath = process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json';
   const config = await loadBootstrapConfig(configPath);
-  const hostAddress = resolveBindHost();
+  const apiToken = resolveApiToken();
+  const hostAddress = resolveBindHost(undefined, apiToken);
   const healthCheckIntervalMs = resolveHealthCheckIntervalMs(process.env.HEALTH_CHECK_INTERVAL_MS);
   const enforcePolicyOnInvoke = process.env.ENFORCE_POLICY === 'true';
-  const host = new BootstrapHost(config, createSystemAdapters(), { enforcePolicyOnInvoke });
+  const hubHost = process.env.HUB_HOST;
+  const eventBus = new EventBus({
+    transport: createHttpEventRelayTransport({
+      targets: [
+        serviceBaseUrl(config.ports.hub, hubHost),
+        serviceBaseUrl(config.ports.builder),
+        serviceBaseUrl(config.ports.runtime),
+      ],
+      ...(apiToken !== undefined ? { apiToken } : {}),
+    }),
+  });
+  const host = new BootstrapHost(config, createSystemAdapters(), { events: eventBus, enforcePolicyOnInvoke });
   await host.run();
   if (healthCheckIntervalMs > 0) {
     host.startHealthMonitor(healthCheckIntervalMs);
   }
-  const hubHost = process.env.HUB_HOST;
   const server = await createMainServer({
     port: config.ports.mainServer,
     host: hostAddress,
@@ -40,7 +52,8 @@ async function start(): Promise<void> {
     policyGate: host.policyGate,
     enforcePolicyOnInvoke,
     syncApi: createServiceSyncApi('main'),
-    eventBus: new EventBus(),
+    eventBus,
+    ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
   let stopping = false;

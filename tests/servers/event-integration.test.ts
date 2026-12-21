@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { EventEnvelope } from '../../core/contracts/types.js';
 import { EventBus } from '../../core/event-bus/event-bus.js';
 import { ModuleRegistry } from '../../core/registry/module-registry.js';
 import { SyncApi } from '../../core/sync-api/sync-api.js';
 import { createMainServer } from '../../servers/main/server.js';
+import { createRuntimeServer } from '../../servers/runtime/server.js';
+import { createHttpEventRelayTransport, serviceBaseUrl } from '../../servers/shared/event-relay.js';
 
 test('POST /api/events validates envelopes, delivers subscribers and isolates handler failures', async () => {
   const events = new EventBus({ handlerTimeoutMs: 100 });
@@ -40,4 +43,47 @@ test('POST /api/events validates envelopes, delivers subscribers and isolates ha
     assert.equal(failure.ok, false);
     assert.equal(failure.error.code, 'VALIDATION_ERROR');
   } finally { await main.close(); }
+});
+
+test('Event published in Runtime is delivered to Main via HTTP relay with correlationId and causationId preserved', async () => {
+  const received: EventEnvelope[] = [];
+  const mainBus = new EventBus();
+  mainBus.subscribe('runtime.heartbeat', (event) => { received.push(event); });
+
+  const main = await createMainServer({
+    port: 0, builderPort: 1, runtimePort: 1, registry: new ModuleRegistry(),
+    syncApi: new SyncApi(), eventBus: mainBus,
+  });
+  const runtimeBus = new EventBus({
+    transport: createHttpEventRelayTransport({
+      targets: [serviceBaseUrl(main.port)],
+    }),
+  });
+  const runtime = await createRuntimeServer({
+    port: 0, syncApi: new SyncApi(), eventBus: runtimeBus,
+  });
+  try {
+    const res = await fetch(`http://127.0.0.1:${runtime.port}/api/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventId: 'rt-ev-1',
+        eventName: 'runtime.heartbeat',
+        contractVersion: '1.0.0',
+        timestamp: new Date().toISOString(),
+        sourceModuleId: 'runtime.service',
+        correlationId: 'corr-rt-main',
+        causationId: 'cause-rt-main',
+        payload: { ok: true },
+      }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.correlationId, 'corr-rt-main');
+    assert.equal(received[0]?.causationId, 'cause-rt-main');
+    assert.deepEqual(received[0]?.payload, { ok: true });
+  } finally {
+    await runtime.close();
+    await main.close();
+  }
 });

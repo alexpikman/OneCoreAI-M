@@ -4,7 +4,7 @@
 OneCoreAI-M runs four HTTP services (`HUB:3100`, `Main:3101`, `Builder:3102`, `Runtime:3103`).
 - By default, **all four services bind strictly to `127.0.0.1`** (loopback only).
 - Binding to wildcard interfaces (`ONECORE_HOST=0.0.0.0` or `::`) **requires `ONECORE_API_TOKEN`**. Without it, services refuse to start with an explicit error.
-- `servers/all.ts` keeps `Main` on `127.0.0.1:3101` by default; only the local preview proxy listens on `PREVIEW_HOST` (`0.0.0.0` by default) when `PORT !== 3101` and forwards authorization headers unchanged.
+- `servers/all.ts` keeps `Main` on `127.0.0.1:3101` by default, and the local Preview Proxy (`servers/shared/preview-proxy.ts`) **also defaults strictly to `127.0.0.1`**. Binding the Preview Proxy to `PREVIEW_HOST=0.0.0.0` (or `::`) **requires `ONECORE_API_TOKEN`**; without it, startup fails with an explicit error. Authorization headers are forwarded unchanged to `Main`.
 
 ## 2. HTTP Authentication (`ONECORE_API_TOKEN`)
 - When `ONECORE_API_TOKEN` is set, every route except `GET /health` (and the static diagnostics HTML page `GET /` on `Main`) requires either:

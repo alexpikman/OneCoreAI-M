@@ -1,4 +1,5 @@
 import type { LifecycleAdapter, LifecycleContext } from '../../core/lifecycle/dependency-plan.js';
+import { createJournalAdapter } from '../../modules/journal/index.js';
 
 export function createDiagnosticsAdapter(): LifecycleAdapter {
   let ctx: LifecycleContext | undefined;
@@ -28,5 +29,6 @@ export function createDiagnosticsAdapter(): LifecycleAdapter {
 export function createSystemAdapters(): Record<string, LifecycleAdapter> {
   return {
     'system.diagnostics': createDiagnosticsAdapter(),
+    journal: createJournalAdapter(),
   };
 }

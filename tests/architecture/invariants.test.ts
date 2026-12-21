@@ -307,3 +307,63 @@ test('CI-7: Multi-provider failover, v1/v2 coexistence, and JSON Schema parity',
   };
   assert.deepEqual(schema.properties.dependencies.items.properties.optional, { type: 'boolean' });
 });
+
+test('CI-8: journal module respects architectural invariants and disabling it keeps platform online (B.5)', async () => {
+  const repoRoot = await findRepoRoot();
+  const journalManifestPath = join(repoRoot, 'modules', 'journal', 'manifest.json');
+  const journalManifest = JSON.parse(await readFile(journalManifestPath, 'utf8')) as ModuleManifest;
+  assert.equal(journalManifest.id, 'journal');
+  assert.equal(journalManifest.requiresPersistence, true);
+
+  // Core must never import journal directly.
+  for (const file of await collectTsFiles(join(repoRoot, 'core'))) {
+    const content = await readFile(file, 'utf8');
+    assert.equal(/modules\/journal|from\s+['"][^'"]*journal/.test(content), false, `core/ must not import journal: ${file}`);
+  }
+
+  // Stop journal -> journal capabilities become unavailable while other modules stay active.
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-ci8-'));
+  try {
+    await writeFile(join(dir, 'diag.json'), JSON.stringify(makeManifest({
+      id: 'system.diagnostics',
+      provides: [{ name: 'system.diagnostics', version: '1.0.0' }],
+    })));
+    await writeFile(join(dir, 'journal.json'), JSON.stringify(journalManifest));
+
+    let journalActive = true;
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      {
+        'system.diagnostics': makeExecutableAdapter('system.diagnostics@1', () => ({ ok: true })),
+        journal: {
+          init(ctx) {
+            ctx.capabilities?.registerHandler('journal.record@1', ctx.moduleId, () => ({ recordId: 'r1', stored: true }));
+            ctx.capabilities?.registerHandler('journal.query@1', ctx.moduleId, () => ({ entries: [], total: 0 }));
+            return { ok: true };
+          },
+          start() { journalActive = true; return { ok: true }; },
+          stop() { journalActive = false; return { ok: true }; },
+          health() {
+            return {
+              state: journalActive ? 'healthy' : 'unavailable',
+              checkedAt: new Date().toISOString(),
+              detail: journalActive ? 'ok' : 'journal disabled',
+            };
+          },
+        },
+      },
+    );
+    await host.run();
+    assert.equal(host.capabilities.resolve('journal.record@1').status, 'active');
+    assert.equal(host.capabilities.resolve('journal.query@1').status, 'active');
+
+    // Simulate journal going unavailable while system.diagnostics stays healthy.
+    journalActive = false;
+    await host.checkHealth();
+    assert.throws(() => host.capabilities.resolve('journal.record@1'), CapabilityUnavailableError);
+    assert.throws(() => host.capabilities.resolve('journal.query@1'), CapabilityUnavailableError);
+    assert.equal(host.capabilities.resolve('system.diagnostics@1').status, 'active');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

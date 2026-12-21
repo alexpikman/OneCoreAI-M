@@ -15,6 +15,7 @@ import { buildAuthHeaders, invalidRequestError, isAuthorizedRequest, notFoundErr
 import type { RunningHttpServer } from '../shared/http-types.js';
 import { isRelayedEvent } from '../shared/event-relay.js';
 import { diagnosticsHtml } from './diagnostics.js';
+import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
 import type { ModuleService } from './topology.js';
 
@@ -35,6 +36,7 @@ export interface MainServerOptions {
   statusTimeoutMs?: number;
   syncTimeoutMs?: number;
   host?: string;
+  uiStaticDir?: string;
   moduleServiceMap?: Readonly<Record<string, ModuleService>>;
 }
 
@@ -246,6 +248,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
 
   const hubHost = normalizeClientHost(options.hubHost);
   const apiToken = resolveApiToken(options.apiToken);
+  const uiStaticDir = resolveUiStaticDir(options.uiStaticDir);
   const shouldEnforcePolicy = options.policyGate !== undefined && options.enforcePolicyOnInvoke !== false;
   let mainPort = options.port;
   const server = await startHttpServer(async (request, response) => {
@@ -255,6 +258,9 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       response.setHeader('content-type', 'text/html; charset=utf-8');
       response.setHeader('cache-control', 'no-store');
       response.end(diagnosticsHtml());
+      return;
+    }
+    if (tryServeUiStatic(request.method, path, response, uiStaticDir)) {
       return;
     }
     if (request.method === 'GET' && path === '/health') {

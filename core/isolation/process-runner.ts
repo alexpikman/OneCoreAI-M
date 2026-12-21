@@ -6,7 +6,9 @@ import type { IsolatedRequestMessage, IsolatedResponseMessage } from './worker-r
 export interface ProcessAdapterOptions {
   readonly entryPath: string;
   readonly requestTimeoutMs?: number;
+  readonly stopTimeoutMs?: number;
   readonly onCrash?: (moduleId: string, error: string) => void;
+  readonly onWarn?: (message: string) => void;
 }
 
 interface PendingIpcCall {
@@ -23,7 +25,9 @@ interface PendingIpcCall {
 export class ProcessIsolatedAdapter implements LifecycleAdapter {
   private readonly entryPath: string;
   private readonly requestTimeoutMs: number;
+  private readonly stopTimeoutMs: number;
   private readonly onCrash: ((moduleId: string, error: string) => void) | undefined;
+  private readonly onWarn: ((message: string) => void) | undefined;
 
   private child: ChildProcess | undefined;
   private moduleId = 'isolated.process';
@@ -36,7 +40,9 @@ export class ProcessIsolatedAdapter implements LifecycleAdapter {
   constructor(options: ProcessAdapterOptions) {
     this.entryPath = options.entryPath;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 5_000;
+    this.stopTimeoutMs = options.stopTimeoutMs ?? 5_000;
     this.onCrash = options.onCrash;
+    this.onWarn = options.onWarn;
   }
 
   getPid(): number | undefined {
@@ -65,9 +71,41 @@ export class ProcessIsolatedAdapter implements LifecycleAdapter {
     } finally {
       this.rejectAll(new Error('child process stopped'));
       this.child = undefined;
-      active.kill('SIGTERM');
+      await this.terminateWithEscalation(active);
     }
     return { ok: true };
+  }
+
+  private async terminateWithEscalation(active: ChildProcess): Promise<void> {
+    if (active.exitCode !== null && active.exitCode !== undefined) return;
+    if (active.signalCode !== null && active.signalCode !== undefined) return;
+
+    await new Promise<void>((resolveExit) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(killTimer);
+        active.removeListener('exit', finish);
+        resolveExit();
+      };
+      const killTimer = setTimeout(() => {
+        const message = `[ProcessIsolatedAdapter] ${this.moduleId} (pid=${active.pid ?? 'unknown'}) ignored SIGTERM after ${this.stopTimeoutMs}ms; sending SIGKILL`;
+        if (this.onWarn !== undefined) this.onWarn(message);
+        else console.warn(message);
+        try {
+          active.kill('SIGKILL');
+        } catch {
+          finish();
+        }
+      }, this.stopTimeoutMs);
+      active.once('exit', finish);
+      try {
+        active.kill('SIGTERM');
+      } catch {
+        finish();
+      }
+    });
   }
 
   async health(): Promise<HealthStatus> {
