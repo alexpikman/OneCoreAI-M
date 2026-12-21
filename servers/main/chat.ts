@@ -4,509 +4,1291 @@ export function chatPageHtml(): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Чат и модели — OneCoreAI-M</title>
+<title>ONE CORE AI — Рабочая область чата</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
   :root {
     color-scheme: light;
-    --bg: #f5f8fb;
+    --canvas: #f2f6fb;
     --surface: #ffffff;
-    --surface-subtle: #eff7f7;
-    --border: #dce8eb;
-    --border-strong: #c8d9df;
-    --text: #1d2b3a;
-    --text-secondary: #536b77;
-    --text-muted: #7a909a;
-    --accent: #7187e8;
-    --accent-hover: #5f73d2;
-    --accent-soft: #eef0ff;
-    --ok: #269f83;
-    --warn: #b87936;
-    --err: #cf6477;
-    --brand-gradient: linear-gradient(118deg, #72cfc2 0%, #8298ed 52%, #ad8de8 100%);
-    --brand-gradient-soft: linear-gradient(118deg, rgba(114,207,194,.16), rgba(130,152,237,.14) 52%, rgba(173,141,232,.16));
-    --shadow-soft: 0 12px 34px rgba(72, 105, 132, .08);
+    --surface-subtle: #f5f9ff;
+    --surface-muted: #edf2f8;
+    --border: #dce6f1;
+    --border-strong: #c2d4e8;
+    --text: #182738;
+    --text-secondary: #496075;
+    --text-muted: #768b9f;
+    --accent: #3178f6;
+    --accent-hover: #2164dc;
+    --accent-soft: #eef5ff;
+    --accent-border: #8cb7ff;
+    --accent-grad: linear-gradient(135deg, #2b75f6 0%, #689efc 100%);
+    --ok: #13966e;
+    --ok-soft: #eaf9f3;
+    --warn: #b86e14;
+    --warn-soft: #fff6e8;
+    --err: #d13d56;
+    --err-soft: #fff1f3;
+    --profi: #e11d62;
+    --profi-soft: #ffeef4;
+    --prod: #0f9d6b;
+    --prod-soft: #e9f9f2;
+    --shadow-card: 0 2px 10px rgba(24, 52, 94, 0.05);
+    --chat-left-width: 248px;
+    --chat-right-width: 320px;
   }
+
+  :root[data-accent="indigo"] {
+    --accent: #5b63e8;
+    --accent-hover: #474fd4;
+    --accent-soft: #f0f1ff;
+    --accent-border: #a5aaf5;
+    --accent-grad: linear-gradient(135deg, #525ae6 0%, #868df7 100%);
+  }
+  :root[data-accent="teal"] {
+    --accent: #0f9488;
+    --accent-hover: #0a7a70;
+    --accent-soft: #e8f8f6;
+    --accent-border: #7fd2c8;
+    --accent-grad: linear-gradient(135deg, #0d8d81 0%, #3cbcae 100%);
+  }
+  :root[data-accent="rose"] {
+    --accent: #d94674;
+    --accent-hover: #be315e;
+    --accent-soft: #fff0f5;
+    --accent-border: #f4a4be;
+    --accent-grad: linear-gradient(135deg, #d13c6b 0%, #ef7ea1 100%);
+  }
+
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #111825;
-    --surface: #172232;
-    --surface-subtle: #1d2d3d;
-    --border: #2b3e50;
-    --border-strong: #40566b;
-    --text: #eaf0f8;
-    --text-secondary: #c2d0de;
-    --text-muted: #8da1b3;
-    --accent: #9eafff;
-    --accent-hover: #b6c1ff;
-    --accent-soft: rgba(143, 151, 240, 0.16);
-    --ok: #65d8bf;
-    --warn: #e5bf7c;
-    --err: #f18a9a;
-    --brand-gradient: linear-gradient(118deg, #287f79 0%, #5368b8 52%, #7858a8 100%);
-    --brand-gradient-soft: linear-gradient(118deg, rgba(104,201,189,.13), rgba(130,152,237,.13) 52%, rgba(173,141,232,.14));
+    --canvas: #0d1420;
+    --surface: #141e2e;
+    --surface-subtle: #19263a;
+    --surface-muted: #1e2d44;
+    --border: #26354b;
+    --border-strong: #364b68;
+    --text: #e9f0f8;
+    --text-secondary: #bccbe0;
+    --text-muted: #8498b3;
+    --accent: #5c98ff;
+    --accent-hover: #7aabff;
+    --accent-soft: rgba(74, 134, 255, 0.14);
+    --accent-border: #3d6cb8;
+    --accent-grad: linear-gradient(135deg, #3174ed 0%, #6ba1ff 100%);
+    --ok: #3bd3a3;
+    --ok-soft: rgba(59, 211, 163, 0.14);
+    --warn: #f0b45a;
+    --warn-soft: rgba(240, 180, 90, 0.14);
+    --err: #fb7185;
+    --err-soft: rgba(251, 113, 133, 0.14);
+    --profi: #f43f7d;
+    --profi-soft: rgba(244, 63, 125, 0.16);
+    --prod: #2cc78f;
+    --prod-soft: rgba(44, 199, 143, 0.15);
+    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.28);
   }
+
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
     height: 100%;
-    background: radial-gradient(ellipse at 6% 0%, rgba(112,207,194,.14), transparent 34%), radial-gradient(ellipse at 94% 6%, rgba(167,139,232,.12), transparent 32%), var(--bg);
+    overflow: hidden;
+    background: var(--canvas);
     color: var(--text);
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
+    font-size: 13px;
   }
   a { color: inherit; text-decoration: none; }
   button, input, select, textarea { font: inherit; color: inherit; }
-  .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-  .app-shell { display: grid; grid-template-rows: 58px minmax(0, 1fr); height: 100vh; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
 
-  .topbar {
-    background: color-mix(in srgb, var(--surface) 84%, transparent);
-    backdrop-filter: blur(18px);
-    border-bottom: 1px solid var(--border);
-    padding: 0 20px;
+  /* Floating 3-column shell matching concept */
+  .shell {
+    display: grid;
+    grid-template-columns: var(--chat-left-width) minmax(0, 1fr) var(--chat-right-width);
+    gap: 10px;
+    padding: 10px;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+  }
+  .shell.no-left { grid-template-columns: minmax(0, 1fr) var(--chat-right-width); }
+  .shell.no-right { grid-template-columns: var(--chat-left-width) minmax(0, 1fr); }
+  .shell.no-left.no-right { grid-template-columns: minmax(0, 1fr); }
+  .shell.no-left .rail-left { display: none; }
+  .shell.no-right .rail-right { display: none; }
+
+  .card-shell {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-card);
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Left Rail */
+  .rail-left {
+    padding: 12px 10px 10px;
+    gap: 10px;
+  }
+  .brand-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    padding: 2px 6px 4px;
   }
-  .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
-  .brand svg { color: var(--accent); }
-  .top-nav { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
-  .nav-link {
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     white-space: nowrap;
-    border: 1px solid transparent;
+    color: var(--text);
   }
-  .nav-link:hover { color: var(--text); background: var(--surface-subtle); }
-  .nav-link.active { background: var(--accent-soft); color: var(--accent); border-color: var(--border-strong); font-weight: 600; }
-  .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .brand-mark svg { flex-shrink: 0; }
+  .brand-mark .accent-txt { color: var(--accent); }
 
-  .btn, .btn-primary, .btn-icon, .btn-danger {
+  .agent-mini {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .agent-mini-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .bot-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    border: 1px solid var(--border-strong);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .agent-meta { flex: 1; min-width: 0; }
+  .agent-meta-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .agent-meta-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .play-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 140ms ease, transform 140ms ease;
+  }
+  .play-btn:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .play-btn:active { transform: scale(0.96); }
+
+  .segmented {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-btn {
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 4px 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: var(--accent); color: #ffffff; }
+  .seg-btn.active-profi { background: var(--profi); color: #ffffff; }
+  .seg-btn.active-prod { background: var(--prod); color: #ffffff; }
+  .seg-btn.active-debug { background: var(--warn); color: #ffffff; }
+
+  .primary-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34px 34px;
+    gap: 6px;
+    align-items: center;
+  }
+  .chat-nav-btn {
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 11px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 600;
+    gap: 7px;
     cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .chat-nav-btn:hover { border-color: var(--accent-border); background: var(--accent-soft); }
+  .icon-sq {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
     border: 1px solid var(--border);
     background: var(--surface);
-    color: var(--text);
-    white-space: nowrap;
-  }
-  .btn:hover, .btn-icon:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
-  .btn-primary { background: var(--brand-gradient); border-color: transparent; color: #fff; box-shadow: 0 6px 16px rgba(117,143,218,.2); }
-  .btn-primary:hover { filter: saturate(1.08) brightness(.97); }
-  .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-  .btn-danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
-  .btn-icon { width: 32px; padding: 0; }
-  .btn-sm { height: 26px; padding: 0 8px; font-size: 11px; }
-
-  .workspace {
+    color: var(--text-secondary);
     display: grid;
-    grid-template-columns: 270px minmax(0, 1fr) 320px;
-    min-height: 0;
-    overflow: hidden;
+    place-items: center;
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
   }
-  .pane {
-    background: var(--surface);
+  .icon-sq:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-subtle); }
+  .icon-sq.active { border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
+
+  .left-menu {
+    flex: 1;
     min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    gap: 2px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 6px;
+    background: var(--surface);
   }
-  .pane-left { border-right: 1px solid var(--border); }
-  .pane-right { border-left: 1px solid var(--border); }
-  .pane-head {
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--border);
+  .menu-item {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 9px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .menu-item:hover { background: var(--surface-subtle); color: var(--text); }
+  .menu-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .menu-item .chev { margin-left: auto; color: var(--text-muted); flex-shrink: 0; }
+  .menu-item svg { flex-shrink: 0; opacity: 0.85; }
+  .menu-sep { height: 1px; background: var(--border); margin: 4px 8px; }
+
+  .project-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 9px 10px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
     gap: 8px;
   }
-  .pane-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-  .pane-scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-
-  .section-block { display: flex; flex-direction: column; gap: 8px; }
-  .section-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-
-  .agent-item, .session-item {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 9px 10px;
-    background: var(--bg);
-    cursor: pointer;
-    text-align: left;
+  .project-card-head {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
-    transition: border-color 0.15s ease, background 0.15s ease;
-  }
-  .agent-item:hover, .session-item:hover { border-color: var(--border-strong); }
-  .agent-item.active, .session-item.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-  }
-  .item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; }
-  .item-sub { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  /* Center chat */
-  .chat-pane { background: var(--bg); }
-  .chat-header {
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 10px 18px;
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 6px;
   }
-  .chat-header-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-  .badge {
-    display: inline-flex;
-    align-items: center;
+  .project-kicker { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-muted); }
+  .project-name { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .project-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     gap: 5px;
-    padding: 2px 8px;
-    border-radius: 999px;
+  }
+  .pstat {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 4px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     font-size: 11px;
     font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--surface-subtle);
+  }
+  .bottom-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .profile-seg { background: var(--profi-soft); border-color: color-mix(in srgb, var(--profi) 25%, var(--border)); }
+  .env-seg { background: var(--prod-soft); border-color: color-mix(in srgb, var(--prod) 25%, var(--border)); }
+
+  /* Center Workspace */
+  .center-shell {
+    position: relative;
+  }
+  .center-header {
+    height: 48px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .center-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .project-title-bar {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .project-title-bar strong { color: var(--text); font-weight: 700; }
+  .studio-btn {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--surface-subtle);
     color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
   }
-  .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
-  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+  .studio-btn:hover { border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
+
+  .center-head-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .center-meta-sep { color: var(--border-strong); }
+  .compact-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 7px;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .compact-btn:hover { border-color: var(--border-strong); color: var(--text); }
+
+  .stream-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .zoom-controls {
+    position: absolute;
+    left: 12px;
+    top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 5;
+  }
+  .zoom-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .zoom-btn:hover { border-color: var(--accent-border); color: var(--accent); }
 
   .messages {
     flex: 1;
     overflow-y: auto;
-    padding: 20px;
+    padding: 18px 28px 18px 46px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
   }
-  .empty-chat {
+  .messages.compact { padding: 12px 20px 12px 42px; gap: 9px; }
+
+  .empty-state {
     margin: auto;
     max-width: 520px;
     text-align: center;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 28px;
-    box-shadow: var(--shadow-soft);
+    padding: 28px 24px;
   }
-  .empty-chat h2 { margin: 0 0 8px; font-size: 18px; }
-  .empty-chat p { margin: 0 0 16px; font-size: 13px; color: var(--text-secondary); }
-  .msg {
-    max-width: 820px;
-    width: fit-content;
+  .empty-state h2 { margin: 12px 0 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .empty-state p { margin: 0 0 18px; color: var(--text-secondary); line-height: 1.55; }
+
+  /* User message bubble: right-aligned white card with crisp blue outline */
+  .msg-user {
+    align-self: flex-end;
+    max-width: 72%;
+    min-width: 200px;
+    background: var(--surface);
+    border: 1px solid var(--accent-border);
+    border-radius: 12px;
+    padding: 11px 15px;
+    box-shadow: 0 2px 8px rgba(49, 120, 246, 0.06);
+  }
+  /* Assistant message card: wide crisp card with subtle hairline border */
+  .msg-assistant {
+    align-self: stretch;
+    background: var(--surface);
+    border: 1px solid var(--accent-border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    box-shadow: 0 2px 10px rgba(49, 120, 246, 0.05);
+  }
+  .msg-system {
+    align-self: center;
+    max-width: 85%;
+    background: var(--surface-subtle);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 12px 14px;
-    background: var(--surface);
-    box-shadow: 0 4px 14px rgba(72,105,132,.05);
+    padding: 9px 14px;
+    color: var(--text-secondary);
+    font-size: 12px;
   }
-  .msg.user { align-self: flex-end; background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-  .msg.assistant { align-self: flex-start; }
-  .msg.system { align-self: center; max-width: 680px; background: var(--surface-subtle); font-size: 12px; }
+  .messages.compact .msg-user { padding: 8px 12px; }
+  .messages.compact .msg-assistant { padding: 10px 14px; }
+
   .msg-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .msg-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .msg-author { font-weight: 700; color: var(--accent); }
+  .msg-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .mini-icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .mini-icon-btn:hover { background: var(--surface-muted); color: var(--text); }
+
+  .msg-trace-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    cursor: pointer;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    width: 100%;
+    text-align: left;
+  }
+  .msg-trace-bar:hover { border-color: var(--border-strong); }
+  .msg-trace-steps {
+    margin: -4px 0 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--canvas);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .trace-step-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .trace-status-ok { color: var(--ok); font-weight: 600; }
+  .trace-status-warn { color: var(--warn); font-weight: 600; }
+  .trace-status-err { color: var(--err); font-weight: 600; }
+
+  .msg-body {
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .msg-body p { margin: 0 0 8px; }
+  .msg-body p:last-child { margin-bottom: 0; }
+  .inline-code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .code-block {
+    margin: 8px 0;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--canvas);
+    overflow: hidden;
+  }
+  .code-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    background: var(--surface-muted);
+    border-bottom: 1px solid var(--border);
     font-size: 11px;
     color: var(--text-muted);
   }
-  .msg-role { font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
-  .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
-
-  .composer {
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    padding: 12px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .composer-row { display: flex; gap: 10px; align-items: flex-end; }
-  .composer textarea {
-    flex: 1;
-    min-height: 52px;
-    max-height: 160px;
-    resize: vertical;
+  .code-block pre {
+    margin: 0;
     padding: 10px 12px;
-    border: 1px solid var(--border);
+    overflow-x: auto;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  /* Composer */
+  .composer-outer {
+    padding: 8px 28px 14px 28px;
+    flex-shrink: 0;
+  }
+  .composer-banner {
+    margin-bottom: 8px;
+    padding: 7px 11px;
     border-radius: 8px;
-    background: var(--bg);
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .composer-banner.err { background: var(--err-soft); color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
+  .composer-banner.ok { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--border)); }
+
+  .composer-box {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 8px 8px 8px 10px;
+    background: var(--surface);
+    box-shadow: 0 4px 16px rgba(24, 52, 94, 0.05);
+    transition: border-color 140ms ease;
+  }
+  .composer-box:focus-within { border-color: var(--accent); }
+  .composer-tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-bottom: 2px;
+  }
+  .composer-box textarea {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    resize: none;
+    min-height: 36px;
+    max-height: 140px;
+    padding: 7px 6px;
     font-size: 13px;
     line-height: 1.45;
   }
-  .composer textarea:focus { outline: none; border-color: var(--accent); }
-  .composer-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-muted); gap: 10px; flex-wrap: wrap; }
+  .composer-box textarea:focus { outline: none; }
+  .composer-box textarea::placeholder { color: var(--text-muted); }
 
-  /* Right settings */
-  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .send-btn {
+    height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent-grad);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: filter 140ms ease, transform 140ms ease;
+  }
+  .send-btn:hover { filter: brightness(0.96); }
+  .send-btn:active { transform: scale(0.98); }
+  .send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  /* Right Rail */
+  .rail-right {
+    padding: 10px;
+    gap: 10px;
+  }
+  .right-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .rtab {
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .rtab.active {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: 0 1px 4px rgba(24, 52, 94, 0.08);
+  }
+  .right-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .monitor-subhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .live-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--ok);
+    background: var(--ok-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .live-tag.off { color: var(--text-muted); background: var(--surface-muted); }
+
+  .widget-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 12px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .widget-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .status-word {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+  .status-word.warn { background: var(--warn-soft); color: var(--warn); }
+  .status-word.err { background: var(--err-soft); color: var(--err); }
+
+  .model-summary-box {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 9px;
+    background: var(--surface-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .model-summary-name { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-summary-prov { font-size: 10.5px; color: var(--text-muted); }
+
+  .meter-row { display: flex; flex-direction: column; gap: 3px; }
+  .meter-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .meter-track {
+    height: 5px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 220ms ease;
+  }
+  .meter-fill.ok { background: var(--ok); }
+  .meter-fill.warn { background: var(--warn); }
+
+  .live-group {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--surface-subtle);
+  }
+  .live-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .live-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px;
+  }
+  .live-step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+  }
+  .live-step.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 25%, var(--border)); }
+  .live-step.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 30%, var(--border)); }
+  .live-step-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; color: var(--text); }
+  .live-step-detail { font-size: 10.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Drawer forms inside Right Rail */
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .btn-soft {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 8px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .btn-soft:hover { border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
+  .btn-soft.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+  .btn-soft.primary:hover { background: var(--accent-hover); color: #ffffff; }
+  .btn-soft.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
+  .btn-soft.danger:hover { background: var(--err-soft); }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
   .field label { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
   .field input, .field select, .field textarea {
     width: 100%;
-    padding: 7px 9px;
     border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
+    background: var(--canvas);
+    border-radius: 8px;
+    padding: 7px 9px;
     font-size: 12px;
   }
-  .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); outline: none; }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
-  .provider-card {
+  .select-card {
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 9px 10px;
-    background: var(--bg);
+    background: var(--canvas);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     cursor: pointer;
+    text-align: left;
+    width: 100%;
   }
-  .provider-card.active { border-color: var(--accent); background: var(--accent-soft); }
-  .provider-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; }
-  .provider-env { font-size: 10px; color: var(--text-muted); }
+  .select-card:hover { border-color: var(--border-strong); }
+  .select-card.active { border-color: var(--accent); background: var(--accent-soft); }
+  .select-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; }
+  .select-card-sub { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .status-banner {
-    font-size: 11px;
-    padding: 7px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
     color: var(--text-secondary);
+    padding: 4px 0;
   }
-  .status-banner.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, var(--border)); }
-  .status-banner.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
+  .mobile-toggles { display: none; gap: 6px; }
 
   @media (max-width: 1100px) {
-    .workspace { grid-template-columns: 230px minmax(0, 1fr); }
-    .pane-right { display: none; }
-    .pane-right.open { display: flex; position: fixed; right: 0; top: 58px; bottom: 0; width: 320px; z-index: 30; box-shadow: -8px 0 28px rgba(0,0,0,.18); }
+    .shell { grid-template-columns: 224px minmax(0, 1fr); }
+    .rail-right { display: none; }
+    .rail-right.mobile-open {
+      display: flex;
+      position: fixed;
+      right: 10px;
+      top: 10px;
+      bottom: 10px;
+      width: min(340px, calc(100vw - 20px));
+      z-index: 40;
+    }
+    .mobile-toggles { display: inline-flex; }
   }
-  @media (max-width: 720px) {
-    .workspace { grid-template-columns: 1fr; }
-    .pane-left { display: none; }
-    .pane-left.open { display: flex; position: fixed; left: 0; top: 58px; bottom: 0; width: 280px; z-index: 30; box-shadow: 8px 0 28px rgba(0,0,0,.18); }
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; padding: 6px; gap: 6px; }
+    .rail-left { display: none; }
+    .rail-left.mobile-open {
+      display: flex;
+      position: fixed;
+      left: 6px;
+      top: 6px;
+      bottom: 6px;
+      width: min(270px, calc(100vw - 12px));
+      z-index: 40;
+    }
+    .messages { padding: 14px 12px 14px 12px; }
+    .zoom-controls { display: none; }
+    .composer-outer { padding: 8px 10px 10px; }
+    .msg-user { max-width: 90%; }
   }
 </style>
 </head>
 <body>
-<div class="app-shell">
-  <header class="topbar">
-    <a class="brand" href="/">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="2" />
-        <rect x="13" y="3" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="2" opacity="0.55" />
-        <rect x="3" y="13" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="2" opacity="0.55" />
-        <rect x="13" y="13" width="8" height="8" rx="1.5" fill="currentColor" />
-      </svg>
-      <span>OneCoreAI-M</span>
-    </a>
+<div id="app-shell" class="shell">
+  <!-- LEFT RAIL -->
+  <aside id="rail-left" class="card-shell rail-left" aria-label="Навигация рабочей области">
+    <div class="brand-row">
+      <a class="brand-mark" href="/" title="На главную OneCoreAI-M">
+        <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <circle cx="14" cy="14" r="10.5" stroke="#182738" stroke-width="3.6" stroke-dasharray="50 18" stroke-linecap="round" transform="rotate(-35 14 14)" />
+          <path d="M18.8 10.2a6.2 6.2 0 1 0 0 7.6" stroke="#3178f6" stroke-width="2.6" stroke-linecap="round" />
+        </svg>
+        <span>ONE <span class="accent-txt">CORE</span> AI</span>
+      </a>
+      <button id="close-left-mobile" class="mini-icon-btn" type="button" hidden aria-label="Закрыть панель">✕</button>
+    </div>
 
-    <nav class="top-nav" aria-label="Разделы">
-      <a class="nav-link active" href="/chat">1. Чат</a>
-      <a class="nav-link" href="/studio/">2. OneCore Studio</a>
-      <a class="nav-link" href="/ui/">3. Управление системой</a>
-      <a class="nav-link" href="/journal">4. Журнал</a>
-    </nav>
+    <div class="agent-mini">
+      <div class="agent-mini-top">
+        <div class="bot-avatar" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="7" width="16" height="12" rx="3" />
+            <circle cx="9.5" cy="13" r="1.4" fill="var(--accent)" />
+            <circle cx="14.5" cy="13" r="1.4" fill="var(--accent)" />
+            <path d="M12 7V4M10 4h4" />
+          </svg>
+        </div>
+        <div class="agent-meta">
+          <div id="left-agent-name" class="agent-meta-name">Основной агент</div>
+          <div id="left-agent-role" class="agent-meta-sub">Наблюдает за контекстом</div>
+        </div>
+        <button id="left-run-btn" class="play-btn" type="button" title="Открыть чат / новый диалог">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
+        </button>
+      </div>
+      <div id="mode-bar" class="segmented" role="group" aria-label="Режим работы">
+        <button class="seg-btn" data-mode="chat" type="button">CHAT</button>
+        <button class="seg-btn" data-mode="plan" type="button">PLAN</button>
+        <button class="seg-btn active" data-mode="act" type="button">ACT</button>
+      </div>
+    </div>
 
-    <div class="top-actions">
-      <button id="toggle-left-btn" class="btn" type="button" title="Сессии и агенты">Сессии</button>
-      <button id="toggle-right-btn" class="btn" type="button" title="Модели и провайдеры">Модели</button>
-      <button id="theme-toggle" class="btn-icon" type="button" aria-label="Переключить тему" title="Переключить тему">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    <div class="primary-row">
+      <button id="btn-focus-chat" class="chat-nav-btn" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Чат</span>
+      </button>
+      <button id="btn-open-history" class="icon-sq" type="button" title="История чатов (HUB)" aria-label="История чатов">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+      </button>
+      <button id="btn-new-chat" class="icon-sq" type="button" title="Новый чат" aria-label="Новый чат">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h10"/><path d="M18 3v6M15 6h6"/></svg>
       </button>
     </div>
-  </header>
 
-  <main class="workspace">
-    <aside id="pane-left" class="pane pane-left">
-      <div class="pane-head">
-        <span class="pane-title">Сессии HUB</span>
-        <button id="new-session-btn" class="btn-primary btn-sm" type="button">+ Новый чат</button>
-      </div>
-      <div class="pane-scroll">
-        <div class="section-block">
-          <div class="section-label">Диалоги</div>
-          <div id="sessions-list" class="section-block"></div>
-        </div>
-        <div class="section-block" style="margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border);">
-          <div style="display:flex;align-items:center;justify-content:space-between;">
-            <span class="section-label">Агенты</span>
-            <button id="add-agent-btn" class="btn btn-sm" type="button">+ Агент</button>
-          </div>
-          <div id="agents-list" class="section-block"></div>
-        </div>
-      </div>
-    </aside>
+    <nav class="left-menu" aria-label="Разделы рабочей области">
+      <button class="menu-item" data-menu="context" data-drawer="context" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
+        <span>Контекст</span>
+        <span class="chev">›</span>
+      </button>
+      <button class="menu-item" data-menu="providers" data-drawer="providers" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v6M12 16v6M4.93 4.93l4.24 4.24M14.83 14.83l4.24 4.24M2 12h6M16 12h6"/></svg>
+        <span>Провайдеры</span>
+        <span class="chev">›</span>
+      </button>
+      <button class="menu-item" data-menu="models" data-drawer="models" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>
+        <span>Модели</span>
+        <span class="chev">›</span>
+      </button>
+      <button class="menu-item" data-menu="agents" data-drawer="agents" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="8" width="14" height="11" rx="2"/><circle cx="9.5" cy="13.5" r="1"/><circle cx="14.5" cy="13.5" r="1"/><path d="M12 8V5"/></svg>
+        <span>Агенты</span>
+        <span class="chev">›</span>
+      </button>
+      <div class="menu-sep"></div>
+      <a class="menu-item" data-menu="integrations" href="/ui/?tab=capabilities">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span>Интеграции</span>
+        <span class="chev">›</span>
+      </a>
+      <button class="menu-item" data-menu="settings" data-drawer="settings" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Настройки</span>
+        <span class="chev">›</span>
+      </button>
+      <div class="menu-sep"></div>
+      <a class="menu-item" data-menu="modules" href="/ui/?tab=modules">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>
+        <span>Модули</span>
+        <span class="chev">›</span>
+      </a>
+      <a class="menu-item" data-menu="system" href="/ui/">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+        <span>Система</span>
+        <span class="chev">›</span>
+      </a>
+      <a class="menu-item" data-menu="journal" href="/journal">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+        <span>Журналы</span>
+        <span class="chev">›</span>
+      </a>
+    </nav>
 
-    <section class="pane chat-pane">
-      <div class="chat-header">
-        <div>
-          <div class="chat-header-title">
-            <span id="active-agent-name">Orchestrator</span>
-            <span id="provider-badge" class="badge mono">gemini · gemini-2.5-flash</span>
-            <span id="provider-key-badge" class="badge warn">Проверка…</span>
-          </div>
-          <div class="mono" style="font-size:11px;color:var(--text-muted);margin-top:2px;">
-            Сессия: <span id="active-session-id">—</span>
-          </div>
+    <div id="project-card" class="project-card">
+      <div class="project-card-head">
+        <div style="min-width:0;">
+          <div class="project-kicker">ПРОЕКТ</div>
+          <div id="left-project-name" class="project-name">OneCoreAI-M</div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button id="copy-session-btn" class="btn btn-sm" type="button">Копировать диалог</button>
-          <button id="checkpoint-btn" class="btn btn-sm" type="button">Чекпоинт</button>
-          <button id="delete-session-btn" class="btn-danger btn-sm" type="button">Удалить чат</button>
+        <a class="mini-icon-btn" href="/project/" title="Открыть проекты">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        </a>
+      </div>
+      <div class="project-stats tabular">
+        <div class="pstat" title="Модули"><span id="stat-modules">0</span></div>
+        <div class="pstat" title="Контуры онлайн"><span id="stat-contours">0</span></div>
+        <div class="pstat" title="События в трассе"><span id="stat-events">0</span></div>
+      </div>
+    </div>
+
+    <div class="bottom-bars">
+      <div id="profile-bar" class="segmented profile-seg" role="group" aria-label="Профиль">
+        <button class="seg-btn" data-profile="lite" type="button">LITE</button>
+        <button class="seg-btn" data-profile="standard" type="button">STANDARD</button>
+        <button class="seg-btn active-profi" data-profile="profi" type="button">PROFI</button>
+      </div>
+      <div id="env-bar" class="segmented env-seg" role="group" aria-label="Среда">
+        <button class="seg-btn active-prod" data-env="prod" type="button">PROD</button>
+        <button class="seg-btn" data-env="debug" type="button">DEBUG</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER WORKSPACE -->
+  <section class="card-shell center-shell" aria-label="Рабочая область чата">
+    <header class="center-header">
+      <div class="center-head-left">
+        <div class="mobile-toggles">
+          <button id="toggle-left-mobile" class="compact-btn" type="button">Меню</button>
+          <button id="toggle-right-mobile" class="compact-btn" type="button">Монитор</button>
         </div>
+        <div class="project-title-bar">Проект: <strong id="top-project-name">OneCoreAI-M</strong></div>
+        <a class="studio-btn" href="/studio/?tab=chat-ui" title="Регулировать рабочую область в OneCore Studio">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        </a>
+      </div>
+      <div class="center-head-right">
+        <span id="top-model-label" class="mono">gemini/gemini-2.5-flash</span>
+        <span class="center-meta-sep" aria-hidden="true">·</span>
+        <span id="top-tokens-label" class="mono">0 / 2048</span>
+        <a class="compact-btn" href="/studio/?tab=chat-ui" title="Открыть настройщик в OneCore Studio">Studio</a>
+        <button id="theme-toggle" class="icon-sq" style="width:28px;height:28px;" type="button" title="Переключить тему" aria-label="Переключить тему">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="stream-wrap">
+      <div class="zoom-controls" aria-label="Плотность сообщений">
+        <button id="btn-compact-on" class="zoom-btn" type="button" title="Компактный вид">−</button>
+        <button id="btn-compact-off" class="zoom-btn" type="button" title="Обычный вид">+</button>
       </div>
 
       <div id="messages-list" class="messages">
-        <div class="empty-chat">
-          <h2>Рабочая зона OneCoreAI-M</h2>
-          <p>Выберите агента и модель справа, создайте или откройте HUB-сессию и отправьте сообщение. История сохраняется на сервере в HUB.</p>
-          <button id="empty-new-session-btn" class="btn-primary" type="button">Начать новый диалог</button>
+        <div class="empty-state">
+          <svg width="36" height="36" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <circle cx="14" cy="14" r="10.5" stroke="var(--text)" stroke-width="3.2" stroke-dasharray="50 18" stroke-linecap="round" transform="rotate(-35 14 14)" />
+            <path d="M18.8 10.2a6.2 6.2 0 1 0 0 7.6" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+          <h2>Рабочая область OneCore AI</h2>
+          <p>Выберите агента и модель в левом меню, настройте расположение панелей через OneCore Studio и начните диалог. История сохраняется в HUB.</p>
+          <button id="empty-new-btn" class="send-btn" type="button">Начать диалог</button>
         </div>
       </div>
+    </div>
 
-      <form id="chat-form" class="composer">
-        <div id="chat-status" class="status-banner" hidden></div>
-        <div class="composer-row">
-          <textarea id="chat-input" placeholder="Напишите сообщение агенту… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
-          <button id="send-btn" class="btn-primary" type="submit" style="height:40px;padding:0 16px;">Отправить</button>
+    <div class="composer-outer">
+      <div id="chat-banner" class="composer-banner" hidden></div>
+      <form id="chat-form" class="composer-box">
+        <div class="composer-tools">
+          <input id="file-attach-input" type="file" accept=".txt,.md,.json,.ts,.tsx,.js,.mjs,.css,.html,.log,.yaml,.yml" hidden />
+          <button id="attach-btn" class="mini-icon-btn" type="button" title="Прикрепить текстовый файл">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <button id="open-settings-quick" class="mini-icon-btn" type="button" title="Параметры модели и интерфейса">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          </button>
         </div>
-        <div class="composer-meta">
-          <span>Все запросы выполняются на сервере Main; API-ключи не передаются в браузер.</span>
-          <a href="/journal" style="color:var(--accent);font-weight:600;">Открыть полный журнал →</a>
-        </div>
+        <textarea id="chat-input" rows="1" placeholder="Режим ACT: спросите что угодно или поручите задачу проекту…"></textarea>
+        <button id="send-btn" class="send-btn" type="submit">
+          <span>Отправить</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
       </form>
-    </section>
+    </div>
+  </section>
 
-    <aside id="pane-right" class="pane pane-right">
-      <div class="pane-head">
-        <span class="pane-title">Модели и провайдеры</span>
-        <button id="save-config-btn" class="btn-primary btn-sm" type="button">Сохранить</button>
-      </div>
-      <div class="pane-scroll">
-        <div id="config-status" class="status-banner" hidden></div>
+  <!-- RIGHT RAIL -->
+  <aside id="rail-right" class="card-shell rail-right" aria-label="Монитор агента и настройки">
+    <div class="right-tabs" role="tablist">
+      <button id="rtab-monitor" class="rtab active" type="button" role="tab">Монитор агента</button>
+      <button id="rtab-history" class="rtab" type="button" role="tab">Чат и история</button>
+    </div>
 
-        <div class="section-block">
-          <div class="section-label">Провайдеры (серверные ключи)</div>
-          <div id="providers-list" class="section-block"></div>
-        </div>
-
-        <div class="section-block" style="padding-top:10px;border-top:1px solid var(--border);">
-          <div class="section-label">Параметры модели</div>
-          <div class="field">
-            <label for="model-select">Модель (пресет)</label>
-            <select id="model-select"></select>
-          </div>
-          <div class="field">
-            <label for="model-custom">Или своя модель (ID)</label>
-            <input id="model-custom" type="text" class="mono" placeholder="gemini-2.5-flash" />
-          </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="temp-input">Temperature</label>
-              <input id="temp-input" type="number" min="0" max="2" step="0.1" />
-            </div>
-            <div class="field">
-              <label for="tokens-input">Max Tokens</label>
-              <input id="tokens-input" type="number" min="64" max="32768" step="64" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="system-prompt">Системный промпт агента</label>
-            <textarea id="system-prompt" rows="6"></textarea>
-          </div>
-        </div>
-
-        <div class="section-block" style="padding-top:10px;border-top:1px solid var(--border);">
-          <div class="section-label">Быстрые ссылки</div>
-          <a class="btn" href="/studio/">OneCore Studio</a>
-          <a class="btn" href="/ui/">Управление системой</a>
-          <a class="btn" href="/journal">Полный журнал и логи</a>
-        </div>
-      </div>
-    </aside>
-  </main>
+    <div id="right-body" class="right-scroll"></div>
+  </aside>
 </div>
 
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
-  try { if (localStorage.getItem('onecore-theme-v2') === 'dark') root.dataset.theme = 'dark'; } catch {}
-  $('theme-toggle').addEventListener('click', () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    if (next === 'dark') root.dataset.theme = 'dark'; else delete root.dataset.theme;
-    try { localStorage.setItem('onecore-theme-v2', next); } catch {}
-  });
-  $('toggle-left-btn').addEventListener('click', () => $('pane-left').classList.toggle('open'));
-  $('toggle-right-btn').addEventListener('click', () => $('pane-right').classList.toggle('open'));
+  const shell = $('app-shell');
 
   let workspaceConfig = null;
   let providers = [];
   let sessions = [];
   let activeSession = null;
+  let projects = [];
+  let telemetry = null;
+  let comms = [];
+  let eventsLog = [];
+  let modulesCount = 0;
+  let contoursOnline = 0;
+  let contoursTotal = 0;
+  let sseLive = false;
+  let liveFilter = 'chat';
+  let rightView = 'monitor'; // monitor | history | context | providers | models | agents | settings
   let sending = false;
+  let pendingDeleteSessionId = '';
+  let configSaveTimer = 0;
+  const expandedTraces = new Set();
 
-  async function copyText(text, btn) {
-    let ok = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        ok = true;
-      }
-    } catch {}
-    if (!ok) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.append(ta);
-      ta.select();
-      try { ok = document.execCommand('copy'); } catch {}
-      ta.remove();
-    }
-    if (btn) {
-      const prev = btn.textContent;
-      btn.textContent = ok ? 'Скопировано!' : 'Ошибка';
-      setTimeout(() => { btn.textContent = prev; }, 1400);
-    }
-  }
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('onecore-chat-ui') : null;
 
-  function showBanner(el, text, kind = '') {
-    el.hidden = !text;
-    el.textContent = text;
-    el.className = 'status-banner' + (kind ? ' ' + kind : '');
+  function applyTheme(theme) {
+    if (theme === 'dark') root.dataset.theme = 'dark';
+    else delete root.dataset.theme;
   }
+  try {
+    if (localStorage.getItem('onecore-theme-v2') === 'dark') applyTheme('dark');
+  } catch {}
+  $('theme-toggle').addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try { localStorage.setItem('onecore-theme-v2', next); } catch {}
+  });
 
   async function api(url, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
     const res = await fetch(url, { ...opts, headers, cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error?.message || data.error || ('HTTP ' + res.status));
+    if (!res.ok) throw new Error(data?.error?.message || data?.error || ('HTTP ' + res.status));
     return data;
+  }
+
+  function showBanner(msg, kind = '') {
+    const el = $('chat-banner');
+    if (!msg) { el.hidden = true; el.textContent = ''; el.className = 'composer-banner'; return; }
+    el.hidden = false;
+    el.textContent = msg;
+    el.className = 'composer-banner' + (kind ? ' ' + kind : '');
+  }
+
+  async function copyText(text, btn) {
+    const value = String(text ?? '');
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        ok = true;
+      }
+    } catch {}
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {}
+    }
+    if (btn) {
+      const old = btn.title;
+      btn.title = ok ? 'Скопировано!' : 'Не удалось скопировать';
+      setTimeout(() => { btn.title = old; }, 1200);
+    }
+  }
+
+  function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'className') node.className = v;
+      else if (k === 'textContent') node.textContent = v;
+      else if (k === 'hidden') node.hidden = Boolean(v);
+      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+      else node.setAttribute(k, String(v));
+    }
+    for (const c of children) {
+      if (c !== null && c !== undefined) node.append(typeof c === 'string' ? document.createTextNode(c) : c);
+    }
+    return node;
   }
 
   function activeAgent() {
@@ -514,232 +1296,678 @@ export function chatPageHtml(): string {
     return workspaceConfig.agents.find(a => a.id === workspaceConfig.activeAgentId) || workspaceConfig.agents[0] || null;
   }
 
-  function activeProviderInfo() {
-    if (!workspaceConfig) return null;
-    return providers.find(p => p.id === workspaceConfig.activeProvider) || providers[0] || null;
+  function getChatUi() {
+    return workspaceConfig?.chatUi || {
+      leftWidth: 248, rightWidth: 320,
+      showLeftSidebar: true, showRightMonitor: true,
+      showSystemResources: true, showLiveTrace: true,
+      showProjectCard: true, showModeBar: true,
+      showProfileBar: true, showEnvBar: true,
+      compactMessages: false, activeMode: 'act',
+      activeProfile: 'profi', activeEnv: 'prod',
+      accentColor: 'blue', composerPlaceholder: '',
+      menuVisibility: { context: true, providers: true, models: true, agents: true, integrations: true, settings: true, modules: true, system: true, journal: true },
+    };
   }
 
-  function renderHeader() {
+  function applyChatUi() {
+    const ui = getChatUi();
+    root.style.setProperty('--chat-left-width', ui.leftWidth + 'px');
+    root.style.setProperty('--chat-right-width', ui.rightWidth + 'px');
+    if (ui.accentColor && ui.accentColor !== 'blue') root.dataset.accent = ui.accentColor;
+    else delete root.dataset.accent;
+
+    shell.classList.toggle('no-left', !ui.showLeftSidebar);
+    shell.classList.toggle('no-right', !ui.showRightMonitor);
+    $('mode-bar').hidden = !ui.showModeBar;
+    $('project-card').hidden = !ui.showProjectCard;
+    $('profile-bar').hidden = !ui.showProfileBar;
+    $('env-bar').hidden = !ui.showEnvBar;
+    $('messages-list').classList.toggle('compact', Boolean(ui.compactMessages));
+
+    document.querySelectorAll('[data-menu]').forEach(item => {
+      const key = item.dataset.menu;
+      if (key && ui.menuVisibility && key in ui.menuVisibility) {
+        item.hidden = !ui.menuVisibility[key];
+      }
+    });
+
+    document.querySelectorAll('#mode-bar .seg-btn').forEach(b => {
+      b.className = 'seg-btn' + (b.dataset.mode === ui.activeMode ? ' active' : '');
+    });
+    document.querySelectorAll('#profile-bar .seg-btn').forEach(b => {
+      b.className = 'seg-btn' + (b.dataset.profile === ui.activeProfile ? ' active-profi' : '');
+    });
+    document.querySelectorAll('#env-bar .seg-btn').forEach(b => {
+      const isActive = b.dataset.env === ui.activeEnv;
+      b.className = 'seg-btn' + (isActive ? (ui.activeEnv === 'debug' ? ' active-debug' : ' active-prod') : '');
+    });
+
+    const modeLabel = (ui.activeMode || 'act').toUpperCase();
+    $('chat-input').placeholder = ui.composerPlaceholder || ('Режим ' + modeLabel + ': спросите что угодно или поручите задачу проекту…');
+
     const agent = activeAgent();
-    const prov = activeProviderInfo();
-    $('active-agent-name').textContent = agent ? agent.name : 'Агент';
-    const provId = workspaceConfig ? workspaceConfig.activeProvider : 'gemini';
-    const modelId = workspaceConfig ? workspaceConfig.activeModel : 'gemini-2.5-flash';
-    $('provider-badge').textContent = provId + ' · ' + modelId;
-    const keyBadge = $('provider-key-badge');
-    if (prov && prov.configured) {
-      keyBadge.className = 'badge ok';
-      keyBadge.textContent = 'Ключ задан (' + prov.envVar + ')';
-    } else if (prov) {
-      keyBadge.className = 'badge warn';
-      keyBadge.textContent = 'Задайте ' + prov.envVar;
-    }
-    $('active-session-id').textContent = activeSession ? activeSession.sessionId : 'не выбрана';
+    $('left-agent-name').textContent = agent ? agent.name : 'Основной агент';
+    $('left-agent-role').textContent = agent ? agent.role : 'Наблюдает за контекстом';
+
+    const p = projects[0];
+    const pname = p?.name || 'OneCoreAI-M';
+    $('left-project-name').textContent = pname;
+    $('top-project-name').textContent = pname;
+    $('stat-modules').textContent = String(modulesCount);
+    $('stat-contours').textContent = String(contoursOnline);
+    $('stat-events').textContent = String(comms.length + eventsLog.length);
+
+    const modelText = (workspaceConfig?.activeProvider || 'gemini') + '/' + (workspaceConfig?.activeModel || 'gemini-2.5-flash');
+    $('top-model-label').textContent = modelText;
+    const msgs = activeSession?.conversationContext || [];
+    const charSum = msgs.reduce((acc, m) => acc + (m.content ? m.content.length : 0), 0);
+    const estTokens = Math.round(charSum / 3.8);
+    const maxTok = workspaceConfig?.maxTokens || 2048;
+    const pct = maxTok > 0 ? Math.min(100, Math.round((estTokens / maxTok) * 100)) : 0;
+    $('top-tokens-label').textContent = estTokens + ' / ' + maxTok + ' (' + pct + '%)';
+
+    document.querySelectorAll('.left-menu .menu-item[data-drawer]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.drawer === rightView);
+    });
+    $('rtab-monitor').classList.toggle('active', rightView === 'monitor');
+    $('rtab-history').classList.toggle('active', rightView === 'history');
   }
 
-  function renderProviders() {
-    const wrap = $('providers-list');
-    wrap.replaceChildren();
-    for (const p of providers) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'provider-card' + (workspaceConfig && workspaceConfig.activeProvider === p.id ? ' active' : '');
-      const head = document.createElement('div');
-      head.className = 'provider-head';
-      const name = document.createElement('span');
-      name.textContent = p.name;
-      const badge = document.createElement('span');
-      badge.className = 'badge ' + (p.configured ? 'ok' : 'warn');
-      badge.textContent = p.configured ? 'Активен' : 'Нет ключа';
-      head.append(name, badge);
-      const env = document.createElement('div');
-      env.className = 'provider-env mono';
-      env.textContent = p.envVar;
-      card.append(head, env);
-      card.addEventListener('click', () => {
-        if (!workspaceConfig) return;
-        workspaceConfig.activeProvider = p.id;
-        workspaceConfig.activeModel = p.defaultModel;
-        renderProviders();
-        syncModelControls();
-        renderHeader();
-      });
-      wrap.append(card);
-    }
-  }
-
-  function syncModelControls() {
+  function queuePersistChatUi(patch) {
     if (!workspaceConfig) return;
-    const prov = activeProviderInfo();
-    const select = $('model-select');
-    select.replaceChildren();
-    const models = prov ? [...prov.models] : [];
-    if (workspaceConfig.activeModel && !models.includes(workspaceConfig.activeModel)) {
-      models.unshift(workspaceConfig.activeModel);
-    }
-    for (const m of models) select.add(new Option(m, m));
-    select.value = workspaceConfig.activeModel;
-    $('model-custom').value = workspaceConfig.activeModel;
-    $('temp-input').value = String(workspaceConfig.temperature);
-    $('tokens-input').value = String(workspaceConfig.maxTokens);
-    $('system-prompt').value = workspaceConfig.systemPrompt || '';
+    workspaceConfig.chatUi = { ...getChatUi(), ...patch };
+    applyChatUi();
+    window.clearTimeout(configSaveTimer);
+    configSaveTimer = window.setTimeout(async () => {
+      try {
+        const res = await api('/api/workspace/config', {
+          method: 'PUT',
+          body: JSON.stringify({ chatUi: workspaceConfig.chatUi }),
+        });
+        workspaceConfig = res.config;
+        providers = res.providers || providers;
+        if (bc) bc.postMessage({ type: 'chat-ui-updated' });
+      } catch {}
+    }, 250);
   }
 
-  function renderAgents() {
-    const wrap = $('agents-list');
-    wrap.replaceChildren();
-    if (!workspaceConfig) return;
-    for (const a of workspaceConfig.agents) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'agent-item' + (workspaceConfig.activeAgentId === a.id ? ' active' : '');
-      const top = document.createElement('div');
-      top.className = 'item-top';
-      const title = document.createElement('span');
-      title.textContent = a.name;
-      const model = document.createElement('span');
-      model.className = 'mono';
-      model.style.fontSize = '10px';
-      model.style.color = 'var(--text-muted)';
-      model.textContent = a.provider;
-      top.append(title, model);
-      const sub = document.createElement('div');
-      sub.className = 'item-sub';
-      sub.textContent = a.role;
-      btn.append(top, sub);
-      btn.addEventListener('click', () => {
-        workspaceConfig.activeAgentId = a.id;
-        workspaceConfig.activeProvider = a.provider;
-        workspaceConfig.activeModel = a.model;
-        workspaceConfig.systemPrompt = a.systemPrompt;
-        workspaceConfig.temperature = a.temperature;
-        workspaceConfig.maxTokens = a.maxTokens;
-        renderAgents();
-        renderProviders();
-        syncModelControls();
-        renderHeader();
-      });
-      wrap.append(btn);
+  function renderInlineFormatted(container, text) {
+    const parts = String(text || '').split(/(\`[^\`]+\`)/g);
+    for (const part of parts) {
+      if (part.startsWith('\`') && part.endsWith('\`') && part.length >= 2) {
+        container.append(el('code', { className: 'inline-code', textContent: part.slice(1, -1) }));
+      } else if (part) {
+        container.append(document.createTextNode(part));
+      }
     }
   }
 
-  function renderSessions() {
-    const wrap = $('sessions-list');
-    wrap.replaceChildren();
-    if (sessions.length === 0) {
-      const empty = document.createElement('div');
-      empty.style.fontSize = '12px';
-      empty.style.color = 'var(--text-muted)';
-      empty.textContent = 'Диалогов пока нет. Нажмите «+ Новый чат».';
-      wrap.append(empty);
-      return;
+  function renderFormattedBody(text) {
+    const wrap = el('div', { className: 'msg-body' });
+    const raw = String(text || '');
+    const blocks = raw.split(/(\`\`\`[\\s\\S]*?\`\`\`)/g);
+    for (const block of blocks) {
+      if (block.startsWith('\`\`\`') && block.endsWith('\`\`\`') && block.length >= 6) {
+        const inner = block.slice(3, -3);
+        const nl = inner.indexOf('\\n');
+        const lang = nl > -1 ? inner.slice(0, nl).trim() : 'code';
+        const codeText = nl > -1 ? inner.slice(nl + 1) : inner;
+        const copyBtn = el('button', {
+          type: 'button',
+          className: 'compact-btn',
+          style: 'height:22px;font-size:10px;',
+          textContent: 'Копировать',
+          onclick: (e) => void copyText(codeText, e.currentTarget),
+        });
+        wrap.append(el('div', { className: 'code-block' }, [
+          el('div', { className: 'code-block-head' }, [el('span', { className: 'mono', textContent: lang || 'code' }), copyBtn]),
+          el('pre', {}, [el('code', { textContent: codeText })]),
+        ]));
+      } else if (block.trim()) {
+        for (const para of block.split(/\\n{2,}/)) {
+          const p = el('p');
+          const lines = para.split('\\n');
+          lines.forEach((line, idx) => {
+            if (idx > 0) p.append(document.createElement('br'));
+            renderInlineFormatted(p, line);
+          });
+          wrap.append(p);
+        }
+      }
     }
-    for (const s of sessions) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'session-item' + (activeSession && activeSession.sessionId === s.sessionId ? ' active' : '');
-      const top = document.createElement('div');
-      top.className = 'item-top';
-      const title = document.createElement('span');
-      title.textContent = s.taskState?.goal || s.agentId;
-      const count = document.createElement('span');
-      count.className = 'mono';
-      count.style.fontSize = '10px';
-      count.style.color = 'var(--text-muted)';
-      count.textContent = String((s.conversationContext || []).length) + ' сообщ.';
-      top.append(title, count);
-      const sub = document.createElement('div');
-      sub.className = 'item-sub mono';
-      sub.textContent = s.modelId + ' · ' + s.sessionId.slice(0, 14);
-      btn.append(top, sub);
-      btn.addEventListener('click', () => {
-        activeSession = s;
-        renderSessions();
-        renderMessages();
-        renderHeader();
-      });
-      wrap.append(btn);
-    }
+    return wrap;
   }
 
   function renderMessages() {
-    const wrap = $('messages-list');
-    wrap.replaceChildren();
-    if (!activeSession) {
-      const box = document.createElement('div');
-      box.className = 'empty-chat';
-      const h2 = document.createElement('h2');
-      h2.textContent = 'Рабочая зона OneCoreAI-M';
-      const p = document.createElement('p');
-      p.textContent = 'Создайте новый диалог с выбранным агентом или откройте существующую HUB-сессию слева.';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-primary';
-      btn.textContent = 'Начать новый диалог';
-      btn.addEventListener('click', () => void createSession());
-      box.append(h2, p, btn);
-      wrap.append(box);
+    const list = $('messages-list');
+    const msgs = activeSession?.conversationContext || [];
+    if (!activeSession || msgs.length === 0) {
+      list.replaceChildren(
+        el('div', { className: 'empty-state' }, [
+          el('h2', { textContent: activeSession ? 'Диалог готов к запуску' : 'Рабочая область OneCore AI' }),
+          el('p', { textContent: 'Выберите агента, режим работы и отправьте сообщение. Структуру панелей можно регулировать прямо в OneCore Studio.' }),
+          ...(activeSession ? [] : [el('button', { type: 'button', className: 'send-btn', textContent: 'Создать диалог', onclick: () => void createSession() })]),
+        ]),
+      );
       return;
     }
-    const msgs = activeSession.conversationContext || [];
-    if (msgs.length === 0) {
-      const box = document.createElement('div');
-      box.className = 'empty-chat';
-      const h2 = document.createElement('h2');
-      h2.textContent = activeSession.agentId + ' · ' + activeSession.modelId;
-      const p = document.createElement('p');
-      p.textContent = 'Сессия готова. Отправьте первое сообщение ниже.';
-      box.append(h2, p);
-      wrap.append(box);
-      return;
+
+    const ui = getChatUi();
+    list.replaceChildren();
+    for (let i = 0; i < msgs.length; i += 1) {
+      const m = msgs[i];
+      const meta = m.metadata || {};
+      const ts = m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '';
+
+      if (m.role === 'user') {
+        const copyBtn = el('button', {
+          type: 'button', className: 'mini-icon-btn', title: 'Копировать',
+          onclick: (e) => void copyText(m.content || '', e.currentTarget),
+        }, [el('span', { textContent: '⧉' })]);
+        const retryBtn = el('button', {
+          type: 'button', className: 'mini-icon-btn', title: 'Повторить запрос',
+          onclick: () => { $('chat-input').value = m.content || ''; $('chat-input').focus(); },
+        }, [el('span', { textContent: '↻' })]);
+        list.append(el('article', { className: 'msg-user' }, [
+          el('div', { className: 'msg-head' }, [
+            el('div', { className: 'msg-head-left' }, [
+              el('span', { className: 'msg-author', textContent: 'Вы' }),
+              el('span', { className: 'mono', textContent: ts }),
+              ...(meta.mode && ui.activeEnv === 'debug' ? [el('span', { className: 'mono', textContent: '· ' + meta.mode })] : []),
+            ]),
+            el('div', { className: 'msg-actions' }, [copyBtn, retryBtn]),
+          ]),
+          renderFormattedBody(m.content || ''),
+        ]));
+        continue;
+      }
+
+      if (m.role === 'assistant' || m.role === 'system') {
+        const author = typeof meta.author === 'string' ? meta.author : (m.role === 'assistant' ? (activeSession.agentId || 'Агент') : 'Система');
+        const profileLabel = typeof meta.profile === 'string' ? meta.profile : ui.activeProfile.toUpperCase();
+        const modelId = typeof meta.model === 'string' ? ((meta.provider ? meta.provider + '/' : '') + meta.model) : '';
+        const copyBtn = el('button', {
+          type: 'button', className: 'mini-icon-btn', title: 'Копировать ответ',
+          onclick: (e) => void copyText(m.content || '', e.currentTarget),
+        }, [el('span', { textContent: '⧉' })]);
+
+        const card = el('article', { className: m.role === 'assistant' ? 'msg-assistant' : 'msg-system' });
+        card.append(el('div', { className: 'msg-head' }, [
+          el('div', { className: 'msg-head-left' }, [
+            el('span', { className: 'msg-author', textContent: 'ONE CORE AI · ' + author + ' (' + profileLabel + ')' }),
+            ...(modelId ? [el('span', { className: 'mono', textContent: '— ' + modelId })] : []),
+            el('span', { className: 'mono', textContent: ts }),
+          ]),
+          el('div', { className: 'msg-actions' }, [copyBtn]),
+        ]));
+
+        const steps = Array.isArray(meta.steps) ? meta.steps : [];
+        if (steps.length > 0) {
+          const traceKey = m.id || String(i);
+          const isOpen = expandedTraces.has(traceKey) || ui.activeEnv === 'debug';
+          const statusOk = meta.ok !== false;
+          const durText = typeof meta.durationMs === 'number' ? (meta.durationMs + ' мс') : '';
+          const traceBar = el('button', {
+            type: 'button',
+            className: 'msg-trace-bar',
+            onclick: () => {
+              if (expandedTraces.has(traceKey)) expandedTraces.delete(traceKey);
+              else expandedTraces.add(traceKey);
+              renderMessages();
+            },
+          }, [
+            el('span', { textContent: 'Действия агента · ' + steps.length }),
+            el('span', { className: statusOk ? 'trace-status-ok mono' : 'trace-status-err mono', textContent: (durText ? durText + ' · ' : '') + (statusOk ? 'Готово' : 'Есть ошибка') }),
+          ]);
+          card.append(traceBar);
+          if (isOpen) {
+            const stepsBox = el('div', { className: 'msg-trace-steps' });
+            for (const st of steps) {
+              const cls = st.status === 'error' ? 'trace-status-err' : st.status === 'warn' ? 'trace-status-warn' : 'trace-status-ok';
+              stepsBox.append(el('div', { className: 'trace-step-line' }, [
+                el('span', {}, [
+                  el('strong', { textContent: st.label || 'Шаг' }),
+                  el('span', { className: 'mono', style: 'color:var(--text-muted);margin-left:6px;', textContent: '→ ' + (st.target || '') }),
+                ]),
+                el('span', { className: cls + ' mono', textContent: (st.durationMs ?? 0) + ' мс' }),
+              ]));
+              if (st.detail) {
+                stepsBox.append(el('div', { style: 'font-size:10.5px;color:var(--text-secondary);margin-top:-3px;', textContent: st.detail }));
+              }
+            }
+            card.append(stepsBox);
+          }
+        }
+
+        card.append(renderFormattedBody(m.content || ''));
+        list.append(card);
+      }
     }
-    for (const m of msgs) {
-      const card = document.createElement('article');
-      card.className = 'msg ' + (m.role || 'system');
-      const head = document.createElement('div');
-      head.className = 'msg-head';
-      const left = document.createElement('span');
-      const role = document.createElement('span');
-      role.className = 'msg-role';
-      role.textContent = m.role === 'user' ? 'Вы' : m.role === 'assistant' ? (activeSession.agentId || 'Агент') : 'Система';
-      const ts = document.createElement('span');
-      ts.className = 'mono';
-      ts.textContent = ' · ' + (m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '');
-      left.append(role, ts);
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'btn btn-sm';
-      copyBtn.textContent = 'Копировать';
-      copyBtn.addEventListener('click', () => void copyText(m.content || '', copyBtn));
-      head.append(left, copyBtn);
-      const body = document.createElement('div');
-      body.className = 'msg-body';
-      body.textContent = m.content || '';
-      card.append(head, body);
-      wrap.append(card);
-    }
-    wrap.scrollTop = wrap.scrollHeight;
+    list.scrollTop = list.scrollHeight;
   }
 
-  async function loadAll() {
-    const [cfgRes, sessRes] = await Promise.all([
-      api('/api/workspace/config'),
-      api('/api/hub/sessions').catch(() => ({ sessions: [] })),
-    ]);
-    workspaceConfig = cfgRes.config;
-    providers = cfgRes.providers || [];
-    sessions = (sessRes.sessions || []).slice().reverse();
-    if (activeSession) {
-      activeSession = sessions.find(s => s.sessionId === activeSession.sessionId) || sessions[0] || null;
-    } else {
-      activeSession = sessions[0] || null;
+  function formatBytes(bytes) {
+    if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '—';
+    return (bytes / (1024 * 1024)).toFixed(0) + ' MB';
+  }
+  function formatUptime(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return '—';
+    const sec = Math.floor(ms / 1000);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return (h > 0 ? h + ' ч ' : '') + m + ' мин ' + s + ' с';
+  }
+
+  function renderMonitorView(container) {
+    const ui = getChatUi();
+    container.append(el('div', { className: 'monitor-subhead' }, [
+      el('span', { textContent: 'Ресурсы и поток событий' }),
+      el('span', { className: 'live-tag' + (sseLive ? '' : ' off'), textContent: sseLive ? 'LIVE' : 'ОФФЛАЙН' }),
+    ]));
+
+    if (ui.showSystemResources) {
+      const mainProc = telemetry?.processes?.find(p => p.service === 'main') || null;
+      const heapUsed = mainProc?.heapUsedBytes || 0;
+      const rss = mainProc?.memoryRssBytes || 0;
+      const rssPct = rss > 0 ? Math.min(100, Math.round((heapUsed / rss) * 100)) : 0;
+      const contourPct = contoursTotal > 0 ? Math.round((contoursOnline / contoursTotal) * 100) : 0;
+      const memPct = rss > 0 ? Math.min(100, Math.round((rss / (512 * 1024 * 1024)) * 100)) : 0;
+      const statusOk = contoursTotal === 0 || contoursOnline === contoursTotal;
+
+      container.append(el('div', { className: 'widget-card' }, [
+        el('div', { className: 'widget-head' }, [
+          el('span', { textContent: 'Ресурсы системы' }),
+          el('span', { className: 'status-word' + (statusOk ? '' : ' warn'), textContent: statusOk ? 'Готов' : 'Частично' }),
+        ]),
+        el('div', { className: 'model-summary-box' }, [
+          el('div', { style: 'min-width:0;' }, [
+            el('div', { className: 'model-summary-name mono', textContent: workspaceConfig?.activeModel || 'gemini-2.5-flash' }),
+            el('div', { className: 'model-summary-prov', textContent: 'Провайдер: ' + (workspaceConfig?.activeProvider || 'gemini') }),
+          ]),
+          el('span', { className: 'mono', style: 'font-size:11px;color:var(--accent);font-weight:700;', textContent: formatUptime(mainProc?.uptimeMs) }),
+        ]),
+        el('div', { className: 'meter-row' }, [
+          el('div', { className: 'meter-label tabular' }, [
+            el('span', { textContent: 'Heap (Main)' }),
+            el('span', { className: 'mono', textContent: formatBytes(heapUsed) + ' / ' + formatBytes(rss) + ' (' + rssPct + '%)' }),
+          ]),
+          el('div', { className: 'meter-track' }, [el('div', { className: 'meter-fill', style: 'width:' + rssPct + '%' })]),
+        ]),
+        el('div', { className: 'meter-row' }, [
+          el('div', { className: 'meter-label tabular' }, [
+            el('span', { textContent: 'RSS процесса' }),
+            el('span', { className: 'mono', textContent: formatBytes(rss) + ' · req ' + (mainProc?.incomingRequests ?? 0) }),
+          ]),
+          el('div', { className: 'meter-track' }, [el('div', { className: 'meter-fill ok', style: 'width:' + memPct + '%' })]),
+        ]),
+        el('div', { className: 'meter-row' }, [
+          el('div', { className: 'meter-label tabular' }, [
+            el('span', { textContent: 'Контуры онлайн' }),
+            el('span', { className: 'mono', textContent: contoursOnline + ' / ' + contoursTotal + ' (' + contourPct + '%)' }),
+          ]),
+          el('div', { className: 'meter-track' }, [el('div', { className: 'meter-fill ' + (statusOk ? 'ok' : 'warn'), style: 'width:' + contourPct + '%' })]),
+        ]),
+      ]));
     }
-    renderProviders();
-    renderAgents();
-    syncModelControls();
-    renderSessions();
-    renderMessages();
-    renderHeader();
+
+    if (ui.showLiveTrace) {
+      const chatBtn = el('button', {
+        type: 'button',
+        className: 'seg-btn' + (liveFilter === 'chat' ? ' active' : ''),
+        textContent: 'Чат',
+        onclick: () => { liveFilter = 'chat'; renderRightRail(); },
+      });
+      const allBtn = el('button', {
+        type: 'button',
+        className: 'seg-btn' + (liveFilter === 'all' ? ' active' : ''),
+        textContent: 'Все',
+        onclick: () => { liveFilter = 'all'; renderRightRail(); },
+      });
+      const clearBtn = el('button', {
+        type: 'button',
+        className: 'mini-icon-btn',
+        title: 'Очистить локальный список',
+        textContent: '✕',
+        onclick: () => { comms = []; eventsLog = []; renderRightRail(); },
+      });
+
+      const items = [
+        ...comms.map(c => ({
+          source: c.source || 'main',
+          target: c.operation || c.target || 'op',
+          status: c.status === 'error' || c.status === 'timeout' ? 'err' : 'ok',
+          durationMs: c.durationMs,
+          detail: c.error || (c.mechanism + ' → ' + (c.target || '')),
+          ts: c.startedAt || '',
+          isChat: String(c.operation || '').includes('chat') || String(c.operation || '').includes('hub') || String(c.mechanism || '') === 'hub_proxy',
+        })),
+        ...eventsLog.map(ev => ({
+          source: ev.type === 'error' ? 'error' : 'event',
+          target: ev.name || 'event',
+          status: ev.type === 'error' ? 'err' : 'ok',
+          durationMs: null,
+          detail: ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : '',
+          ts: ev.timestamp || '',
+          isChat: String(ev.name || '').includes('chat') || String(ev.name || '').includes('journal'),
+        })),
+      ];
+      const filtered = (liveFilter === 'chat' ? items.filter(it => it.isChat) : items).slice(0, 12);
+
+      const listEl = el('div', { className: 'live-list' });
+      if (filtered.length === 0) {
+        listEl.append(el('div', { style: 'font-size:11px;color:var(--text-muted);padding:8px;text-align:center;', textContent: liveFilter === 'chat' ? 'Пока нет событий чата. Отправьте сообщение или переключите на «Все».' : 'События ещё не поступили.' }));
+      } else {
+        for (const it of filtered) {
+          listEl.append(el('div', { className: 'live-step ' + (it.status === 'err' ? 'err' : 'ok') }, [
+            el('div', { className: 'live-step-top' }, [
+              el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: it.source + ' → ' + it.target }),
+              el('span', { className: 'mono', style: 'color:var(--text-muted);flex-shrink:0;', textContent: typeof it.durationMs === 'number' ? Math.round(it.durationMs) + ' мс' : '' }),
+            ]),
+            el('div', { className: 'live-step-detail mono', textContent: it.detail }),
+          ]));
+        }
+      }
+
+      container.append(el('div', { className: 'widget-card' }, [
+        el('div', { className: 'widget-head' }, [
+          el('span', { textContent: 'Агент и система (Live)' }),
+          el('div', { style: 'display:flex;align-items:center;gap:4px;' }, [
+            el('div', { className: 'segmented', style: 'width:94px;' }, [chatBtn, allBtn]),
+            clearBtn,
+          ]),
+        ]),
+        el('div', { className: 'live-group' }, [
+          el('div', { className: 'live-group-head' }, [
+            el('span', { textContent: liveFilter === 'chat' ? 'События диалога и HUB' : 'Поток платформы' }),
+            el('span', { className: 'mono', style: 'color:var(--text-muted);', textContent: filtered.length + ' шт.' }),
+          ]),
+          listEl,
+        ]),
+        el('a', { href: '/journal', className: 'btn-soft', style: 'width:100%;', textContent: 'Открыть полный журнал логов →' }),
+      ]));
+    }
+  }
+
+  function renderHistoryView(container) {
+    container.append(el('div', { className: 'drawer-head' }, [
+      el('span', { className: 'drawer-title', textContent: 'Диалоги (HUB)' }),
+      el('button', { type: 'button', className: 'btn-soft primary', textContent: '+ Новый', onclick: () => void createSession() }),
+    ]));
+
+    if (sessions.length === 0) {
+      container.append(el('div', { style: 'font-size:12px;color:var(--text-muted);padding:12px 4px;', textContent: 'Сессий пока нет. Создайте новый диалог.' }));
+      return;
+    }
+
+    for (const s of sessions) {
+      const count = (s.conversationContext || []).length;
+      const isAct = activeSession && activeSession.sessionId === s.sessionId;
+      const isConfirm = pendingDeleteSessionId === s.sessionId;
+      const card = el('div', { className: 'select-card' + (isAct ? ' active' : '') });
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        activeSession = s;
+        pendingDeleteSessionId = '';
+        renderMessages();
+        applyChatUi();
+        renderRightRail();
+      });
+      card.append(el('div', { className: 'select-card-top' }, [
+        el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: s.taskState?.goal || s.sessionId }),
+        el('span', { className: 'mono', style: 'font-size:10px;color:var(--text-muted);', textContent: count + ' сообщ.' }),
+      ]));
+      card.append(el('div', { className: 'select-card-sub mono', textContent: (s.agentId || 'agent') + ' · ' + (s.modelId || '') }));
+      if (isAct) {
+        const actions = el('div', { style: 'display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;' }, [
+          el('button', {
+            type: 'button', className: 'btn-soft', style: 'height:24px;font-size:10.5px;',
+            textContent: 'Копия',
+            onclick: (e) => {
+              const txt = (s.conversationContext || []).map(m => '[' + (m.role || '') + '] ' + (m.content || '')).join('\\n\\n');
+              void copyText(txt, e.currentTarget);
+            },
+          }),
+          el('button', {
+            type: 'button', className: 'btn-soft', style: 'height:24px;font-size:10.5px;',
+            textContent: 'Чекпоинт',
+            onclick: async () => {
+              try {
+                const res = await api('/api/hub/sessions/' + encodeURIComponent(s.sessionId) + '/checkpoint', {
+                  method: 'POST', body: JSON.stringify({ summary: 'Чекпоинт из чата' }),
+                });
+                activeSession = res.session || activeSession;
+                showBanner('Чекпоинт сохранён в HUB', 'ok');
+                setTimeout(() => showBanner(''), 2000);
+              } catch (err) { showBanner('Ошибка чекпоинта: ' + err.message, 'err'); }
+            },
+          }),
+          el('button', {
+            type: 'button', className: 'btn-soft danger', style: 'height:24px;font-size:10.5px;',
+            textContent: isConfirm ? 'Точно удалить?' : 'Удалить',
+            onclick: async () => {
+              if (!isConfirm) { pendingDeleteSessionId = s.sessionId; renderRightRail(); return; }
+              try {
+                await api('/api/hub/sessions/' + encodeURIComponent(s.sessionId), { method: 'DELETE' });
+                sessions = sessions.filter(x => x.sessionId !== s.sessionId);
+                activeSession = sessions[0] || null;
+                pendingDeleteSessionId = '';
+                renderMessages();
+                applyChatUi();
+                renderRightRail();
+              } catch (err) { showBanner('Ошибка удаления: ' + err.message, 'err'); }
+            },
+          }),
+        ]);
+        card.append(actions);
+      }
+      container.append(card);
+    }
+  }
+
+  function backToMonitorBtn() {
+    return el('button', {
+      type: 'button', className: 'btn-soft', style: 'height:24px;font-size:11px;',
+      textContent: '← Монитор',
+      onclick: () => { rightView = 'monitor'; applyChatUi(); renderRightRail(); },
+    });
+  }
+
+  function renderProvidersView(container) {
+    container.append(el('div', { className: 'drawer-head' }, [
+      el('span', { className: 'drawer-title', textContent: 'Провайдеры' }),
+      backToMonitorBtn(),
+    ]));
+    for (const p of providers) {
+      const active = workspaceConfig?.activeProvider === p.id;
+      const card = el('button', {
+        type: 'button',
+        className: 'select-card' + (active ? ' active' : ''),
+        onclick: async () => {
+          if (!workspaceConfig) return;
+          workspaceConfig.activeProvider = p.id;
+          workspaceConfig.activeModel = p.defaultModel;
+          await saveFullConfig({ activeProvider: p.id, activeModel: p.defaultModel });
+        },
+      }, [
+        el('div', { className: 'select-card-top' }, [
+          el('span', { textContent: p.name }),
+          el('span', { className: p.configured ? 'trace-status-ok' : 'trace-status-warn', style: 'font-size:10px;', textContent: p.configured ? 'Готов' : 'Нужен ключ' }),
+        ]),
+        el('div', { className: 'select-card-sub mono', textContent: 'ENV: ' + p.envVar }),
+        el('div', { style: 'font-size:11px;color:var(--text-secondary);', textContent: p.description }),
+      ]);
+      container.append(card);
+    }
+  }
+
+  function renderModelsView(container) {
+    container.append(el('div', { className: 'drawer-head' }, [
+      el('span', { className: 'drawer-title', textContent: 'Модели и параметры' }),
+      backToMonitorBtn(),
+    ]));
+    const prov = providers.find(p => p.id === workspaceConfig?.activeProvider) || providers[0];
+    const presetSelect = el('select');
+    for (const m of (prov?.models || ['gemini-2.5-flash'])) {
+      const opt = el('option', { value: m, textContent: m });
+      if (m === workspaceConfig?.activeModel) opt.selected = true;
+      presetSelect.append(opt);
+    }
+    const customInput = el('input', { type: 'text', value: workspaceConfig?.activeModel || '' });
+    presetSelect.addEventListener('change', () => { customInput.value = presetSelect.value; });
+    const tempInput = el('input', { type: 'number', min: '0', max: '2', step: '0.1', value: String(workspaceConfig?.temperature ?? 0.5) });
+    const tokInput = el('input', { type: 'number', min: '64', max: '32768', step: '64', value: String(workspaceConfig?.maxTokens ?? 2048) });
+
+    container.append(el('div', { className: 'widget-card' }, [
+      el('div', { className: 'field' }, [el('label', { textContent: 'Пресет модели (' + (prov?.name || '') + ')' }), presetSelect]),
+      el('div', { className: 'field' }, [el('label', { textContent: 'ID модели (можно свой)' }), customInput]),
+      el('div', { className: 'field-row' }, [
+        el('div', { className: 'field' }, [el('label', { textContent: 'Temperature' }), tempInput]),
+        el('div', { className: 'field' }, [el('label', { textContent: 'Max tokens' }), tokInput]),
+      ]),
+      el('button', {
+        type: 'button', className: 'btn-soft primary', textContent: 'Сохранить модель',
+        onclick: async () => {
+          const model = customInput.value.trim() || presetSelect.value;
+          await saveFullConfig({
+            activeModel: model,
+            temperature: Number(tempInput.value),
+            maxTokens: Number(tokInput.value),
+          });
+        },
+      }),
+    ]));
+  }
+
+  function renderContextView(container) {
+    container.append(el('div', { className: 'drawer-head' }, [
+      el('span', { className: 'drawer-title', textContent: 'Контекст и промпт' }),
+      backToMonitorBtn(),
+    ]));
+    const ta = el('textarea', { rows: '9', value: workspaceConfig?.systemPrompt || '' });
+    ta.value = workspaceConfig?.systemPrompt || '';
+    container.append(el('div', { className: 'widget-card' }, [
+      el('div', { className: 'field' }, [el('label', { textContent: 'Системный промпт' }), ta]),
+      el('button', {
+        type: 'button', className: 'btn-soft primary', textContent: 'Сохранить контекст',
+        onclick: () => void saveFullConfig({ systemPrompt: ta.value }),
+      }),
+    ]));
+  }
+
+  function renderAgentsView(container) {
+    container.append(el('div', { className: 'drawer-head' }, [
+      el('span', { className: 'drawer-title', textContent: 'Агенты' }),
+      backToMonitorBtn(),
+    ]));
+    for (const a of (workspaceConfig?.agents || [])) {
+      const act = workspaceConfig.activeAgentId === a.id;
+      container.append(el('button', {
+        type: 'button',
+        className: 'select-card' + (act ? ' active' : ''),
+        onclick: () => void saveFullConfig({
+          activeAgentId: a.id,
+          activeProvider: a.provider,
+          activeModel: a.model,
+          temperature: a.temperature,
+          maxTokens: a.maxTokens,
+          systemPrompt: a.systemPrompt,
+        }),
+      }, [
+        el('div', { className: 'select-card-top' }, [
+          el('span', { textContent: a.name }),
+          el('span', { className: 'mono', style: 'font-size:10px;color:var(--text-muted);', textContent: a.provider }),
+        ]),
+        el('div', { className: 'select-card-sub', textContent: a.role }),
+      ]));
+    }
+    const nameIn = el('input', { type: 'text', placeholder: 'Имя нового агента' });
+    const roleIn = el('input', { type: 'text', placeholder: 'Роль / специализация' });
+    container.append(el('div', { className: 'widget-card' }, [
+      el('div', { className: 'widget-head' }, [el('span', { textContent: 'Добавить агента' })]),
+      el('div', { className: 'field' }, [nameIn]),
+      el('div', { className: 'field' }, [roleIn]),
+      el('button', {
+        type: 'button', className: 'btn-soft primary', textContent: '+ Создать агента',
+        onclick: async () => {
+          const name = nameIn.value.trim();
+          if (!name || !workspaceConfig) return;
+          const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('agent-' + Date.now());
+          const next = [...workspaceConfig.agents, {
+            id, name, role: roleIn.value.trim() || 'Агент рабочей зоны',
+            provider: workspaceConfig.activeProvider, model: workspaceConfig.activeModel,
+            systemPrompt: 'Ты — агент ' + name + '. ' + (roleIn.value.trim() || ''),
+            temperature: workspaceConfig.temperature, maxTokens: workspaceConfig.maxTokens,
+          }];
+          await saveFullConfig({ agents: next, activeAgentId: id });
+        },
+      }),
+    ]));
+  }
+
+  function renderSettingsView(container) {
+    const ui = getChatUi();
+    container.append(el('div', { className: 'drawer-head' }, [
+      el('span', { className: 'drawer-title', textContent: 'Настройки интерфейса' }),
+      backToMonitorBtn(),
+    ]));
+
+    container.append(el('div', { className: 'widget-card' }, [
+      el('div', { style: 'font-size:12px;color:var(--text-secondary);line-height:1.45;', textContent: 'Полная регулировка размеров панелей, видимости пунктов меню, акцента и блоков доступна в OneCore Studio.' }),
+      el('a', { href: '/studio/?tab=chat-ui', className: 'btn-soft primary', style: 'width:100%;', textContent: 'Открыть настройщик в OneCore Studio →' }),
+    ]));
+
+    const mkCheck = (label, key) => {
+      const input = el('input', { type: 'checkbox' });
+      input.checked = Boolean(ui[key]);
+      input.addEventListener('change', () => queuePersistChatUi({ [key]: input.checked }));
+      return el('label', { className: 'toggle-row' }, [el('span', { textContent: label }), input]);
+    };
+
+    const lw = el('input', { type: 'number', min: '180', max: '420', value: String(ui.leftWidth) });
+    const rw = el('input', { type: 'number', min: '240', max: '480', value: String(ui.rightWidth) });
+    lw.addEventListener('change', () => queuePersistChatUi({ leftWidth: Number(lw.value) }));
+    rw.addEventListener('change', () => queuePersistChatUi({ rightWidth: Number(rw.value) }));
+
+    container.append(el('div', { className: 'widget-card' }, [
+      el('div', { className: 'widget-head' }, [el('span', { textContent: 'Быстрые параметры' })]),
+      el('div', { className: 'field-row' }, [
+        el('div', { className: 'field' }, [el('label', { textContent: 'Левая (px)' }), lw]),
+        el('div', { className: 'field' }, [el('label', { textContent: 'Правая (px)' }), rw]),
+      ]),
+      mkCheck('Показывать ресурсы системы', 'showSystemResources'),
+      mkCheck('Показывать Live-поток', 'showLiveTrace'),
+      mkCheck('Карточка проекта', 'showProjectCard'),
+      mkCheck('Компактные сообщения', 'compactMessages'),
+    ]));
+  }
+
+  function renderRightRail() {
+    const body = $('right-body');
+    body.replaceChildren();
+    if (rightView === 'history') renderHistoryView(body);
+    else if (rightView === 'context') renderContextView(body);
+    else if (rightView === 'providers') renderProvidersView(body);
+    else if (rightView === 'models') renderModelsView(body);
+    else if (rightView === 'agents') renderAgentsView(body);
+    else if (rightView === 'settings') renderSettingsView(body);
+    else renderMonitorView(body);
+  }
+
+  async function saveFullConfig(patch) {
+    try {
+      const res = await api('/api/workspace/config', { method: 'PUT', body: JSON.stringify(patch) });
+      workspaceConfig = res.config;
+      providers = res.providers || providers;
+      applyChatUi();
+      renderRightRail();
+      showBanner('Настройки сохранены', 'ok');
+      setTimeout(() => showBanner(''), 1800);
+      if (bc) bc.postMessage({ type: 'chat-ui-updated' });
+    } catch (err) {
+      showBanner('Ошибка сохранения: ' + err.message, 'err');
+    }
   }
 
   async function createSession() {
@@ -748,19 +1976,16 @@ export function chatPageHtml(): string {
       const agentId = agent ? agent.id : 'orchestrator';
       const modelId = workspaceConfig ? workspaceConfig.activeModel : 'gemini-2.5-flash';
       const goal = 'Чат: ' + (agent ? agent.name : agentId);
-      const res = await api('/api/hub/sessions', {
-        method: 'POST',
-        body: JSON.stringify({ agentId, modelId, goal }),
-      });
+      const res = await api('/api/hub/sessions', { method: 'POST', body: JSON.stringify({ agentId, modelId, goal }) });
       activeSession = res.session;
       sessions = [res.session, ...sessions.filter(s => s.sessionId !== res.session.sessionId)];
-      renderSessions();
+      applyChatUi();
       renderMessages();
-      renderHeader();
-      showBanner($('chat-status'), '');
+      renderRightRail();
+      showBanner('');
       $('chat-input').focus();
-    } catch (error) {
-      showBanner($('chat-status'), 'Не удалось создать сессию HUB: ' + error.message, 'err');
+    } catch (err) {
+      showBanner('Не удалось создать сессию HUB: ' + err.message, 'err');
     }
   }
 
@@ -770,11 +1995,13 @@ export function chatPageHtml(): string {
     if (!text) return;
     sending = true;
     $('send-btn').disabled = true;
-    showBanner($('chat-status'), '');
+    showBanner('');
     try {
       if (!activeSession) await createSession();
       if (!activeSession) return;
       $('chat-input').value = '';
+      $('chat-input').style.height = 'auto';
+      const ui = getChatUi();
       const res = await api('/api/workspace/chat', {
         method: 'POST',
         body: JSON.stringify({
@@ -782,149 +2009,166 @@ export function chatPageHtml(): string {
           message: text,
           agentId: workspaceConfig?.activeAgentId,
           provider: workspaceConfig?.activeProvider,
-          model: $('model-custom').value.trim() || workspaceConfig?.activeModel,
-          temperature: Number($('temp-input').value),
-          maxTokens: Number($('tokens-input').value),
-          systemPrompt: $('system-prompt').value,
+          model: workspaceConfig?.activeModel,
+          temperature: workspaceConfig?.temperature,
+          maxTokens: workspaceConfig?.maxTokens,
+          systemPrompt: workspaceConfig?.systemPrompt,
+          mode: ui.activeMode,
+          profile: ui.activeProfile,
         }),
       });
       activeSession = res.session;
       sessions = [res.session, ...sessions.filter(s => s.sessionId !== res.session.sessionId)];
-      renderSessions();
       renderMessages();
-      renderHeader();
+      applyChatUi();
+      void refreshTelemetry();
       if (res.completion && !res.completion.ok) {
-        showBanner($('chat-status'), res.completion.error || 'Ошибка провайдера', 'err');
+        showBanner(res.completion.error || 'Ошибка провайдера', 'err');
       } else if (res.completion && !res.completion.configured) {
-        showBanner($('chat-status'), 'Сообщение сохранено в HUB. Для живого ответа задайте ключ провайдера в переменных окружения сервера.', '');
+        showBanner('Сообщение сохранено в HUB. Задайте ключ провайдера в переменных окружения сервера.', '');
       }
-    } catch (error) {
-      showBanner($('chat-status'), 'Ошибка отправки: ' + error.message, 'err');
+    } catch (err) {
+      showBanner('Ошибка отправки: ' + err.message, 'err');
     } finally {
       sending = false;
       $('send-btn').disabled = false;
     }
   }
 
-  async function saveConfig() {
-    if (!workspaceConfig) return;
+  async function refreshConfigOnly() {
     try {
-      const model = $('model-custom').value.trim() || $('model-select').value;
-      const agentIdx = workspaceConfig.agents.findIndex(a => a.id === workspaceConfig.activeAgentId);
-      const updatedAgents = workspaceConfig.agents.map((a, i) => i === agentIdx ? {
-        ...a,
-        provider: workspaceConfig.activeProvider,
-        model,
-        temperature: Number($('temp-input').value),
-        maxTokens: Number($('tokens-input').value),
-        systemPrompt: $('system-prompt').value,
-      } : a);
-      const res = await api('/api/workspace/config', {
-        method: 'PUT',
-        body: JSON.stringify({
-          activeAgentId: workspaceConfig.activeAgentId,
-          activeProvider: workspaceConfig.activeProvider,
-          activeModel: model,
-          temperature: Number($('temp-input').value),
-          maxTokens: Number($('tokens-input').value),
-          systemPrompt: $('system-prompt').value,
-          agents: updatedAgents,
-        }),
-      });
-      workspaceConfig = res.config;
-      providers = res.providers || providers;
-      renderProviders();
-      renderAgents();
-      syncModelControls();
-      renderHeader();
-      showBanner($('config-status'), 'Настройки сохранены на сервере', 'ok');
-      setTimeout(() => showBanner($('config-status'), ''), 2000);
-    } catch (error) {
-      showBanner($('config-status'), 'Ошибка сохранения: ' + error.message, 'err');
-    }
+      const cfgRes = await api('/api/workspace/config');
+      workspaceConfig = cfgRes.config;
+      providers = cfgRes.providers || [];
+      applyChatUi();
+      renderMessages();
+      if (rightView === 'monitor' || rightView === 'settings') renderRightRail();
+    } catch {}
   }
 
-  $('model-select').addEventListener('change', () => {
-    $('model-custom').value = $('model-select').value;
-    if (workspaceConfig) workspaceConfig.activeModel = $('model-select').value;
-    renderHeader();
-  });
-  $('model-custom').addEventListener('input', () => {
-    if (workspaceConfig && $('model-custom').value.trim()) workspaceConfig.activeModel = $('model-custom').value.trim();
-    renderHeader();
-  });
-  $('new-session-btn').addEventListener('click', () => void createSession());
-  $('empty-new-session-btn').addEventListener('click', () => void createSession());
-  $('save-config-btn').addEventListener('click', () => void saveConfig());
-  $('add-agent-btn').addEventListener('click', async () => {
-    if (!workspaceConfig) return;
-    const name = window.prompt('Имя нового агента:', 'Custom Agent');
-    if (!name || !name.trim()) return;
-    const role = window.prompt('Роль / назначение агента:', 'Специализированный помощник') || 'Агент';
-    const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('agent-' + Date.now());
-    workspaceConfig.agents.push({
-      id,
-      name: name.trim(),
-      role: role.trim(),
-      provider: workspaceConfig.activeProvider,
-      model: workspaceConfig.activeModel,
-      systemPrompt: 'Ты — агент ' + name.trim() + '. ' + role.trim(),
-      temperature: workspaceConfig.temperature,
-      maxTokens: workspaceConfig.maxTokens,
+  async function refreshTelemetry() {
+    const [procRes, commRes, evRes, statusRes] = await Promise.all([
+      api('/api/diagnostics/processes').catch(() => null),
+      api('/api/diagnostics/communications?limit=40').catch(() => null),
+      api('/api/diagnostics/events?type=all&limit=40').catch(() => null),
+      api('/status').catch(() => null),
+    ]);
+    if (procRes) telemetry = procRes;
+    if (commRes && Array.isArray(commRes.entries)) comms = commRes.entries;
+    if (evRes && Array.isArray(evRes.entries)) eventsLog = evRes.entries;
+    if (statusRes) {
+      modulesCount = Array.isArray(statusRes.modules) ? statusRes.modules.length : modulesCount;
+      const cs = statusRes.contours ? Object.values(statusRes.contours) : [];
+      contoursTotal = cs.length + 1;
+      contoursOnline = 1 + cs.filter(c => c && c.status === 'online').length;
+    }
+    applyChatUi();
+    if (rightView === 'monitor') renderRightRail();
+  }
+
+  async function loadAll() {
+    const [cfgRes, sessRes, projRes] = await Promise.all([
+      api('/api/workspace/config'),
+      api('/api/hub/sessions').catch(() => ({ sessions: [] })),
+      api('/api/projects').catch(() => ({ projects: [] })),
+    ]);
+    workspaceConfig = cfgRes.config;
+    providers = cfgRes.providers || [];
+    sessions = (sessRes.sessions || []).slice().reverse();
+    projects = projRes.projects || [];
+    activeSession = sessions[0] || null;
+    applyChatUi();
+    renderMessages();
+    renderRightRail();
+    void refreshTelemetry();
+  }
+
+  // Event wiring
+  document.querySelectorAll('.left-menu .menu-item[data-drawer]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      rightView = btn.dataset.drawer;
+      applyChatUi();
+      renderRightRail();
+      $('rail-left').classList.remove('mobile-open');
+      if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open');
     });
-    workspaceConfig.activeAgentId = id;
-    await saveConfig();
   });
-  $('checkpoint-btn').addEventListener('click', async () => {
-    if (!activeSession) return;
-    try {
-      const res = await api('/api/hub/sessions/' + encodeURIComponent(activeSession.sessionId) + '/checkpoint', {
-        method: 'POST',
-        body: JSON.stringify({ summary: 'Ручной чекпоинт из рабочей зоны' }),
-      });
-      activeSession = res.session || activeSession;
-      showBanner($('chat-status'), 'Чекпоинт сессии сохранён в HUB', 'ok');
-      setTimeout(() => showBanner($('chat-status'), ''), 2000);
-    } catch (error) {
-      showBanner($('chat-status'), 'Ошибка чекпоинта: ' + error.message, 'err');
-    }
+  $('rtab-monitor').addEventListener('click', () => { rightView = 'monitor'; applyChatUi(); renderRightRail(); });
+  $('rtab-history').addEventListener('click', () => { rightView = 'history'; applyChatUi(); renderRightRail(); });
+  $('btn-open-history').addEventListener('click', () => { rightView = 'history'; applyChatUi(); renderRightRail(); if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open'); });
+  $('btn-focus-chat').addEventListener('click', () => { $('chat-input').focus(); $('rail-left').classList.remove('mobile-open'); });
+  $('btn-new-chat').addEventListener('click', () => void createSession());
+  $('empty-new-btn').addEventListener('click', () => void createSession());
+  $('left-run-btn').addEventListener('click', () => { if (!activeSession) void createSession(); else $('chat-input').focus(); });
+  $('open-settings-quick').addEventListener('click', () => { rightView = 'models'; applyChatUi(); renderRightRail(); if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open'); });
+
+  document.querySelectorAll('#mode-bar .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => queuePersistChatUi({ activeMode: btn.dataset.mode }));
   });
-  $('delete-session-btn').addEventListener('click', async () => {
-    if (!activeSession) return;
-    if (!window.confirm('Удалить выбранный диалог из HUB?')) return;
-    try {
-      const delId = activeSession.sessionId;
-      await api('/api/hub/sessions/' + encodeURIComponent(delId), { method: 'DELETE' });
-      sessions = sessions.filter(s => s.sessionId !== delId);
-      activeSession = sessions[0] || null;
-      renderSessions();
-      renderMessages();
-      renderHeader();
-    } catch (error) {
-      showBanner($('chat-status'), 'Ошибка удаления: ' + error.message, 'err');
-    }
+  document.querySelectorAll('#profile-bar .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => queuePersistChatUi({ activeProfile: btn.dataset.profile }));
   });
-  $('copy-session-btn').addEventListener('click', () => {
-    if (!activeSession) return;
-    const text = (activeSession.conversationContext || [])
-      .map(m => '[' + (m.timestamp || '') + '] ' + (m.role || '').toUpperCase() + ':\n' + (m.content || ''))
-      .join('\n\n');
-    void copyText(text || ('Пустая сессия ' + activeSession.sessionId), $('copy-session-btn'));
+  document.querySelectorAll('#env-bar .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => { queuePersistChatUi({ activeEnv: btn.dataset.env }); renderMessages(); });
   });
-  $('chat-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    void sendMessage();
-  });
-  $('chat-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void sendMessage();
-    }
+  $('btn-compact-on').addEventListener('click', () => queuePersistChatUi({ compactMessages: true }));
+  $('btn-compact-off').addEventListener('click', () => queuePersistChatUi({ compactMessages: false }));
+
+  $('attach-btn').addEventListener('click', () => $('file-attach-input').click());
+  $('file-attach-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const content = (await file.text()).slice(0, 6000);
+    const cur = $('chat-input').value;
+    $('chat-input').value = (cur ? cur + '\\n\\n' : '') + 'Файл \x60' + file.name + '\x60:\\n\x60\x60\x60\\n' + content + '\\n\x60\x60\x60\\n';
+    $('chat-input').focus();
+    e.target.value = '';
   });
 
-  void loadAll().catch((error) => {
-    showBanner($('chat-status'), 'Не удалось загрузить рабочую зону: ' + error.message, 'err');
+  $('chat-input').addEventListener('input', () => {
+    const ta = $('chat-input');
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
   });
+  $('chat-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendMessage(); }
+  });
+  $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); void sendMessage(); });
+
+  $('toggle-left-mobile').addEventListener('click', () => $('rail-left').classList.toggle('mobile-open'));
+  $('toggle-right-mobile').addEventListener('click', () => $('rail-right').classList.toggle('mobile-open'));
+  $('close-left-mobile').addEventListener('click', () => $('rail-left').classList.remove('mobile-open'));
+
+  if (bc) {
+    bc.addEventListener('message', (ev) => {
+      if (ev.data?.type === 'chat-ui-updated') void refreshConfigOnly();
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void refreshConfigOnly();
+  });
+
+  // Live SSE feed for monitor
+  try {
+    const es = new EventSource('/api/events/stream');
+    es.onopen = () => { sseLive = true; if (rightView === 'monitor') renderRightRail(); };
+    es.onerror = () => { sseLive = false; if (rightView === 'monitor') renderRightRail(); };
+    es.onmessage = (ev) => {
+      try {
+        const payload = JSON.parse(ev.data);
+        eventsLog.unshift({
+          type: String(payload.eventName || '').includes('failed') ? 'error' : 'event',
+          name: payload.eventName || 'event',
+          timestamp: payload.timestamp || new Date().toISOString(),
+        });
+        if (eventsLog.length > 60) eventsLog.length = 60;
+        if (rightView === 'monitor') renderRightRail();
+      } catch {}
+    };
+  } catch {}
+
+  setInterval(() => { if (!document.hidden) void refreshTelemetry(); }, 6000);
+  void loadAll().catch(err => showBanner('Не удалось загрузить рабочую область: ' + err.message, 'err'));
 })();
 </script>
 </body>

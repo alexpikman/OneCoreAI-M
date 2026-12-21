@@ -1414,11 +1414,16 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         : (agent?.systemPrompt ?? currentConfig.systemPrompt);
 
       const sessionBaseUrl = `http://${hubHost}:${options.hubPort}/api/hub/sessions/${encodeURIComponent(sessionId)}`;
-      const appendMessage = async (role: 'user' | 'assistant' | 'system', content: string, author: string) => {
+      const appendMessage = async (
+        role: 'user' | 'assistant' | 'system',
+        content: string,
+        author: string,
+        extraMetadata?: Record<string, unknown>,
+      ) => {
         const res = await fetch(`${sessionBaseUrl}/messages`, {
           method: 'POST',
           headers: buildAuthHeaders(apiToken, { 'content-type': 'application/json' }),
-          body: JSON.stringify({ role, content, metadata: { author } }),
+          body: JSON.stringify({ role, content, metadata: { author, ...extraMetadata } }),
           signal: AbortSignal.timeout(syncTimeoutMs),
         });
         if (!res.ok) {
@@ -1430,8 +1435,23 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         } | null;
       };
 
+      const chatMode = typeof body.mode === 'string' ? body.mode.toUpperCase() : currentConfig.chatUi.activeMode.toUpperCase();
+      const chatProfile = typeof body.profile === 'string' ? body.profile.toUpperCase() : currentConfig.chatUi.activeProfile.toUpperCase();
+      const steps: Array<{ label: string; target: string; status: 'ok' | 'warn' | 'error'; durationMs: number; detail: string }> = [];
+      const turnStartedAt = performance.now();
+
       try {
-        await appendMessage('user', messageText, 'user');
+        let t0 = performance.now();
+        await appendMessage('user', messageText, 'user', { mode: chatMode, profile: chatProfile });
+        steps.push({
+          label: 'Оркестратор',
+          target: 'hub-session-store',
+          status: 'ok',
+          durationMs: Math.round(performance.now() - t0),
+          detail: `Режим: ${chatMode}/${chatProfile}; длина запроса: ${messageText.length} симв.`,
+        });
+
+        t0 = performance.now();
         const sessionRes = await fetch(sessionBaseUrl, {
           method: 'GET',
           headers: buildAuthHeaders(apiToken),
@@ -1448,7 +1468,15 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
             typeof m?.content === 'string' &&
             (m.role === 'system' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
           .map(m => ({ role: m.role, content: m.content }));
+        steps.push({
+          label: 'Контекст',
+          target: 'conversation-context',
+          status: 'ok',
+          durationMs: Math.round(performance.now() - t0),
+          detail: `Загружено сообщений: ${history.length}; лимит maxTokens: ${requestedMaxTokens}`,
+        });
 
+        t0 = performance.now();
         const completion = await runProviderChat({
           provider: requestedProvider,
           model: requestedModel,
@@ -1457,10 +1485,31 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           maxTokens: requestedMaxTokens,
           messages: history,
         });
+        const providerMs = Math.round(performance.now() - t0);
+        steps.push({
+          label: agent?.name ?? 'Агент',
+          target: `${requestedProvider}/${requestedModel}`,
+          status: !completion.ok ? 'error' : completion.configured ? 'ok' : 'warn',
+          durationMs: providerMs,
+          detail: completion.configured
+            ? (completion.ok ? `Ответ получен (${completion.reply.length} симв.)` : (completion.error ?? 'Ошибка провайдера'))
+            : 'Ключ провайдера не задан на сервере',
+        });
+
+        const totalMs = Math.round(performance.now() - turnStartedAt);
         const replyAuthor = completion.role === 'assistant'
           ? `${agent?.name ?? requestedProvider} (${requestedModel})`
           : 'system';
-        const appended = await appendMessage(completion.role, completion.reply, replyAuthor);
+        const appended = await appendMessage(completion.role, completion.reply, replyAuthor, {
+          provider: requestedProvider,
+          model: requestedModel,
+          profile: chatProfile,
+          mode: chatMode,
+          durationMs: totalMs,
+          ok: completion.ok,
+          configured: completion.configured,
+          steps,
+        });
         const updatedSessionRes = appended?.session
           ? appended
           : await fetch(sessionBaseUrl, {
@@ -1482,12 +1531,13 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
             configured: completion.configured,
             promptLength: messageText.length,
             replyLength: completion.reply.length,
+            durationMs: totalMs,
           },
         }, { timeoutMs: syncTimeoutMs }).catch(() => undefined);
 
         sendJson(response, 200, {
           session: (updatedSessionRes as { session?: unknown } | null)?.session ?? updatedSessionRes,
-          completion,
+          completion: { ...completion, durationMs: totalMs, steps },
         });
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'HUB request failed';

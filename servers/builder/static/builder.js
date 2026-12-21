@@ -339,6 +339,216 @@
       setValue(key, state[key] + delta * direction);
     });
   });
+  // ---- Chat Workspace (/chat) Tuner inside OneCore Studio ----
+  const chatBc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('onecore-chat-ui') : null;
+  const openChatLink = document.getElementById('open-chat-from-studio');
+  if (openChatLink) openChatLink.setAttribute('href', mainBaseUrl + '/chat');
+
+  const CHAT_UI_DEFAULTS = {
+    leftWidth: 248,
+    rightWidth: 320,
+    showLeftSidebar: true,
+    showRightMonitor: true,
+    showSystemResources: true,
+    showLiveTrace: true,
+    showProjectCard: true,
+    showModeBar: true,
+    showProfileBar: true,
+    showEnvBar: true,
+    compactMessages: false,
+    activeMode: 'act',
+    activeProfile: 'profi',
+    activeEnv: 'prod',
+    accentColor: 'blue',
+    composerPlaceholder: '',
+    menuVisibility: {
+      context: true, providers: true, models: true, agents: true,
+      integrations: true, settings: true, modules: true, system: true, journal: true,
+    },
+  };
+  const ACCENT_HEX = { blue: '#3178f6', indigo: '#5b63e8', teal: '#0f9488', rose: '#d94674' };
+  let chatUiDraft = structuredClone(CHAT_UI_DEFAULTS);
+
+  const tabBuilder = document.getElementById('mode-tab-builder');
+  const tabChatUi = document.getElementById('mode-tab-chat-ui');
+  const viewBuilder = document.getElementById('builder-mode-view');
+  const viewChatUi = document.getElementById('chat-ui-mode-view');
+  const chatUiStatusEl = document.getElementById('chat-ui-status');
+
+  function setChatUiStatus(text, kind = '') {
+    if (!chatUiStatusEl) return;
+    if (!text) { chatUiStatusEl.hidden = true; chatUiStatusEl.textContent = ''; chatUiStatusEl.className = 'tuner-status'; return; }
+    chatUiStatusEl.hidden = false;
+    chatUiStatusEl.textContent = text;
+    chatUiStatusEl.className = 'tuner-status' + (kind ? ' ' + kind : '');
+  }
+
+  function switchStudioTab(mode) {
+    const isChat = mode === 'chat-ui';
+    tabBuilder?.classList.toggle('active', !isChat);
+    tabChatUi?.classList.toggle('active', isChat);
+    if (viewBuilder) viewBuilder.hidden = isChat;
+    if (viewChatUi) viewChatUi.hidden = !isChat;
+    if (isChat) void loadChatUiConfig();
+  }
+
+  function updateChatUiPreview() {
+    const lw = chatUiDraft.leftWidth;
+    const rw = chatUiDraft.rightWidth;
+    const leftVal = document.getElementById('cui-left-val');
+    const rightVal = document.getElementById('cui-right-val');
+    if (leftVal) leftVal.textContent = lw + ' px';
+    if (rightVal) rightVal.textContent = rw + ' px';
+
+    const preview = document.getElementById('chat-ui-preview');
+    const pLeft = document.getElementById('prev-left');
+    const pRight = document.getElementById('prev-right');
+    if (pLeft) pLeft.hidden = !chatUiDraft.showLeftSidebar;
+    if (pRight) pRight.hidden = !chatUiDraft.showRightMonitor;
+    if (preview) {
+      const cols = [];
+      if (chatUiDraft.showLeftSidebar) cols.push(Math.round(lw * 0.62) + 'px');
+      cols.push('minmax(0, 1fr)');
+      if (chatUiDraft.showRightMonitor) cols.push(Math.round(rw * 0.62) + 'px');
+      preview.style.gridTemplateColumns = cols.join(' ');
+    }
+    const modeChip = document.getElementById('prev-mode-bar');
+    const projChip = document.getElementById('prev-project');
+    const profChip = document.getElementById('prev-profile');
+    const envChip = document.getElementById('prev-env');
+    const resChip = document.getElementById('prev-resources');
+    const liveChip = document.getElementById('prev-live');
+    if (modeChip) { modeChip.hidden = !chatUiDraft.showModeBar; modeChip.textContent = 'Режим: ' + chatUiDraft.activeMode.toUpperCase(); }
+    if (projChip) projChip.hidden = !chatUiDraft.showProjectCard;
+    if (profChip) { profChip.hidden = !chatUiDraft.showProfileBar; profChip.textContent = 'Профиль: ' + chatUiDraft.activeProfile.toUpperCase(); }
+    if (envChip) { envChip.hidden = !chatUiDraft.showEnvBar; envChip.textContent = 'Среда: ' + chatUiDraft.activeEnv.toUpperCase(); }
+    if (resChip) resChip.hidden = !chatUiDraft.showSystemResources;
+    if (liveChip) liveChip.hidden = !chatUiDraft.showLiveTrace;
+
+    const accentLine = document.getElementById('prev-accent-bar');
+    if (accentLine) accentLine.style.background = ACCENT_HEX[chatUiDraft.accentColor] || ACCENT_HEX.blue;
+    const density = document.getElementById('prev-density');
+    if (density) density.textContent = chatUiDraft.compactMessages ? 'Компактная плотность' : 'Стандартная плотность';
+    const menuCount = Object.values(chatUiDraft.menuVisibility || {}).filter(Boolean).length;
+    const menuEl = document.getElementById('prev-menu-count');
+    if (menuEl) menuEl.textContent = menuCount + ' из 9 пунктов меню';
+  }
+
+  function writeChatUiControls() {
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = String(val); };
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+    setVal('cui-left-width', chatUiDraft.leftWidth);
+    setVal('cui-right-width', chatUiDraft.rightWidth);
+    setVal('cui-accent', chatUiDraft.accentColor);
+    setVal('cui-mode', chatUiDraft.activeMode);
+    setVal('cui-profile', chatUiDraft.activeProfile);
+    setVal('cui-env', chatUiDraft.activeEnv);
+    setVal('cui-placeholder', chatUiDraft.composerPlaceholder || '');
+    setChk('cui-show-left', chatUiDraft.showLeftSidebar);
+    setChk('cui-show-right', chatUiDraft.showRightMonitor);
+    setChk('cui-show-resources', chatUiDraft.showSystemResources);
+    setChk('cui-show-live', chatUiDraft.showLiveTrace);
+    setChk('cui-show-project', chatUiDraft.showProjectCard);
+    setChk('cui-show-mode', chatUiDraft.showModeBar);
+    setChk('cui-show-profile', chatUiDraft.showProfileBar);
+    setChk('cui-show-env', chatUiDraft.showEnvBar);
+    setChk('cui-compact', chatUiDraft.compactMessages);
+    document.querySelectorAll('[data-cui-menu]').forEach(el => {
+      const k = el.dataset.cuiMenu;
+      if (k && chatUiDraft.menuVisibility) el.checked = Boolean(chatUiDraft.menuVisibility[k]);
+    });
+    updateChatUiPreview();
+  }
+
+  function readChatUiControls() {
+    const val = (id) => document.getElementById(id)?.value;
+    const chk = (id) => Boolean(document.getElementById(id)?.checked);
+    const menuVisibility = { ...CHAT_UI_DEFAULTS.menuVisibility };
+    document.querySelectorAll('[data-cui-menu]').forEach(el => {
+      const k = el.dataset.cuiMenu;
+      if (k) menuVisibility[k] = Boolean(el.checked);
+    });
+    chatUiDraft = {
+      leftWidth: Number(val('cui-left-width')) || CHAT_UI_DEFAULTS.leftWidth,
+      rightWidth: Number(val('cui-right-width')) || CHAT_UI_DEFAULTS.rightWidth,
+      accentColor: val('cui-accent') || 'blue',
+      activeMode: val('cui-mode') || 'act',
+      activeProfile: val('cui-profile') || 'profi',
+      activeEnv: val('cui-env') || 'prod',
+      composerPlaceholder: val('cui-placeholder') || '',
+      showLeftSidebar: chk('cui-show-left'),
+      showRightMonitor: chk('cui-show-right'),
+      showSystemResources: chk('cui-show-resources'),
+      showLiveTrace: chk('cui-show-live'),
+      showProjectCard: chk('cui-show-project'),
+      showModeBar: chk('cui-show-mode'),
+      showProfileBar: chk('cui-show-profile'),
+      showEnvBar: chk('cui-show-env'),
+      compactMessages: chk('cui-compact'),
+      menuVisibility,
+    };
+    updateChatUiPreview();
+  }
+
+  async function loadChatUiConfig() {
+    try {
+      const data = await mainApi('/workspace/config');
+      const incoming = data?.config?.chatUi;
+      chatUiDraft = {
+        ...structuredClone(CHAT_UI_DEFAULTS),
+        ...(incoming || {}),
+        menuVisibility: { ...CHAT_UI_DEFAULTS.menuVisibility, ...(incoming?.menuVisibility || {}) },
+      };
+      writeChatUiControls();
+      setChatUiStatus('');
+    } catch (error) {
+      setChatUiStatus('Не удалось загрузить настройки /chat: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  async function saveChatUiConfig() {
+    readChatUiControls();
+    setChatUiStatus('Сохранение настроек…');
+    try {
+      const data = await mainApi('/workspace/config', {
+        method: 'PUT',
+        body: JSON.stringify({ chatUi: chatUiDraft }),
+      });
+      if (data?.config?.chatUi) {
+        chatUiDraft = data.config.chatUi;
+        writeChatUiControls();
+      }
+      if (chatBc) chatBc.postMessage({ type: 'chat-ui-updated' });
+      setChatUiStatus('Сохранено и применено к рабочей области /chat', 'good');
+      status('Настройки /chat сохранены в Main', 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка сохранения: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  tabBuilder?.addEventListener('click', () => switchStudioTab('builder'));
+  tabChatUi?.addEventListener('click', () => switchStudioTab('chat-ui'));
+  document.getElementById('chat-ui-save')?.addEventListener('click', () => void saveChatUiConfig());
+  document.getElementById('chat-ui-reset')?.addEventListener('click', () => {
+    chatUiDraft = structuredClone(CHAT_UI_DEFAULTS);
+    writeChatUiControls();
+    setChatUiStatus('Значения сброшены — нажмите «Сохранить и применить» для фиксации');
+  });
+  document.getElementById('cui-sync-studio-widths')?.addEventListener('click', () => {
+    chatUiDraft.leftWidth = Math.max(180, Math.min(420, state.leftWidth));
+    chatUiDraft.rightWidth = Math.max(240, Math.min(480, state.rightWidth));
+    writeChatUiControls();
+    setChatUiStatus('Ширина панелей скопирована из OneCore Studio (' + chatUiDraft.leftWidth + ' / ' + chatUiDraft.rightWidth + ' px)');
+  });
+  viewChatUi?.querySelectorAll('input, select').forEach(el => {
+    el.addEventListener('input', readChatUiControls);
+    el.addEventListener('change', readChatUiControls);
+  });
+
+  if (new URLSearchParams(location.search).get('tab') === 'chat-ui') {
+    switchStudioTab('chat-ui');
+  }
+
   applyLayout();
   loadAuth();
 })();

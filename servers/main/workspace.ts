@@ -25,6 +25,43 @@ export interface AgentProfile {
   maxTokens: number;
 }
 
+export type ChatUiMode = 'chat' | 'plan' | 'act';
+export type ChatUiProfile = 'lite' | 'standard' | 'profi';
+export type ChatUiEnv = 'prod' | 'debug';
+export type ChatUiAccent = 'blue' | 'indigo' | 'teal' | 'rose';
+
+export interface ChatMenuVisibility {
+  context: boolean;
+  providers: boolean;
+  models: boolean;
+  agents: boolean;
+  integrations: boolean;
+  settings: boolean;
+  modules: boolean;
+  system: boolean;
+  journal: boolean;
+}
+
+export interface ChatUiSettings {
+  leftWidth: number;
+  rightWidth: number;
+  showLeftSidebar: boolean;
+  showRightMonitor: boolean;
+  showSystemResources: boolean;
+  showLiveTrace: boolean;
+  showProjectCard: boolean;
+  showModeBar: boolean;
+  showProfileBar: boolean;
+  showEnvBar: boolean;
+  compactMessages: boolean;
+  activeMode: ChatUiMode;
+  activeProfile: ChatUiProfile;
+  activeEnv: ChatUiEnv;
+  accentColor: ChatUiAccent;
+  composerPlaceholder: string;
+  menuVisibility: ChatMenuVisibility;
+}
+
 export interface WorkspaceConfig {
   version: 1;
   activeAgentId: string;
@@ -34,6 +71,7 @@ export interface WorkspaceConfig {
   maxTokens: number;
   systemPrompt: string;
   agents: AgentProfile[];
+  chatUi: ChatUiSettings;
   updatedAt: string;
 }
 
@@ -164,6 +202,102 @@ function sanitizeAgent(input: unknown): AgentProfile | null {
   };
 }
 
+const VALID_MODES = new Set<ChatUiMode>(['chat', 'plan', 'act']);
+const VALID_PROFILES = new Set<ChatUiProfile>(['lite', 'standard', 'profi']);
+const VALID_ENVS = new Set<ChatUiEnv>(['prod', 'debug']);
+const VALID_ACCENTS = new Set<ChatUiAccent>(['blue', 'indigo', 'teal', 'rose']);
+
+const MENU_KEYS: ReadonlyArray<keyof ChatMenuVisibility> = [
+  'context',
+  'providers',
+  'models',
+  'agents',
+  'integrations',
+  'settings',
+  'modules',
+  'system',
+  'journal',
+];
+
+export function defaultChatUiSettings(): ChatUiSettings {
+  return {
+    leftWidth: 248,
+    rightWidth: 320,
+    showLeftSidebar: true,
+    showRightMonitor: true,
+    showSystemResources: true,
+    showLiveTrace: true,
+    showProjectCard: true,
+    showModeBar: true,
+    showProfileBar: true,
+    showEnvBar: true,
+    compactMessages: false,
+    activeMode: 'act',
+    activeProfile: 'profi',
+    activeEnv: 'prod',
+    accentColor: 'blue',
+    composerPlaceholder: '',
+    menuVisibility: {
+      context: true,
+      providers: true,
+      models: true,
+      agents: true,
+      integrations: true,
+      settings: true,
+      modules: true,
+      system: true,
+      journal: true,
+    },
+  };
+}
+
+function boolOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function sanitizeChatUi(input: unknown, base: ChatUiSettings): ChatUiSettings {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return structuredClone(base);
+  }
+  const rec = input as Record<string, unknown>;
+  const menuRec = typeof rec.menuVisibility === 'object' && rec.menuVisibility !== null && !Array.isArray(rec.menuVisibility)
+    ? rec.menuVisibility as Record<string, unknown>
+    : {};
+  const menuVisibility: ChatMenuVisibility = { ...base.menuVisibility };
+  for (const key of MENU_KEYS) {
+    menuVisibility[key] = boolOr(menuRec[key], base.menuVisibility[key]);
+  }
+  return {
+    leftWidth: Math.round(clampNumber(rec.leftWidth, base.leftWidth, 180, 420)),
+    rightWidth: Math.round(clampNumber(rec.rightWidth, base.rightWidth, 240, 480)),
+    showLeftSidebar: boolOr(rec.showLeftSidebar, base.showLeftSidebar),
+    showRightMonitor: boolOr(rec.showRightMonitor, base.showRightMonitor),
+    showSystemResources: boolOr(rec.showSystemResources, base.showSystemResources),
+    showLiveTrace: boolOr(rec.showLiveTrace, base.showLiveTrace),
+    showProjectCard: boolOr(rec.showProjectCard, base.showProjectCard),
+    showModeBar: boolOr(rec.showModeBar, base.showModeBar),
+    showProfileBar: boolOr(rec.showProfileBar, base.showProfileBar),
+    showEnvBar: boolOr(rec.showEnvBar, base.showEnvBar),
+    compactMessages: boolOr(rec.compactMessages, base.compactMessages),
+    activeMode: typeof rec.activeMode === 'string' && VALID_MODES.has(rec.activeMode as ChatUiMode)
+      ? (rec.activeMode as ChatUiMode)
+      : base.activeMode,
+    activeProfile: typeof rec.activeProfile === 'string' && VALID_PROFILES.has(rec.activeProfile as ChatUiProfile)
+      ? (rec.activeProfile as ChatUiProfile)
+      : base.activeProfile,
+    activeEnv: typeof rec.activeEnv === 'string' && VALID_ENVS.has(rec.activeEnv as ChatUiEnv)
+      ? (rec.activeEnv as ChatUiEnv)
+      : base.activeEnv,
+    accentColor: typeof rec.accentColor === 'string' && VALID_ACCENTS.has(rec.accentColor as ChatUiAccent)
+      ? (rec.accentColor as ChatUiAccent)
+      : base.accentColor,
+    composerPlaceholder: typeof rec.composerPlaceholder === 'string'
+      ? rec.composerPlaceholder.slice(0, 180)
+      : base.composerPlaceholder,
+    menuVisibility,
+  };
+}
+
 function defaultWorkspaceConfig(): WorkspaceConfig {
   const first = DEFAULT_AGENTS[0]!;
   return {
@@ -175,6 +309,7 @@ function defaultWorkspaceConfig(): WorkspaceConfig {
     maxTokens: first.maxTokens,
     systemPrompt: first.systemPrompt,
     agents: DEFAULT_AGENTS.map(a => ({ ...a })),
+    chatUi: defaultChatUiSettings(),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -232,6 +367,7 @@ export class WorkspaceConfigStore {
       maxTokens: Math.round(clampNumber(patch.maxTokens, this.config.maxTokens, 64, 32768)),
       systemPrompt: typeof patch.systemPrompt === 'string' ? patch.systemPrompt.slice(0, 8000) : this.config.systemPrompt,
       agents,
+      chatUi: sanitizeChatUi(patch.chatUi, this.config.chatUi),
       updatedAt: typeof patch.updatedAt === 'string' ? patch.updatedAt : this.config.updatedAt,
     };
   }

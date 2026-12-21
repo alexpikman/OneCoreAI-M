@@ -52,19 +52,141 @@
       </header>
       <div class="resize-handle horizontal" data-resize="top" role="separator" aria-label="Изменить высоту верхней панели" aria-orientation="horizontal" tabindex="0"></div>
       <section class="panel center-panel" id="center-panel">
-        <div id="editor-empty" class="center-placeholder"><span class="center-symbol">＋</span><strong>Выберите элемент структуры</strong><span>Создайте проект или выберите существующий</span></div>
-        <div id="element-editor" class="element-editor" hidden>
-          <div class="editor-heading"><div><div class="eyebrow">РЕДАКТОР СУЩНОСТИ</div><h1 id="editor-title">Элемент</h1><p id="editor-id" class="entity-id"></p></div><button id="delete-placement" class="danger-button" type="button">Удалить размещение</button></div>
-          <div class="editor-fields">
-            <label>Название<input id="entity-title" type="text" /></label>
-            <label>Роль / тип<input id="entity-type" type="text" /></label>
-            <label>Область размещения<select id="entity-region"><option value="left">Левая панель</option><option value="center">Центральная</option><option value="right">Правая панель</option><option value="top">Верхняя</option><option value="bottom">Нижняя</option></select></label>
-            <label>Родительское размещение<select id="entity-parent"><option value="">Корневой элемент</option></select></label>
-            <label class="wide">Данные сущности (JSON)<textarea id="entity-data" rows="6" spellcheck="false"></textarea></label>
-            <label class="wide">Конфигурация (JSON)<textarea id="entity-config" rows="6" spellcheck="false"></textarea></label>
-            <label class="wide">Переопределения размещения (JSON)<textarea id="placement-overrides" rows="4" spellcheck="false"></textarea></label>
+        <div class="studio-mode-tabs" role="tablist" aria-label="Режим конструктора">
+          <button id="mode-tab-builder" class="studio-mode-tab active" type="button" role="tab">Конструктор проекта</button>
+          <button id="mode-tab-chat-ui" class="studio-mode-tab" type="button" role="tab">Рабочая область чата (/chat)</button>
+        </div>
+
+        <div id="builder-mode-view">
+          <div id="editor-empty" class="center-placeholder"><span class="center-symbol">＋</span><strong>Выберите элемент структуры</strong><span>Создайте проект или выберите существующий</span></div>
+          <div id="element-editor" class="element-editor" hidden>
+            <div class="editor-heading"><div><div class="eyebrow">РЕДАКТОР СУЩНОСТИ</div><h1 id="editor-title">Элемент</h1><p id="editor-id" class="entity-id"></p></div><button id="delete-placement" class="danger-button" type="button">Удалить размещение</button></div>
+            <div class="editor-fields">
+              <label>Название<input id="entity-title" type="text" /></label>
+              <label>Роль / тип<input id="entity-type" type="text" /></label>
+              <label>Область размещения<select id="entity-region"><option value="left">Левая панель</option><option value="center">Центральная</option><option value="right">Правая панель</option><option value="top">Верхняя</option><option value="bottom">Нижняя</option></select></label>
+              <label>Родительское размещение<select id="entity-parent"><option value="">Корневой элемент</option></select></label>
+              <label class="wide">Данные сущности (JSON)<textarea id="entity-data" rows="6" spellcheck="false"></textarea></label>
+              <label class="wide">Конфигурация (JSON)<textarea id="entity-config" rows="6" spellcheck="false"></textarea></label>
+              <label class="wide">Переопределения размещения (JSON)<textarea id="placement-overrides" rows="4" spellcheck="false"></textarea></label>
+            </div>
+            <div class="editor-actions"><button id="save-entity" class="primary-button" type="button">Сохранить изменения</button><span id="entity-save-status"></span></div>
           </div>
-          <div class="editor-actions"><button id="save-entity" class="primary-button" type="button">Сохранить изменения</button><span id="entity-save-status"></span></div>
+        </div>
+
+        <div id="chat-ui-mode-view" class="chat-tuner" hidden>
+          <div class="editor-heading">
+            <div>
+              <div class="eyebrow">РЕГУЛИРОВКА РАБОЧЕЙ ОБЛАСТИ</div>
+              <h1>Интерфейс чата (/chat)</h1>
+              <p class="entity-id">Изменения сохраняются на сервере Main и мгновенно применяются в открытой вкладке /chat.</p>
+            </div>
+            <div class="tuner-head-actions">
+              <a id="open-chat-from-studio" class="quiet-button" href="/chat" target="_blank" rel="noopener">Открыть /chat ↗</a>
+              <button id="chat-ui-reset" class="quiet-button" type="button">Сбросить</button>
+              <button id="chat-ui-save" class="primary-button" type="button">Сохранить и применить</button>
+            </div>
+          </div>
+
+          <div id="chat-ui-status" class="tuner-status" hidden></div>
+
+          <div id="chat-ui-preview" class="tuner-preview" aria-label="Схема рабочей области чата">
+            <div id="prev-left" class="prev-col prev-left">
+              <span class="prev-label">Левая</span>
+              <span id="prev-mode-bar" class="prev-chip">CHAT / PLAN / ACT</span>
+              <span id="prev-menu-count" class="prev-sub">9 пунктов меню</span>
+              <span id="prev-project" class="prev-chip">Проект</span>
+              <span id="prev-profile" class="prev-chip">LITE / STD / PROFI</span>
+              <span id="prev-env" class="prev-chip">PROD / DEBUG</span>
+            </div>
+            <div class="prev-col prev-center">
+              <span class="prev-label">Чат и агент</span>
+              <span id="prev-accent-bar" class="prev-accent-line"></span>
+              <span id="prev-density" class="prev-sub">Стандартная плотность</span>
+            </div>
+            <div id="prev-right" class="prev-col prev-right">
+              <span class="prev-label">Монитор</span>
+              <span id="prev-resources" class="prev-chip">Ресурсы системы</span>
+              <span id="prev-live" class="prev-chip">Live-поток</span>
+            </div>
+          </div>
+
+          <div class="tuner-grid">
+            <div class="tuner-card">
+              <div class="eyebrow">РАЗМЕРЫ И ЦВЕТ</div>
+              <label class="tuner-field">
+                <span>Ширина левой панели: <strong id="cui-left-val">248 px</strong></span>
+                <input id="cui-left-width" type="range" min="180" max="420" step="4" value="248" />
+              </label>
+              <label class="tuner-field">
+                <span>Ширина правой панели: <strong id="cui-right-val">320 px</strong></span>
+                <input id="cui-right-width" type="range" min="240" max="480" step="4" value="320" />
+              </label>
+              <button id="cui-sync-studio-widths" class="quiet-button" type="button">Взять ширину панелей из Studio</button>
+              <div class="tuner-row-2">
+                <label class="tuner-field"><span>Акцент</span>
+                  <select id="cui-accent">
+                    <option value="blue">Синий (концепт)</option>
+                    <option value="indigo">Индиго</option>
+                    <option value="teal">Бирюзовый</option>
+                    <option value="rose">Розовый</option>
+                  </select>
+                </label>
+                <label class="tuner-field"><span>Режим</span>
+                  <select id="cui-mode">
+                    <option value="chat">CHAT</option>
+                    <option value="plan">PLAN</option>
+                    <option value="act">ACT</option>
+                  </select>
+                </label>
+              </div>
+              <div class="tuner-row-2">
+                <label class="tuner-field"><span>Профиль</span>
+                  <select id="cui-profile">
+                    <option value="lite">LITE</option>
+                    <option value="standard">STANDARD</option>
+                    <option value="profi">PROFI</option>
+                  </select>
+                </label>
+                <label class="tuner-field"><span>Среда</span>
+                  <select id="cui-env">
+                    <option value="prod">PROD</option>
+                    <option value="debug">DEBUG</option>
+                  </select>
+                </label>
+              </div>
+              <label class="tuner-field">
+                <span>Подсказка в поле ввода</span>
+                <input id="cui-placeholder" type="text" placeholder="По умолчанию для выбранного режима" />
+              </label>
+            </div>
+
+            <div class="tuner-card">
+              <div class="eyebrow">ВИДИМОСТЬ БЛОКОВ</div>
+              <label class="tuner-check"><input id="cui-show-left" type="checkbox" checked /> <span>Левая панель навигации</span></label>
+              <label class="tuner-check"><input id="cui-show-right" type="checkbox" checked /> <span>Правая панель (Монитор / История)</span></label>
+              <label class="tuner-check"><input id="cui-show-resources" type="checkbox" checked /> <span>Карточка «Ресурсы системы»</span></label>
+              <label class="tuner-check"><input id="cui-show-live" type="checkbox" checked /> <span>Карточка «Агент и система (Live)»</span></label>
+              <label class="tuner-check"><input id="cui-show-project" type="checkbox" checked /> <span>Карточка проекта и счётчики</span></label>
+              <label class="tuner-check"><input id="cui-show-mode" type="checkbox" checked /> <span>Переключатель CHAT / PLAN / ACT</span></label>
+              <label class="tuner-check"><input id="cui-show-profile" type="checkbox" checked /> <span>Переключатель LITE / STANDARD / PROFI</span></label>
+              <label class="tuner-check"><input id="cui-show-env" type="checkbox" checked /> <span>Переключатель PROD / DEBUG</span></label>
+              <label class="tuner-check"><input id="cui-compact" type="checkbox" /> <span>Компактные отступы сообщений</span></label>
+            </div>
+
+            <div class="tuner-card">
+              <div class="eyebrow">ПУНКТЫ ЛЕВОГО МЕНЮ</div>
+              <label class="tuner-check"><input data-cui-menu="context" type="checkbox" checked /> <span>Контекст</span></label>
+              <label class="tuner-check"><input data-cui-menu="providers" type="checkbox" checked /> <span>Провайдеры</span></label>
+              <label class="tuner-check"><input data-cui-menu="models" type="checkbox" checked /> <span>Модели</span></label>
+              <label class="tuner-check"><input data-cui-menu="agents" type="checkbox" checked /> <span>Агенты</span></label>
+              <label class="tuner-check"><input data-cui-menu="integrations" type="checkbox" checked /> <span>Интеграции</span></label>
+              <label class="tuner-check"><input data-cui-menu="settings" type="checkbox" checked /> <span>Настройки</span></label>
+              <label class="tuner-check"><input data-cui-menu="modules" type="checkbox" checked /> <span>Модули</span></label>
+              <label class="tuner-check"><input data-cui-menu="system" type="checkbox" checked /> <span>Система</span></label>
+              <label class="tuner-check"><input data-cui-menu="journal" type="checkbox" checked /> <span>Журналы</span></label>
+            </div>
+          </div>
         </div>
       </section>
       <div class="resize-handle horizontal" data-resize="bottom" role="separator" aria-label="Изменить высоту нижней панели" aria-orientation="horizontal" tabindex="0"></div>
