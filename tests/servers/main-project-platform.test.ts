@@ -63,6 +63,7 @@ test('Main authentication, project isolation, entities, and movable placements p
       body: JSON.stringify({ entityId: entity.id, region: 'right', position: 2 }),
     });
     assert.equal(secondPlacementResponse.status, 201);
+    const secondPlacement = (await secondPlacementResponse.json() as { placement: { id: string } }).placement;
 
     const move = await fetch(base + '/api/projects/' + project.id + '/placements/' + firstPlacement.id, {
       method: 'PATCH', headers: { cookie: cookie!, 'content-type': 'application/json' },
@@ -74,6 +75,27 @@ test('Main authentication, project isolation, entities, and movable placements p
     assert.equal(moved.entityId, entity.id);
     assert.equal(moved.region, 'center');
     assert.equal(moved.position, 4);
+
+    const groupMove = await fetch(base + '/api/projects/' + project.id + '/placements', {
+      method: 'PATCH', headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ placementIds: [firstPlacement.id, secondPlacement.id], region: 'bottom', positionStart: 10 }),
+    });
+    assert.equal(groupMove.status, 200);
+    const group = (await groupMove.json() as { placements: Array<{ id: string; region: string; position: number }> }).placements;
+    assert.deepEqual(group.map(item => item.id), [firstPlacement.id, secondPlacement.id]);
+    assert.deepEqual(group.map(item => item.position), [10, 11]);
+    assert.ok(group.every(item => item.region === 'bottom'));
+
+    const parentMove = await fetch(base + '/api/projects/' + project.id + '/placements/' + firstPlacement.id, {
+      method: 'PATCH', headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ parentId: secondPlacement.id }),
+    });
+    assert.equal(parentMove.status, 200);
+    const cycle = await fetch(base + '/api/projects/' + project.id + '/placements/' + secondPlacement.id, {
+      method: 'PATCH', headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ parentId: firstPlacement.id }),
+    });
+    assert.equal(cycle.status, 400);
 
     const scope = platform.resolveProjectScope({ headers: { cookie } } as never, project.id);
     assert.equal(scope?.projectId, project.id);
