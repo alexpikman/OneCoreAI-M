@@ -602,7 +602,7 @@ export function homeHtml(options: HomePageOptions): string {
   }
 
   body { background: radial-gradient(ellipse at 8% 0%, rgba(112, 207, 194, .15), transparent 34%), radial-gradient(ellipse at 92% 8%, rgba(167, 139, 232, .13), transparent 32%), var(--bg); }
-  .topbar { background: rgba(255,255,255,.78); backdrop-filter: blur(18px); }
+  .topbar { background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(18px); }
   .workspace-card, .infra-panel { box-shadow: var(--shadow-soft); border-color: rgba(190, 211, 218, .78); }
   .workspace-card:hover { border-color: rgba(113,135,232,.48); box-shadow: 0 16px 38px rgba(88, 112, 160, .13); }
   .btn-primary { background: var(--brand-gradient); border-color: transparent; box-shadow: 0 7px 18px rgba(117, 143, 218, .2); }
