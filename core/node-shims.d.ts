@@ -72,6 +72,7 @@ declare module 'node:http' {
     listen(port: number, host: string, callback?: () => void): this;
     close(callback: (error?: Error) => void): this;
     closeIdleConnections(): void;
+    closeAllConnections(): void;
     address(): AddressInfo | string | null;
     once(event: 'error', listener: (error: Error) => void): this;
     once(event: 'listening', listener: () => void): this;
