@@ -93,21 +93,20 @@ async function start(): Promise<void> {
   });
 
   let previewProxy: RunningPreviewProxy | undefined;
-  const previewPort = resolvePreviewPort().port;
-  if (previewPort !== server.port) {
-    try {
-      previewProxy = await startPreviewProxy({
-        listenPort: previewPort,
-        listenHost: resolvePreviewHost(process.env.PREVIEW_HOST, apiToken),
-        targetPort: server.port,
-        ...(apiToken !== undefined ? { apiToken } : {}),
-      });
-      console.log(`Preview Proxy listening on http://127.0.0.1:${previewProxy.port}/ui/`);
-    } catch (error) {
-      console.error(`Preview Proxy could not start on port ${previewPort}; Main remains available on port ${server.port}.`, error);
+  try {
+    const previewPort = resolvePreviewPort().port;
+    if (previewPort === server.port) {
+      throw new Error(`Preview Proxy port ${previewPort} matches Main; choose a different PREVIEW_PORT.`);
     }
-  } else {
-    console.error(`Preview Proxy was not started because its port ${previewPort} matches Main.`);
+    previewProxy = await startPreviewProxy({
+      listenPort: previewPort,
+      listenHost: resolvePreviewHost(process.env.PREVIEW_HOST, apiToken),
+      targetPort: server.port,
+      ...(apiToken !== undefined ? { apiToken } : {}),
+    });
+    console.log(`Preview Proxy listening on http://127.0.0.1:${previewProxy.port}/ui/`);
+  } catch (error) {
+    console.error(`Preview Proxy could not start; Main remains available on port ${server.port}.`, error);
   }
 
   let stopping = false;
