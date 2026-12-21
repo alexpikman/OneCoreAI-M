@@ -1,0 +1,410 @@
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const PASSWORD_BYTES = 64;
+const MAX_BODY_BYTES = 1024 * 1024;
+
+interface UserRecord {
+  id: string;
+  username: string;
+  passwordSalt: string;
+  passwordHash: string;
+  roles: string[];
+  createdAt: string;
+}
+interface SessionRecord {
+  tokenHash: string;
+  userId: string;
+  expiresAt: number;
+}
+interface ProjectRecord {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+interface EntityRecord {
+  id: string;
+  type: string;
+  data: unknown;
+  configuration: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+interface PlacementRecord {
+  id: string;
+  entityId: string;
+  parentId: string | null;
+  region: string;
+  position: number;
+  overrides: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+interface ProjectData {
+  project: ProjectRecord;
+  entities: EntityRecord[];
+  placements: PlacementRecord[];
+}
+interface PlatformDatabase {
+  version: 1;
+  users: UserRecord[];
+  sessions: SessionRecord[];
+  projects: ProjectData[];
+}
+interface AuthenticatedUser {
+  id: string;
+  username: string;
+  roles: readonly string[];
+}
+export interface ProjectScope {
+  readonly userId: string;
+  readonly projectId: string;
+  readonly role: 'owner';
+  readonly issuedAt: number;
+}
+
+const EMPTY_DATABASE: PlatformDatabase = { version: 1, users: [], sessions: [], projects: [] };
+
+function send(response: ServerResponse, status: number, body: unknown): void {
+  response.statusCode = status;
+  response.setHeader('content-type', 'application/json; charset=utf-8');
+  response.setHeader('cache-control', 'no-store');
+  response.end(JSON.stringify(body));
+}
+function readCookie(request: IncomingMessage, name: string): string | undefined {
+  const header = request.headers.cookie;
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() === name) return decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return undefined;
+}
+async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > MAX_BODY_BYTES) throw new TypeError('Request body is too large');
+    chunks.push(buffer);
+  }
+  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new TypeError('Request body must be an object');
+  return parsed as Record<string, unknown>;
+}
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+function verifyPassword(password: string, salt: string, expected: string): boolean {
+  const actual = scryptSync(password, salt, PASSWORD_BYTES);
+  const stored = Buffer.from(expected, 'hex');
+  return stored.length === actual.length && timingSafeEqual(actual, stored);
+}
+function safeEqualText(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function validName(value: unknown, field: string, max = 120): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || value.trim().length > max) {
+    throw new TypeError(field + ' must be a non-empty string of at most ' + max + ' characters');
+  }
+  return value.trim();
+}
+function plainObject(value: unknown, field: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError(field + ' must be an object');
+  return value as Record<string, unknown>;
+}
+function isSafeOrigin(request: IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  if (origin === undefined) return true;
+  const host = request.headers.host;
+  if (!host) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+/** Main-owned identity, project data, and placement store. Builder never receives browser credentials. */
+export class MainProjectPlatform {
+  private database: PlatformDatabase = { ...EMPTY_DATABASE, users: [], sessions: [], projects: [] };
+  private readonly lockPath: string;
+  private locked = false;
+
+  constructor(private readonly storagePath = process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json') {
+    this.lockPath = storagePath + '.lock';
+    mkdirSync(dirname(storagePath), { recursive: true });
+    this.acquireLock();
+    try {
+      if (existsSync(storagePath)) {
+        const parsed = JSON.parse(readFileSync(storagePath, 'utf8')) as PlatformDatabase;
+        if (parsed?.version !== 1 || !Array.isArray(parsed.users) || !Array.isArray(parsed.sessions) || !Array.isArray(parsed.projects)) {
+          throw new Error('Unsupported or invalid Main project platform database');
+        }
+        this.database = parsed;
+      }
+      this.pruneSessions();
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  initialize(): void {
+    const username = process.env.ONECORE_ADMIN_USERNAME?.trim();
+    const password = process.env.ONECORE_ADMIN_PASSWORD;
+    if (!username && !password) return;
+    if (!username || !password || password.length < 12) {
+      throw new Error('ONECORE_ADMIN_USERNAME and ONECORE_ADMIN_PASSWORD (at least 12 characters) must both be configured');
+    }
+    if (this.database.users.length === 0) {
+      const salt = randomBytes(16).toString('hex');
+      this.database.users.push({
+        id: randomUUID(), username, passwordSalt: salt,
+        passwordHash: scryptSync(password, salt, PASSWORD_BYTES).toString('hex'),
+        roles: ['admin'], createdAt: new Date().toISOString(),
+      });
+      this.persist();
+    }
+  }
+
+  close(): void {
+    if (!this.locked) return;
+    this.locked = false;
+    try { unlinkSync(this.lockPath); } catch {}
+  }
+
+  async handle(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
+    const method = request.method ?? 'GET';
+    const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+    if (!pathname.startsWith('/api/auth/') && pathname !== '/api/auth' && !pathname.startsWith('/api/projects')) return false;
+
+    if (pathname === '/api/auth/status' && method === 'GET') {
+      send(response, 200, { configured: this.database.users.length > 0, session: this.authenticate(request) !== undefined });
+      return true;
+    }
+    if (pathname === '/api/auth/bootstrap' && method === 'POST') {
+      if (this.database.users.length > 0) { send(response, 409, { error: 'Initial administrator already exists' }); return true; }
+      const bootstrapToken = process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN;
+      if (!bootstrapToken) { send(response, 503, { error: 'Administrator bootstrap is not configured' }); return true; }
+      if (!isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      try {
+        const body = await readBody(request);
+        const supplied = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
+        if (!safeEqualText(supplied, bootstrapToken)) { send(response, 401, { error: 'Invalid bootstrap token' }); return true; }
+        const username = validName(body.username, 'username', 80);
+        const password = validName(body.password, 'password', 256);
+        if (password.length < 12) throw new TypeError('password must contain at least 12 characters');
+        const salt = randomBytes(16).toString('hex');
+        const user: UserRecord = {
+          id: randomUUID(), username, passwordSalt: salt,
+          passwordHash: scryptSync(password, salt, PASSWORD_BYTES).toString('hex'),
+          roles: ['admin'], createdAt: new Date().toISOString(),
+        };
+        this.database.users.push(user);
+        this.persist();
+        this.createSession(user, request, response);
+        send(response, 201, { user: this.publicUser(user) });
+      } catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'Invalid bootstrap request' }); }
+      return true;
+    }
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      if (!isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      try {
+        const body = await readBody(request);
+        const username = validName(body.username, 'username', 80);
+        const password = typeof body.password === 'string' ? body.password : '';
+        const user = this.database.users.find(item => item.username.toLowerCase() === username.toLowerCase());
+        if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
+          send(response, 401, { error: 'Invalid username or password' }); return true;
+        }
+        this.createSession(user, request, response);
+        send(response, 200, { user: this.publicUser(user) });
+      } catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'Invalid login request' }); }
+      return true;
+    }
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      if (!isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      const token = readCookie(request, 'onecore_session');
+      if (token) this.database.sessions = this.database.sessions.filter(session => session.tokenHash !== hashToken(token));
+      this.persist();
+      this.clearCookie(response, request);
+      send(response, 200, { ok: true });
+      return true;
+    }
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      const user = this.authenticate(request);
+      if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
+      send(response, 200, { user });
+      return true;
+    }
+    if (pathname.startsWith('/api/auth/')) { send(response, 404, { error: 'Not found' }); return true; }
+
+    const user = this.authenticate(request);
+    if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
+    if (method !== 'GET' && !isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+    try {
+      if (pathname === '/api/projects' && method === 'GET') {
+        const projects = this.database.projects.filter(item => item.project.ownerId === user.id).map(item => item.project);
+        send(response, 200, { projects }); return true;
+      }
+      if (pathname === '/api/projects' && method === 'POST') {
+        const body = await readBody(request);
+        const now = new Date().toISOString();
+        const project: ProjectRecord = {
+          id: randomUUID(), name: validName(body.name, 'name'),
+          description: typeof body.description === 'string' ? body.description.slice(0, 2000) : '',
+          ownerId: user.id, createdAt: now, updatedAt: now,
+        };
+        this.database.projects.push({ project, entities: [], placements: [] });
+        this.persist();
+        send(response, 201, { project }); return true;
+      }
+      const match = pathname.match(/^\/api\/projects\/([0-9a-f-]{36})(?:\/(entities|placements)(?:\/([0-9a-f-]{36}))?)?$/i);
+      if (!match) { send(response, 404, { error: 'Not found' }); return true; }
+      const projectData = this.database.projects.find(item => item.project.id === match[1] && item.project.ownerId === user.id);
+      if (!projectData) { send(response, 404, { error: 'Project not found' }); return true; }
+      const collection = match[2];
+      const recordId = match[3];
+      if (!collection && method === 'GET') { send(response, 200, { project: projectData.project }); return true; }
+      if (!collection && method === 'DELETE') {
+        this.database.projects = this.database.projects.filter(item => item !== projectData);
+        this.persist(); send(response, 200, { deleted: true }); return true;
+      }
+      if (collection === 'entities' && method === 'GET' && !recordId) {
+        send(response, 200, { entities: projectData.entities }); return true;
+      }
+      if (collection === 'entities' && method === 'POST' && !recordId) {
+        const body = await readBody(request);
+        const now = new Date().toISOString();
+        const entity: EntityRecord = {
+          id: randomUUID(), type: validName(body.type, 'type', 80),
+          data: body.data ?? null, configuration: plainObject(body.configuration ?? {}, 'configuration'),
+          createdAt: now, updatedAt: now,
+        };
+        projectData.entities.push(entity); projectData.project.updatedAt = now;
+        this.persist(); send(response, 201, { entity }); return true;
+      }
+      if (collection === 'entities' && method === 'PATCH' && recordId) {
+        const entity = projectData.entities.find(item => item.id === recordId);
+        if (!entity) { send(response, 404, { error: 'Entity not found' }); return true; }
+        const body = await readBody(request);
+        if (body.type !== undefined) entity.type = validName(body.type, 'type', 80);
+        if (body.data !== undefined) entity.data = body.data;
+        if (body.configuration !== undefined) entity.configuration = plainObject(body.configuration, 'configuration');
+        entity.updatedAt = new Date().toISOString(); projectData.project.updatedAt = entity.updatedAt;
+        this.persist(); send(response, 200, { entity }); return true;
+      }
+      if (collection === 'placements' && method === 'GET' && !recordId) {
+        send(response, 200, { placements: projectData.placements }); return true;
+      }
+      if (collection === 'placements' && method === 'POST' && !recordId) {
+        const body = await readBody(request);
+        const entityId = validName(body.entityId, 'entityId', 80);
+        if (!projectData.entities.some(item => item.id === entityId)) throw new TypeError('entityId must reference an entity in this project');
+        const parentId = body.parentId === null || body.parentId === undefined ? null : validName(body.parentId, 'parentId', 80);
+        if (parentId !== null && !projectData.placements.some(item => item.id === parentId)) throw new TypeError('parentId must reference a placement in this project');
+        const position = body.position === undefined ? projectData.placements.length : body.position;
+        if (typeof position !== 'number' || !Number.isInteger(position) || position < 0) throw new TypeError('position must be a non-negative integer');
+        const now = new Date().toISOString();
+        const placement: PlacementRecord = {
+          id: randomUUID(), entityId, parentId, region: validName(body.region ?? 'center', 'region', 80),
+          position, overrides: plainObject(body.overrides ?? {}, 'overrides'), createdAt: now, updatedAt: now,
+        };
+        projectData.placements.push(placement); projectData.project.updatedAt = now;
+        this.persist(); send(response, 201, { placement }); return true;
+      }
+      if (collection === 'placements' && method === 'PATCH' && recordId) {
+        const placement = projectData.placements.find(item => item.id === recordId);
+        if (!placement) { send(response, 404, { error: 'Placement not found' }); return true; }
+        const body = await readBody(request);
+        if (body.entityId !== undefined) {
+          const entityId = validName(body.entityId, 'entityId', 80);
+          if (!projectData.entities.some(item => item.id === entityId)) throw new TypeError('entityId must reference an entity in this project');
+          placement.entityId = entityId;
+        }
+        if (body.parentId !== undefined) {
+          const parentId = body.parentId === null ? null : validName(body.parentId, 'parentId', 80);
+          if (parentId !== null && (parentId === placement.id || !projectData.placements.some(item => item.id === parentId))) throw new TypeError('parentId must reference another placement in this project');
+          placement.parentId = parentId;
+        }
+        if (body.region !== undefined) placement.region = validName(body.region, 'region', 80);
+        if (body.position !== undefined) {
+          if (typeof body.position !== 'number' || !Number.isInteger(body.position) || body.position < 0) throw new TypeError('position must be a non-negative integer');
+          placement.position = body.position;
+        }
+        if (body.overrides !== undefined) placement.overrides = plainObject(body.overrides, 'overrides');
+        placement.updatedAt = new Date().toISOString(); projectData.project.updatedAt = placement.updatedAt;
+        this.persist(); send(response, 200, { placement }); return true;
+      }
+      send(response, 405, { error: 'Method not allowed' }); return true;
+    } catch (error) {
+      send(response, 400, { error: error instanceof Error ? error.message : 'Invalid project request' });
+      return true;
+    }
+  }
+
+  private authenticate(request: IncomingMessage): AuthenticatedUser | undefined {
+    const token = readCookie(request, 'onecore_session');
+    if (!token) return undefined;
+    const tokenHash = hashToken(token);
+    const session = this.database.sessions.find(item => item.tokenHash === tokenHash && item.expiresAt > Date.now());
+    if (!session) return undefined;
+    const user = this.database.users.find(item => item.id === session.userId);
+    return user ? { id: user.id, username: user.username, roles: user.roles } : undefined;
+  }
+
+  private publicUser(user: UserRecord): AuthenticatedUser {
+    return { id: user.id, username: user.username, roles: user.roles };
+  }
+
+  private createSession(user: UserRecord, request: IncomingMessage, response: ServerResponse): void {
+    const token = randomBytes(32).toString('base64url');
+    this.database.sessions = this.database.sessions.filter(item => item.userId !== user.id && item.expiresAt > Date.now());
+    this.database.sessions.push({ tokenHash: hashToken(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS });
+    this.persist();
+    const secure = request.socket.encrypted ? '; Secure' : '';
+    response.setHeader('set-cookie', 'onecore_session=' + encodeURIComponent(token) + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
+  }
+
+  private clearCookie(response: ServerResponse, request: IncomingMessage): void {
+    const secure = request.socket.encrypted ? '; Secure' : '';
+    response.setHeader('set-cookie', 'onecore_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' + secure);
+  }
+
+  private pruneSessions(): void {
+    const before = this.database.sessions.length;
+    this.database.sessions = this.database.sessions.filter(item => item.expiresAt > Date.now() && this.database.users.some(user => user.id === item.userId));
+    if (before !== this.database.sessions.length) this.persist();
+  }
+
+  private persist(): void {
+    const temporary = this.storagePath + '.' + process.pid + '.' + randomUUID() + '.tmp';
+    writeFileSync(temporary, JSON.stringify(this.database, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+    renameSync(temporary, this.storagePath);
+  }
+
+  private acquireLock(): void {
+    try {
+      const descriptor = openSync(this.lockPath, 'wx', 0o600);
+      writeFileSync(descriptor, String(process.pid), 'utf8');
+      closeSync(descriptor);
+      this.locked = true;
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === 'EEXIST') throw new Error('Main project platform storage is already locked by another process');
+      throw error;
+    }
+  }
+}
