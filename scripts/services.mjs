@@ -70,6 +70,9 @@ function readPorts() {
     if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
       throw new Error(definition.env + ' must be an integer between 1 and 65535');
     }
+    if (service === 'previewProxy' && port === 3000) {
+      throw new Error('PREVIEW_PORT cannot use port 3000; that port is reserved outside OneCoreAI-M');
+    }
     ports[service] = port;
   }
   return ports;
