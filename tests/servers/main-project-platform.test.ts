@@ -164,8 +164,7 @@ test('Builder accepts a valid signed project scope only behind its service crede
   try {
     const scope = signProjectScope({ userId: 'user-1', projectId: 'project-1', role: 'owner' }, scopeSecret);
     const denied = await fetch(base + '/internal/project-scope', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-onecore-project-scope': scope },
-      body: '{}',
+      method: 'POST', headers: { 'x-onecore-project-scope': scope },
     });
     assert.equal(denied.status, 401);
 
@@ -173,10 +172,8 @@ test('Builder accepts a valid signed project scope only behind its service crede
       method: 'POST',
       headers: {
         authorization: 'Bearer builder-service-test-token',
-        'content-type': 'application/json',
         'x-onecore-project-scope': scope,
       },
-      body: '{}',
     });
     assert.equal(accepted.status, 200);
     const result = await accepted.json() as { accepted: boolean; scope: { userId: string; projectId: string } };
