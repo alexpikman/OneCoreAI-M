@@ -77,8 +77,12 @@ function send(response: ServerResponse, status: number, body: unknown): void {
   response.setHeader('cache-control', 'no-store');
   response.end(JSON.stringify(body));
 }
+function headerString(request: IncomingMessage, name: string): string | undefined {
+  const value = request.headers?.[name];
+  return typeof value === 'string' ? value : Array.isArray(value) ? value[0] : undefined;
+}
 function readCookie(request: IncomingMessage, name: string): string | undefined {
-  const header = request.headers.cookie;
+  const header = headerString(request, 'cookie');
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const index = part.indexOf('=');
@@ -88,17 +92,34 @@ function readCookie(request: IncomingMessage, name: string): string | undefined 
   return undefined;
 }
 async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > MAX_BODY_BYTES) throw new TypeError('Request body is too large');
-    chunks.push(buffer);
-  }
-  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new TypeError('Request body must be an object');
-  return parsed as Record<string, unknown>;
+  return new Promise((resolve, reject) => {
+    let body = '';
+    let settled = false;
+    request.on('data', chunk => {
+      if (settled) return;
+      body += chunk.toString();
+      if (body.length > MAX_BODY_BYTES) {
+        settled = true;
+        reject(new TypeError('Request body is too large'));
+      }
+    });
+    request.on('error', error => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+    request.on('end', () => {
+      if (settled) return;
+      settled = true;
+      try {
+        const parsed: unknown = JSON.parse(body);
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new TypeError('Request body must be an object');
+        resolve(parsed as Record<string, unknown>);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
 }
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -135,9 +156,9 @@ function wouldCreatePlacementCycle(placements: readonly PlacementRecord[], place
 }
 
 function isSafeOrigin(request: IncomingMessage, trustedOrigins: ReadonlySet<string>): boolean {
-  const origin = request.headers.origin;
+  const origin = headerString(request, 'origin');
   if (origin === undefined) return true;
-  const host = request.headers.host;
+  const host = headerString(request, 'host');
   if (!host) return false;
   try {
     const parsed = new URL(origin);
@@ -250,7 +271,7 @@ export class MainProjectPlatform {
     }
     if (pathname === '/api/auth/login' && method === 'POST') {
       if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
-      const clientKey = request.socket.remoteAddress ?? 'unknown';
+      const clientKey = request.socket?.remoteAddress ?? 'unknown';
       const attempts = this.loginFailures.get(clientKey);
       if (attempts && attempts.resetAt > Date.now() && attempts.count >= 8) {
         send(response, 429, { error: 'Too many login attempts. Try again later.' });
@@ -480,7 +501,7 @@ export class MainProjectPlatform {
     this.database.sessions = this.database.sessions.filter(item => item.userId !== user.id && item.expiresAt > Date.now());
     this.database.sessions.push({ tokenHash: hashToken(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS });
     this.persist();
-    const secure = (request.socket as { encrypted?: boolean }).encrypted === true ? '; Secure' : '';
+    const secure = request.socket?.encrypted === true ? '; Secure' : '';
     response.setHeader('set-cookie', 'onecore_session=' + encodeURIComponent(token) + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
   }
 
@@ -497,7 +518,9 @@ export class MainProjectPlatform {
 
   private persist(): void {
     const temporary = this.storagePath + '.' + process.pid + '.' + randomUUID() + '.tmp';
-    writeFileSync(temporary, JSON.stringify(this.database, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+    const descriptor = openSync(temporary, 'wx', 0o600);
+    try { writeFileSync(descriptor, JSON.stringify(this.database, null, 2) + '\n', 'utf8'); }
+    finally { closeSync(descriptor); }
     renameSync(temporary, this.storagePath);
   }
 
