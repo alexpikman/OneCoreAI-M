@@ -526,7 +526,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         } catch { return false; }
       })())
     );
-    if (allowedBuilderOrigin) {
+    if (allowedBuilderOrigin && typeof requestOrigin === 'string') {
       response.setHeader('access-control-allow-origin', requestOrigin);
       response.setHeader('access-control-allow-credentials', 'true');
       response.setHeader('vary', 'Origin');
