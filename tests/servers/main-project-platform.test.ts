@@ -207,12 +207,14 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
     password: process.env.ONECORE_ADMIN_PASSWORD,
   };
   const scopeSecret = 'main-builder-scope-test-secret-with-at-least-32-chars';
+  const builderUiMainPort = Number(process.env.MAIN_SERVER_PORT ?? 3101);
   process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN = 'one-time-bootstrap-token';
   process.env.ONECORE_INTERNAL_SECRET = scopeSecret;
   delete process.env.ONECORE_ADMIN_USERNAME;
   delete process.env.ONECORE_ADMIN_PASSWORD;
   const builder = await createBuilderServer({
     port: 0, apiToken: 'internal-service-token', scopeSecret,
+    mainServerPort: builderUiMainPort,
     layoutStoragePath: join(directory, 'builder-layout.json'),
   });
   const main = await createMainServer({
@@ -227,7 +229,7 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
     const builderUi = await fetch('http://127.0.0.1:' + builder.port + '/');
     assert.equal(builderUi.status, 200);
     const builderHtml = await builderUi.text();
-    assert.match(builderHtml, new RegExp('name="onecore-main-port" content="' + main.port + '"'));
+    assert.match(builderHtml, new RegExp('name="onecore-main-port" content="' + builderUiMainPort + '"'));
     const builderScript = await (await fetch('http://127.0.0.1:' + builder.port + '/builder.js')).text();
     assert.match(builderScript, /auth\/login/);
     assert.doesNotMatch(builderScript, /localStorage|ONECORE_API_TOKEN/);
