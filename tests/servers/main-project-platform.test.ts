@@ -35,7 +35,10 @@ test('Main authentication, project isolation, entities, and movable placements p
       body: JSON.stringify({ bootstrapToken: 'test-bootstrap-secret', username: 'admin', password: 'a-very-long-test-password' }),
     });
     assert.equal(bootstrap.status, 201);
-    const cookie = bootstrap.headers.get('set-cookie')?.split(';')[0];
+    const setCookie = bootstrap.headers.get('set-cookie') ?? '';
+    assert.match(setCookie, /HttpOnly/);
+    assert.match(setCookie, /SameSite=Strict/);
+    const cookie = setCookie.split(';')[0];
     assert.ok(cookie);
 
     const denied = await fetch(base + '/api/projects');
