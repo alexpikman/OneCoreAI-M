@@ -21,13 +21,12 @@ test('Main authentication, project isolation, entities, and movable placements p
   delete process.env.ONECORE_ADMIN_PASSWORD;
   process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN = 'test-bootstrap-secret';
   let platform = new MainProjectPlatform(storagePath);
-  let server = await startHttpServer(async (request, response) => {
+  const server = await startHttpServer(async (request, response) => {
     if (!await platform.handle(request, response)) {
       response.statusCode = 404;
       response.end();
     }
   }, 0, '127.0.0.1');
-  const testPort = server.port;
   const base = 'http://127.0.0.1:' + testPort;
   try {
     const bootstrap = await fetch(base + '/api/auth/bootstrap', {
@@ -125,15 +124,8 @@ test('Main authentication, project isolation, entities, and movable placements p
     assert.equal(scope?.projectId, project.id);
     assert.equal(scope?.role, 'owner');
 
-    await server.close();
     platform.close();
     platform = new MainProjectPlatform(storagePath);
-    server = await startHttpServer(async (request, response) => {
-      if (!await platform.handle(request, response)) {
-        response.statusCode = 404;
-        response.end();
-      }
-    }, testPort, '127.0.0.1');
     const restoredProjects = await fetch(base + '/api/projects', { headers: { cookie: cookie! } });
     assert.equal(restoredProjects.status, 200);
     const restoredList = (await restoredProjects.json() as { projects: Array<{ id: string }> }).projects;
