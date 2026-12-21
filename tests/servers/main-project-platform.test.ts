@@ -7,6 +7,9 @@ import { startHttpServer } from '../../servers/shared/http-server.js';
 import { MainProjectPlatform } from '../../servers/main/project-platform.js';
 import { signProjectScope, verifyProjectScope } from '../../servers/shared/project-scope.js';
 import { createBuilderServer } from '../../servers/builder/server.js';
+import { createMainServer } from '../../servers/main/server.js';
+import { ModuleRegistry } from '../../core/registry/module-registry.js';
+import { EventBus } from '../../core/event-bus/event-bus.js';
 
 test('Main authentication, project isolation, entities, and movable placements persist', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'onecore-main-platform-'));
@@ -163,5 +166,78 @@ test('Builder accepts a valid signed project scope only behind its service crede
     await rm(directory, { recursive: true, force: true });
     if (previousSecret === undefined) delete process.env.ONECORE_INTERNAL_SECRET;
     else process.env.ONECORE_INTERNAL_SECRET = previousSecret;
+  }
+});
+
+test('Main authenticates the user and forwards only a signed project scope to Builder', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'onecore-main-builder-scope-'));
+  const previous = {
+    bootstrap: process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN,
+    internal: process.env.ONECORE_INTERNAL_SECRET,
+    username: process.env.ONECORE_ADMIN_USERNAME,
+    password: process.env.ONECORE_ADMIN_PASSWORD,
+  };
+  const scopeSecret = 'main-builder-scope-test-secret-with-at-least-32-chars';
+  process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN = 'one-time-bootstrap-token';
+  process.env.ONECORE_INTERNAL_SECRET = scopeSecret;
+  delete process.env.ONECORE_ADMIN_USERNAME;
+  delete process.env.ONECORE_ADMIN_PASSWORD;
+  const builder = await createBuilderServer({
+    port: 0, apiToken: 'internal-service-token', scopeSecret,
+    layoutStoragePath: join(directory, 'builder-layout.json'),
+  });
+  const main = await createMainServer({
+    port: 0, builderPort: builder.port, runtimePort: 0,
+    registry: new ModuleRegistry(), eventBus: new EventBus(),
+    apiToken: 'internal-service-token',
+    projectPlatformStoragePath: join(directory, 'main-platform.json'),
+  });
+  const base = 'http://127.0.0.1:' + main.port;
+  const origin = 'http://127.0.0.1:' + builder.port;
+  try {
+    const bootstrap = await fetch(base + '/api/auth/bootstrap', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        bootstrapToken: 'one-time-bootstrap-token',
+        username: 'owner',
+        password: 'a-different-long-password',
+      }),
+    });
+    assert.equal(bootstrap.status, 201);
+    assert.equal(bootstrap.headers.get('access-control-allow-credentials'), 'true');
+    const cookie = bootstrap.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(cookie);
+
+    const createProject = await fetch(base + '/api/projects', {
+      method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Scoped Builder Project' }),
+    });
+    assert.equal(createProject.status, 201);
+    const project = (await createProject.json() as { project: { id: string } }).project;
+
+    const context = await fetch(base + '/api/projects/' + project.id + '/builder-context', {
+      headers: { cookie: cookie! },
+    });
+    assert.equal(context.status, 200);
+    const contextBody = await context.json() as { builder: { accepted: boolean; scope: { userId: string; projectId: string; role: string } } };
+    assert.equal(contextBody.builder.accepted, true);
+    assert.equal(contextBody.builder.scope.projectId, project.id);
+    assert.equal(contextBody.builder.scope.role, 'owner');
+
+    const denied = await fetch(base + '/api/projects/' + project.id + '/builder-context');
+    assert.equal(denied.status, 404);
+  } finally {
+    await main.close();
+    await builder.close();
+    await rm(directory, { recursive: true, force: true });
+    if (previous.bootstrap === undefined) delete process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN;
+    else process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN = previous.bootstrap;
+    if (previous.internal === undefined) delete process.env.ONECORE_INTERNAL_SECRET;
+    else process.env.ONECORE_INTERNAL_SECRET = previous.internal;
+    if (previous.username === undefined) delete process.env.ONECORE_ADMIN_USERNAME;
+    else process.env.ONECORE_ADMIN_USERNAME = previous.username;
+    if (previous.password === undefined) delete process.env.ONECORE_ADMIN_PASSWORD;
+    else process.env.ONECORE_ADMIN_PASSWORD = previous.password;
   }
 });
