@@ -23,38 +23,44 @@ export function homeHtml(options: HomePageOptions): string {
 <style>
   :root {
     color-scheme: light;
-    --bg: #f6f8fa;
+    --bg: #f5f8fb;
     --surface: #ffffff;
-    --surface-subtle: #eef2f6;
-    --border: #dfe5ec;
-    --border-strong: #c8d1dc;
-    --text: #111827;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --accent: #2563eb;
-    --accent-hover: #1d4ed8;
-    --accent-soft: #eff6ff;
-    --ok: #16a34a;
-    --warn: #d97706;
-    --err: #dc2626;
+    --surface-subtle: #eff7f7;
+    --border: #dce8eb;
+    --border-strong: #c8d9df;
+    --text: #1d2b3a;
+    --text-secondary: #536b77;
+    --text-muted: #7a909a;
+    --accent: #7187e8;
+    --accent-hover: #5f73d2;
+    --accent-soft: #eef0ff;
+    --ok: #269f83;
+    --warn: #b87936;
+    --err: #cf6477;
+
+    --accent-teal: #68c9bd;
+    --accent-violet: #a78be8;
+    --brand-gradient: linear-gradient(118deg, #72cfc2 0%, #8298ed 52%, #ad8de8 100%);
+    --brand-gradient-soft: linear-gradient(118deg, rgba(114,207,194,.17), rgba(130,152,237,.14) 52%, rgba(173,141,232,.16));
+    --shadow-soft: 0 12px 34px rgba(72, 105, 132, .09);
   }
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b1117;
-    --surface: #131b24;
-    --surface-subtle: #1a2430;
-    --border: #243040;
-    --border-strong: #324256;
-    --text: #e6edf5;
-    --text-secondary: #b0becf;
-    --text-muted: #7b8ca1;
-    --accent: #3b82f6;
-    --accent-hover: #60a5fa;
-    --accent-soft: rgba(59, 130, 246, 0.14);
-    --ok: #22c55e;
-    --warn: #f59e0b;
-    --err: #f87171;
+    --bg: #111825;
+    --surface: #172232;
+    --surface-subtle: #1d2d3d;
+    --border: #2b3e50;
+    --border-strong: #40566b;
+    --text: #eaf0f8;
+    --text-secondary: #c2d0de;
+    --text-muted: #8da1b3;
+    --accent: #9eafff;
+    --accent-hover: #b6c1ff;
+    --accent-soft: rgba(143, 151, 240, 0.16);
+    --ok: #65d8bf;
+    --warn: #e5bf7c;
+    --err: #f18a9a;
   }
 
   * {
@@ -594,6 +600,16 @@ export function homeHtml(options: HomePageOptions): string {
       width: 100%;
     }
   }
+
+  body { background: radial-gradient(ellipse at 8% 0%, rgba(112, 207, 194, .15), transparent 34%), radial-gradient(ellipse at 92% 8%, rgba(167, 139, 232, .13), transparent 32%), var(--bg); }
+  .topbar { background: rgba(255,255,255,.78); backdrop-filter: blur(18px); }
+  .workspace-card, .infra-panel { box-shadow: var(--shadow-soft); border-color: rgba(190, 211, 218, .78); }
+  .workspace-card:hover { border-color: rgba(113,135,232,.48); box-shadow: 0 16px 38px rgba(88, 112, 160, .13); }
+  .btn-primary { background: var(--brand-gradient); border-color: transparent; box-shadow: 0 7px 18px rgba(117, 143, 218, .2); }
+  .btn-primary:hover { filter: saturate(1.08) brightness(.98); }
+  .btn-secondary { background: rgba(255,255,255,.82); }
+  .card-icon, .status-square.ok { background: var(--brand-gradient-soft); }
+
 </style>
 </head>
 <body>
