@@ -52,15 +52,63 @@
       </header>
       <div class="resize-handle horizontal" data-resize="top" role="separator" aria-label="Изменить высоту верхней панели" aria-orientation="horizontal" tabindex="0"></div>
       <section class="panel center-panel" id="center-panel">
-        <div class="studio-mode-tabs" role="tablist" aria-label="Режим конструктора">
-          <button id="mode-tab-builder" class="studio-mode-tab active" type="button" role="tab">Конструктор проекта</button>
-          <button id="mode-tab-chat-ui" class="studio-mode-tab" type="button" role="tab">Конструктор интерфейса чата (/chat)</button>
+        <div class="studio-mode-tabs" role="tablist" aria-label="Режим работы OneCore Studio">
+          <button id="mode-tab-chat-ui" class="studio-mode-tab active" type="button" role="tab">1. Редактор OneCoreAI-M</button>
+          <button id="mode-tab-builder" class="studio-mode-tab" type="button" role="tab">2. Проекты Studio (создать / подключить)</button>
         </div>
 
-        <div id="builder-mode-view">
-          <div id="editor-empty" class="center-placeholder"><span class="center-symbol">＋</span><strong>Выберите элемент структуры</strong><span>Создайте проект или выберите существующий</span></div>
+        <div id="builder-mode-view" class="proj-mode-view" hidden>
+          <div class="editor-heading">
+            <div>
+              <div class="eyebrow">РЕЖИМ 2 · ВНЕШНИЕ И ПОЛЬЗОВАТЕЛЬСКИЕ ПРОЕКТЫ</div>
+              <h1>Проекты Studio</h1>
+              <p class="entity-id">Создавайте новые проекты или подключайте существующие проекты, созданные в OneCore Studio, для визуального редактирования.</p>
+            </div>
+            <div class="tuner-head-actions">
+              <button id="proj-hub-refresh" class="quiet-button" type="button">Обновить список</button>
+              <button id="proj-disconnect-btn" class="quiet-button" type="button" hidden>Отключиться от проекта</button>
+            </div>
+          </div>
+
+          <div id="proj-hub-status" class="tuner-status" hidden></div>
+
+          <div id="proj-hub-grid" class="proj-hub-grid">
+            <div class="tuner-card">
+              <div class="eyebrow">СОЗДАТЬ НОВЫЙ ПРОЕКТ</div>
+              <label class="tuner-field"><span>Название проекта</span><input id="proj-new-name" type="text" placeholder="Например: Личный кабинет или Витрина" /></label>
+              <label class="tuner-check"><input id="proj-new-scaffold" type="checkbox" checked /> <span>Сформировать стартовую главную страницу</span></label>
+              <button id="proj-hub-create-btn" class="primary-button" type="button">Создать и открыть в редакторе</button>
+            </div>
+            <div class="tuner-card">
+              <div class="eyebrow">ПОДКЛЮЧИТЬ СУЩЕСТВУЮЩИЙ ПРОЕКТ ПО ID</div>
+              <label class="tuner-field"><span>Идентификатор проекта (projectId)</span><input id="proj-connect-id" type="text" placeholder="Вставьте ID проекта, созданного в Studio…" /></label>
+              <button id="proj-hub-connect-btn" class="quiet-button" type="button">Подключить и редактировать</button>
+            </div>
+          </div>
+
+          <div id="proj-hub-list-card" class="tuner-card">
+            <div class="struct-tree-head">
+              <span class="eyebrow">ДОСТУПНЫЕ ПРОЕКТЫ В ХРАНИЛИЩЕ STUDIO</span>
+              <span id="proj-hub-count" class="entity-id">0 проектов</span>
+            </div>
+            <div id="proj-hub-list" class="proj-hub-list"></div>
+          </div>
+
+          <div id="proj-inline-add-box" class="tuner-card" hidden>
+            <div class="eyebrow">НОВЫЙ ЭЛЕМЕНТ СТРУКТУРЫ</div>
+            <div class="tuner-row-2">
+              <label class="tuner-field"><span>Название элемента</span><input id="proj-add-title" type="text" placeholder="Например: Первый экран" /></label>
+              <label class="tuner-field"><span>Тип / роль</span><input id="proj-add-type" type="text" value="page" /></label>
+            </div>
+            <div class="tuner-head-actions">
+              <button id="proj-add-confirm" class="primary-button" type="button">Создать элемент</button>
+              <button id="proj-add-cancel" class="quiet-button" type="button">Отмена</button>
+            </div>
+          </div>
+
+          <div id="editor-empty" class="center-placeholder" hidden><span class="center-symbol">＋</span><strong>Проект подключён — выберите элемент в левой панели</strong><span>Или нажмите «＋ Добавить элемент» для создания новой сущности.</span></div>
           <div id="element-editor" class="element-editor" hidden>
-            <div class="editor-heading"><div><div class="eyebrow">РЕДАКТОР СУЩНОСТИ</div><h1 id="editor-title">Элемент</h1><p id="editor-id" class="entity-id"></p></div><button id="delete-placement" class="danger-button" type="button">Удалить размещение</button></div>
+            <div class="editor-heading"><div><div class="eyebrow">РЕДАКТОР СУЩНОСТИ ПРОЕКТА</div><h1 id="editor-title">Элемент</h1><p id="editor-id" class="entity-id"></p></div><button id="delete-placement" class="danger-button" type="button">Удалить размещение</button></div>
             <div class="editor-fields">
               <label>Название<input id="entity-title" type="text" /></label>
               <label>Роль / тип<input id="entity-type" type="text" /></label>
@@ -74,11 +122,11 @@
           </div>
         </div>
 
-        <div id="chat-ui-mode-view" class="chat-tuner" hidden>
+        <div id="chat-ui-mode-view" class="chat-tuner">
           <div class="editor-heading">
             <div>
-              <div class="eyebrow">МОДУЛЬНО-БЛОЧНЫЙ КОНСТРУКТОР</div>
-              <h1>Интерфейс чата (/chat)</h1>
+              <div class="eyebrow">РЕЖИМ 1 · РЕДАКТОР ПЛАТФОРМЫ ONECOREAI-M</div>
+              <h1>OneCoreAI-M — Интерфейс чата (/chat)</h1>
               <p class="entity-id">Постоянные ID сущностей, произвольная вложенность, обязательность страниц у конечных ветвей и мгновенная синхронизация с /chat.</p>
             </div>
             <div class="tuner-head-actions">

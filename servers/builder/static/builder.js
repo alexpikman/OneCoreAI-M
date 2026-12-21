@@ -105,6 +105,115 @@
       renderTree(); showEmpty(); status('Сессия завершена');
     }
   }
+  function setProjHubStatus(text, kind = '') {
+    const el = document.getElementById('proj-hub-status');
+    if (!el) return;
+    if (!text) { el.hidden = true; el.textContent = ''; el.className = 'tuner-status'; return; }
+    el.hidden = false;
+    el.textContent = text;
+    el.className = 'tuner-status' + (kind ? ' ' + kind : '');
+  }
+  function renderProjectHub() {
+    const list = document.getElementById('proj-hub-list');
+    const count = document.getElementById('proj-hub-count');
+    const disconnectBtn = document.getElementById('proj-disconnect-btn');
+    if (disconnectBtn) disconnectBtn.hidden = !selectedProjectId;
+    if (count) count.textContent = projects.length + ' проектов';
+    if (!list) return;
+    list.replaceChildren();
+    if (projects.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'rel-empty';
+      empty.textContent = 'Проектов пока нет. Создайте новый проект выше или подключите существующий по ID.';
+      list.append(empty);
+      return;
+    }
+    for (const project of projects) {
+      const row = document.createElement('div');
+      row.className = 'proj-hub-item' + (project.id === selectedProjectId ? ' active' : '');
+      const meta = document.createElement('div');
+      meta.className = 'proj-hub-meta';
+      const title = document.createElement('span');
+      title.className = 'proj-hub-name';
+      title.textContent = project.name || project.id;
+      const idCode = document.createElement('code');
+      idCode.className = 'struct-id-badge';
+      idCode.textContent = project.id;
+      meta.append(title, idCode);
+
+      const actions = document.createElement('div');
+      actions.className = 'tuner-head-actions';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'quiet-button';
+      copyBtn.textContent = 'Копировать ID';
+      copyBtn.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(project.id); } catch {
+          const ta = document.createElement('textarea');
+          ta.value = project.id;
+          document.body.append(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        setProjHubStatus('ID проекта скопирован: ' + project.id, 'good');
+      });
+      const home = document.createElement('a');
+      home.className = 'quiet-button';
+      home.setAttribute('href', mainBaseUrl + '/project/' + encodeURIComponent(project.id));
+      home.setAttribute('target', '_blank');
+      home.setAttribute('rel', 'noopener');
+      home.textContent = 'Главная ↗';
+      const connectBtn = document.createElement('button');
+      connectBtn.type = 'button';
+      connectBtn.className = project.id === selectedProjectId ? 'quiet-button' : 'primary-button';
+      connectBtn.textContent = project.id === selectedProjectId ? 'Подключён' : 'Подключить и редактировать';
+      connectBtn.addEventListener('click', () => void connectToProject(project.id));
+      actions.append(copyBtn, home, connectBtn);
+      row.append(meta, actions);
+      list.append(row);
+    }
+  }
+  async function connectToProject(projectId) {
+    const clean = (projectId || '').trim();
+    if (!clean) {
+      setProjHubStatus('Укажите ID проекта для подключения', 'bad');
+      return;
+    }
+    setProjHubStatus('Подключение к проекту ' + clean + '…');
+    try {
+      const data = await mainApi('/projects');
+      projects = data.projects || [];
+      const found = projects.find(p => p.id === clean);
+      if (!found) {
+        setProjHubStatus('Проект с ID "' + clean + '" не найден в хранилище Studio', 'bad');
+        return;
+      }
+      selectedProjectId = found.id;
+      selectedPlacementId = '';
+      projectSelect.value = selectedProjectId;
+      await loadStructure(selectedProjectId);
+      renderProjectHub();
+      setProjHubStatus('Подключён проект: ' + (found.name || found.id), 'good');
+      status('Подключён проект Studio: ' + (found.name || found.id), 'good');
+    } catch (error) {
+      setProjHubStatus('Ошибка подключения: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+  function disconnectProject() {
+    selectedProjectId = '';
+    selectedPlacementId = '';
+    entities = [];
+    placements = [];
+    projectSelect.value = '';
+    const addBox = document.getElementById('proj-inline-add-box');
+    if (addBox) addBox.hidden = true;
+    updateProjectHomeLink();
+    renderTree();
+    showEmpty();
+    renderProjectHub();
+    setProjHubStatus('Проект отключён. Выберите другой проект или создайте новый.');
+  }
   async function loadProjects() {
     const data = await mainApi('/projects');
     projects = data.projects || [];
@@ -113,6 +222,7 @@
     if (selectedProjectId && projects.some(item => item.id === selectedProjectId)) projectSelect.value = selectedProjectId;
     else { selectedProjectId = ''; entities = []; placements = []; }
     updateProjectHomeLink();
+    renderProjectHub();
     if (selectedProjectId) await loadStructure(selectedProjectId);
     else { renderTree(); showEmpty(); }
   }
@@ -187,7 +297,7 @@
   }
   function showEmpty() {
     selectedPlacementId = '';
-    document.getElementById('editor-empty').hidden = false;
+    document.getElementById('editor-empty').hidden = !selectedProjectId;
     document.getElementById('element-editor').hidden = true;
     document.getElementById('properties-content').textContent = 'Выберите элемент, чтобы увидеть его идентификаторы и параметры.';
     renderTree();
@@ -225,40 +335,91 @@
       row.append(key, val); props.append(row);
     }
   }
-  async function createProject() {
-    const name = window.prompt('Название проекта');
-    if (!name || !name.trim()) return;
+  let pendingDeletePlacement = false;
+  let pendingDeletePlacementTimer = null;
+  let pendingScaffoldForce = false;
+  let pendingScaffoldTimer = null;
+
+  async function createProjectFromHub() {
+    const nameInput = document.getElementById('proj-new-name');
+    const scaffoldChk = document.getElementById('proj-new-scaffold');
+    const name = (nameInput?.value || '').trim();
+    if (!name) {
+      switchStudioTab('builder');
+      nameInput?.focus();
+      setProjHubStatus('Введите название нового проекта', 'bad');
+      return;
+    }
+    const scaffoldHomeFlag = scaffoldChk ? Boolean(scaffoldChk.checked) : true;
+    setProjHubStatus('Создание проекта…');
     try {
-      const result = await mainApi('/projects', { method: 'POST', body: JSON.stringify({ name: name.trim(), scaffoldHome: true }) });
+      const result = await mainApi('/projects', { method: 'POST', body: JSON.stringify({ name, scaffoldHome: scaffoldHomeFlag }) });
+      if (nameInput) nameInput.value = '';
       selectedProjectId = result.project.id;
-      await loadProjects(); projectSelect.value = selectedProjectId;
-      status('Проект и главная страница созданы в Main', 'good');
-    } catch (error) { status(error.message || 'Не удалось создать проект', 'bad'); }
+      await loadProjects();
+      projectSelect.value = selectedProjectId;
+      setProjHubStatus('Проект "' + result.project.name + '" создан и подключён (' + result.project.id + ')', 'good');
+      status('Проект создан и открыт в Studio', 'good');
+    } catch (error) {
+      setProjHubStatus('Ошибка создания: ' + (error.message || 'неизвестно'), 'bad');
+      status(error.message || 'Не удалось создать проект', 'bad');
+    }
+  }
+  async function createProject() {
+    switchStudioTab('builder');
+    const nameInput = document.getElementById('proj-new-name');
+    if (nameInput) { nameInput.focus(); setProjHubStatus('Введите название проекта и нажмите «Создать и открыть в редакторе».'); }
   }
   async function scaffoldHome() {
     if (!selectedProjectId) return;
+    const btn = document.getElementById('scaffold-home');
     const force = placements.length > 0;
-    if (force && !window.confirm('В проекте уже есть размещения. Добавить стартовые блоки главной страницы с переходом в Studio?')) return;
+    if (force && !pendingScaffoldForce) {
+      pendingScaffoldForce = true;
+      if (btn) btn.textContent = 'Подтвердить добавление?';
+      clearTimeout(pendingScaffoldTimer);
+      pendingScaffoldTimer = setTimeout(() => {
+        pendingScaffoldForce = false;
+        if (btn) btn.textContent = 'Сформировать главную';
+      }, 4500);
+      return;
+    }
+    pendingScaffoldForce = false;
+    clearTimeout(pendingScaffoldTimer);
+    if (btn) btn.textContent = 'Сформировать главную';
     try {
       await mainApi(projectPath('/scaffold-home'), { method: 'POST', body: JSON.stringify({ force }) });
       await loadStructure(selectedProjectId);
+      setProjHubStatus('Главная страница проекта сформирована', 'good');
       status('Главная страница проекта сформирована', 'good');
     } catch (error) { status(error.message || 'Не удалось сформировать главную страницу', 'bad'); }
   }
-  async function createElement() {
+  function createElement() {
     if (!selectedProjectId) return;
-    const title = window.prompt('Название элемента');
-    if (!title || !title.trim()) return;
-    const type = window.prompt('Тип / роль элемента', 'page') || 'page';
+    switchStudioTab('builder');
+    const box = document.getElementById('proj-inline-add-box');
+    if (box) { box.hidden = false; document.getElementById('proj-add-title')?.focus(); }
+  }
+  async function confirmCreateElement() {
+    if (!selectedProjectId) return;
+    const titleEl = document.getElementById('proj-add-title');
+    const typeEl = document.getElementById('proj-add-type');
+    const title = (titleEl?.value || '').trim();
+    const type = (typeEl?.value || 'page').trim() || 'page';
+    if (!title) { setProjHubStatus('Введите название элемента', 'bad'); return; }
     try {
-      const entityResult = await mainApi(projectPath('/entities'), { method: 'POST', body: JSON.stringify({ type, data: { title: title.trim(), role: type }, configuration: {} }) });
+      const entityResult = await mainApi(projectPath('/entities'), { method: 'POST', body: JSON.stringify({ type, data: { title, role: type }, configuration: {} }) });
       const parentId = selectedPlacementId || null;
       await mainApi(projectPath('/placements'), { method: 'POST', body: JSON.stringify({ entityId: entityResult.entity.id, parentId, region: parentId ? (placements.find(item => item.id === parentId)?.region || 'center') : 'center', position: placements.filter(item => item.parentId === parentId).length }) });
+      if (titleEl) titleEl.value = '';
+      const box = document.getElementById('proj-inline-add-box');
+      if (box) box.hidden = true;
       await loadStructure(selectedProjectId);
       const created = placements.find(item => item.entityId === entityResult.entity.id);
       if (created) selectPlacement(created.id);
+      setProjHubStatus('Элемент "' + title + '" создан', 'good');
       status('Элемент создан', 'good');
-    } catch (error) { status(error.message || 'Не удалось создать элемент', 'bad'); }
+    } catch (error) { setProjHubStatus('Ошибка создания элемента: ' + (error.message || 'неизвестно'), 'bad'); }
   }
   async function saveEntity() {
     const placement = placements.find(item => item.id === selectedPlacementId);
@@ -281,7 +442,21 @@
   }
   async function deletePlacement() {
     const placement = placements.find(item => item.id === selectedPlacementId);
-    if (!placement || !window.confirm('Удалить это размещение? Сама сущность останется, если используется ещё где-либо.')) return;
+    if (!placement) return;
+    const btn = document.getElementById('delete-placement');
+    if (!pendingDeletePlacement) {
+      pendingDeletePlacement = true;
+      if (btn) btn.textContent = 'Точно удалить?';
+      clearTimeout(pendingDeletePlacementTimer);
+      pendingDeletePlacementTimer = setTimeout(() => {
+        pendingDeletePlacement = false;
+        if (btn) btn.textContent = 'Удалить размещение';
+      }, 4500);
+      return;
+    }
+    pendingDeletePlacement = false;
+    clearTimeout(pendingDeletePlacementTimer);
+    if (btn) btn.textContent = 'Удалить размещение';
     try {
       await mainApi(projectPath('/placements/' + placement.id), { method: 'DELETE' });
       const stillUsed = placements.some(item => item.id !== placement.id && item.entityId === placement.entityId);
@@ -1326,9 +1501,19 @@
     el.addEventListener('change', readChatUiControls);
   });
 
-  if (new URLSearchParams(location.search).get('tab') === 'chat-ui') {
-    switchStudioTab('chat-ui');
-  }
+  document.getElementById('proj-hub-create-btn')?.addEventListener('click', () => void createProjectFromHub());
+  document.getElementById('proj-hub-connect-btn')?.addEventListener('click', () => void connectToProject(document.getElementById('proj-connect-id')?.value || ''));
+  document.getElementById('proj-hub-refresh')?.addEventListener('click', () => void loadProjects());
+  document.getElementById('proj-disconnect-btn')?.addEventListener('click', disconnectProject);
+  document.getElementById('proj-add-confirm')?.addEventListener('click', () => void confirmCreateElement());
+  document.getElementById('proj-add-cancel')?.addEventListener('click', () => {
+    const box = document.getElementById('proj-inline-add-box');
+    if (box) box.hidden = true;
+  });
+
+  const urlParams = new URLSearchParams(location.search);
+  const startInProjects = Boolean(urlParams.get('projectId')) || urlParams.get('mode') === 'projects';
+  switchStudioTab(startInProjects ? 'builder' : 'chat-ui');
 
   applyLayout();
   loadAuth();
