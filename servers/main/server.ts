@@ -48,6 +48,7 @@ import { diagnosticsHtml } from './diagnostics.js';
 import { createSseHub } from './sse.js';
 import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
+import { MainProjectPlatform } from './project-platform.js';
 import type { ModuleService } from './topology.js';
 
 export interface MainServerOptions {
@@ -76,6 +77,7 @@ export interface MainServerOptions {
   configProvider?: ConfigProvider;
   stateStore?: StateStore;
   getPreviewTelemetry?: () => ProcessTelemetrySnapshot | null;
+  projectPlatformStoragePath?: string;
 }
 
 interface ContourStatus {
@@ -463,6 +465,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const apiToken = resolveApiToken(options.apiToken);
   const uiStaticDir = resolveUiStaticDir(options.uiStaticDir);
   const sseHub = createSseHub(options.eventBus);
+  const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath);
+  projectPlatform.initialize();
   const unsubscribeComms = options.eventBus.observe((envelope) => {
     const payloadObj = typeof envelope.payload === 'object' && envelope.payload !== null
       ? envelope.payload as Record<string, unknown>
@@ -503,6 +507,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       sendJson(response, 200, { service: 'main', status: 'online' });
       return;
     }
+    if (await projectPlatform.handle(request, response)) return;
     if (!isAuthorizedRequest(request, apiToken)) {
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
       return;
@@ -1262,6 +1267,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       unsubscribeComms();
       sseHub.close();
       await server.close();
+      projectPlatform.close();
     },
   };
 }
