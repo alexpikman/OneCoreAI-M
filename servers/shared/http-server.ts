@@ -83,7 +83,9 @@ export async function startHttpServer(handler: HttpHandler, port: number, host =
 
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
+    const forceCloseTimer = setTimeout(() => server.closeAllConnections(), 5_000);
     server.close((error) => {
+      clearTimeout(forceCloseTimer);
       if (error !== undefined) reject(error);
       else resolve();
     });
