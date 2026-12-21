@@ -75,8 +75,8 @@ async function startPreviewProxy(listenPort: number, listenHost: string, targetP
 async function start(): Promise<void> {
   const configPath = process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json';
   const config = await loadBootstrapConfig(configPath);
-  const hostAddress = resolveBindHost();
-  const previewHost = process.env.PREVIEW_HOST ?? '0.0.0.0';
+  const hostAddress = resolveBindHost(process.env.ONECORE_HOST ?? '127.0.0.1');
+  const previewHost = process.env.PREVIEW_HOST ?? process.env.HOST ?? '0.0.0.0';
   const enforcePolicyOnInvoke = process.env.ENFORCE_POLICY === 'true';
   const mainPort = config.ports.mainServer; // 3101 by default (or MAIN_SERVER_PORT)
   const hubPort = config.ports.hub; // 3100 by default (or HUB_PORT)
