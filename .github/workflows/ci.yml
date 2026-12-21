@@ -82,7 +82,7 @@ jobs:
               }
               const uiRes = await fetch("http://127.0.0.1:3101/ui/");
               const uiHtml = await uiRes.text();
-              if (uiRes.status !== 200 || !uiHtml.includes('id="root"')) {
+              if (uiRes.status !== 200 || !uiHtml.includes("id=\"root\"")) {
                 throw new Error(`Expected /ui/ 200 with #root, got ${uiRes.status}`);
               }
 
