@@ -545,6 +545,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     }
     if (path === '/api/builder/layout' && (request.method === 'GET' || request.method === 'PUT')) {
       if (request.method === 'PUT' && !projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
         sendJson(response, 403, { error: 'Origin check failed' });
         return;
       }
