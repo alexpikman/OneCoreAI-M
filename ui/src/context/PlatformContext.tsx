@@ -122,7 +122,7 @@ interface PlatformContextValue {
   markAuthRequired: (message?: string) => void;
 }
 
-const THEME_KEY = 'onecore-theme';
+const THEME_KEY = 'onecore-theme-v2';
 
 function loadInitialTheme(): Theme {
   try {
