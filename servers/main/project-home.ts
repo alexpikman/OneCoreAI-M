@@ -524,14 +524,14 @@ export function projectHomeHtml(initialProjectId = ''): string {
       const themeToggle = document.getElementById('theme-toggle');
 
       try {
-        if (localStorage.getItem('onecore-theme') === 'dark') root.dataset.theme = 'dark';
+        if (localStorage.getItem('onecore-theme-v2') === 'dark') root.dataset.theme = 'dark';
       } catch {}
 
       themeToggle.addEventListener('click', () => {
         const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
         if (next === 'dark') root.dataset.theme = 'dark';
         else delete root.dataset.theme;
-        try { localStorage.setItem('onecore-theme', next); } catch {}
+        try { localStorage.setItem('onecore-theme-v2', next); } catch {}
       });
 
       let projects = [];
