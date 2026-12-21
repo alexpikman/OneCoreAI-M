@@ -411,8 +411,25 @@ export class MainProjectPlatform {
       this.locked = true;
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
-      if (code === 'EEXIST') throw new Error('Main project platform storage is already locked by another process');
-      throw error;
+      if (code !== 'EEXIST') throw error;
+      let lockPid = '';
+      try { lockPid = readFileSync(this.lockPath, 'utf8').trim(); } catch {}
+      if (/^\\d+$/.test(lockPid)) {
+        let alive = true;
+        try { process.kill(Number(lockPid), 0); }
+        catch (probeError) {
+          alive = (probeError as { code?: unknown } | null)?.code !== 'ESRCH';
+        }
+        if (!alive) {
+          try { unlinkSync(this.lockPath); } catch {}
+          const descriptor = openSync(this.lockPath, 'wx', 0o600);
+          try { writeFileSync(descriptor, String(process.pid), 'utf8'); }
+          finally { closeSync(descriptor); }
+          this.locked = true;
+          return;
+        }
+      }
+      throw new Error('Main project platform storage is already locked by another process (PID ' + (lockPid || 'unknown') + ')');
     }
   }
 }
