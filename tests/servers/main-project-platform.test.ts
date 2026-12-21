@@ -30,14 +30,6 @@ test('Main authentication, project isolation, entities, and movable placements p
   const testPort = server.port;
   const base = 'http://127.0.0.1:' + testPort;
   try {
-    const builderUi = await fetch('http://127.0.0.1:' + builder.port + '/');
-    assert.equal(builderUi.status, 200);
-    const builderHtml = await builderUi.text();
-    assert.match(builderHtml, new RegExp('name="onecore-main-port" content="' + main.port + '"'));
-    const builderScript = await (await fetch('http://127.0.0.1:' + builder.port + '/builder.js')).text();
-    assert.match(builderScript, /auth\/login/);
-    assert.doesNotMatch(builderScript, /localStorage|ONECORE_API_TOKEN/);
-
     const bootstrap = await fetch(base + '/api/auth/bootstrap', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ bootstrapToken: 'test-bootstrap-secret', username: 'admin', password: 'a-very-long-test-password' }),
@@ -225,6 +217,14 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
   const base = 'http://127.0.0.1:' + main.port;
   const origin = 'http://127.0.0.1:' + builder.port;
   try {
+    const builderUi = await fetch('http://127.0.0.1:' + builder.port + '/');
+    assert.equal(builderUi.status, 200);
+    const builderHtml = await builderUi.text();
+    assert.match(builderHtml, new RegExp('name="onecore-main-port" content="' + main.port + '"'));
+    const builderScript = await (await fetch('http://127.0.0.1:' + builder.port + '/builder.js')).text();
+    assert.match(builderScript, /auth\/login/);
+    assert.doesNotMatch(builderScript, /localStorage|ONECORE_API_TOKEN/);
+
     const bootstrap = await fetch(base + '/api/auth/bootstrap', {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
