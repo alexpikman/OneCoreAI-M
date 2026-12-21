@@ -37,6 +37,7 @@ export function tryServeBuilderUiStatic(
   pathname: string,
   response: ServerResponse,
   staticDir: string,
+  mainPort = 3101,
 ): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;
   const allowedRootFiles = new Set(['/', '/builder.js', '/builder.css']);
@@ -74,6 +75,7 @@ export function tryServeBuilderUiStatic(
   response.setHeader('x-content-type-options', 'nosniff');
   response.setHeader('cache-control', extension === '.html' ? 'no-store' : 'public, max-age=3600');
   if (method === 'HEAD') response.end();
+  else if (relativePath === 'index.html') response.end(readFileSync(target, 'utf8').replaceAll('__ONECORE_MAIN_PORT__', String(mainPort)));
   else response.end(readFileSync(target));
   return true;
 }
