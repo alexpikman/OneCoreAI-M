@@ -5,14 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#111827" />
   <meta name="onecore-main-port" content="__ONECORE_MAIN_PORT__" />
-  <title>OneCore Builder</title>
+  <title>OneCore Studio</title>
   <link rel="stylesheet" href="/builder.css" />
 </head>
 <body>
   <main class="workspace" id="workspace">
-    <aside class="panel side-panel" id="left-panel" aria-label="Левая панель">
-      <div class="panel-heading"><span class="panel-mark"></span>Левая панель</div>
-      <p class="panel-note">Область структуры</p>
+    <aside class="panel side-panel" id="left-panel" aria-label="Структура проекта">
+      <div class="panel-heading"><span class="panel-mark"></span>Проект</div>
+      <div class="project-controls">
+        <select id="project-select" aria-label="Выбрать проект"><option value="">Загрузка проектов…</option></select>
+        <button id="create-project" class="quiet-button" type="button">＋ Новый проект</button>
+      </div>
+      <div class="tree-heading">СТРУКТУРА</div>
+      <div id="structure-tree" class="structure-tree"><p class="panel-note">Войдите в Main и выберите проект.</p></div>
+      <button id="create-element" class="primary-button" type="button" disabled>＋ Добавить элемент</button>
     </aside>
     <div class="resize-handle vertical" data-resize="left" role="separator" aria-label="Изменить ширину левой панели" aria-orientation="vertical" tabindex="0"></div>
     <section class="center-column" aria-label="Центральная рабочая область">
@@ -20,7 +26,7 @@
         <div class="topbar">
           <div class="brand">
             <span class="brand-mark">O</span>
-            <div><strong>OneCore Builder</strong><small>Рабочая область</small></div>
+            <div><strong>OneCore Studio</strong><small>Универсальный конструктор</small></div>
           </div>
           <div class="dimension-settings" aria-label="Настройки размеров панелей">
             <label>Левая <input id="left-width" type="number" min="160" max="640" step="1" /> <span>px</span></label>
@@ -36,22 +42,36 @@
             <button id="reset-layout" type="button" class="quiet-button">Сбросить</button>
           </div>
         </div>
-        <div class="status-line"><span id="save-indicator" class="status-dot"></span><span id="save-status">Загрузка раскладки…</span></div>
+        <div class="status-line"><span id="save-indicator" class="status-dot"></span><span id="save-status">Подключение к Main…</span></div>
       </header>
       <div class="resize-handle horizontal" data-resize="top" role="separator" aria-label="Изменить высоту верхней панели" aria-orientation="horizontal" tabindex="0"></div>
       <section class="panel center-panel" id="center-panel">
-        <div class="center-placeholder"><span class="center-symbol">+</span><strong>Центральная панель</strong><span>Основная рабочая область Builder</span></div>
+        <div id="editor-empty" class="center-placeholder"><span class="center-symbol">＋</span><strong>Выберите элемент структуры</strong><span>Создайте проект или выберите существующий</span></div>
+        <div id="element-editor" class="element-editor" hidden>
+          <div class="editor-heading"><div><div class="eyebrow">РЕДАКТОР СУЩНОСТИ</div><h1 id="editor-title">Элемент</h1><p id="editor-id" class="entity-id"></p></div><button id="delete-placement" class="danger-button" type="button">Удалить размещение</button></div>
+          <div class="editor-fields">
+            <label>Название<input id="entity-title" type="text" /></label>
+            <label>Роль / тип<input id="entity-type" type="text" /></label>
+            <label>Область размещения<select id="entity-region"><option value="left">Левая панель</option><option value="center">Центральная</option><option value="right">Правая панель</option><option value="top">Верхняя</option><option value="bottom">Нижняя</option></select></label>
+            <label>Родительское размещение<select id="entity-parent"><option value="">Корневой элемент</option></select></label>
+            <label class="wide">Данные сущности (JSON)<textarea id="entity-data" rows="6" spellcheck="false"></textarea></label>
+            <label class="wide">Конфигурация (JSON)<textarea id="entity-config" rows="6" spellcheck="false"></textarea></label>
+            <label class="wide">Переопределения размещения (JSON)<textarea id="placement-overrides" rows="4" spellcheck="false"></textarea></label>
+          </div>
+          <div class="editor-actions"><button id="save-entity" class="primary-button" type="button">Сохранить изменения</button><span id="entity-save-status"></span></div>
+        </div>
       </section>
       <div class="resize-handle horizontal" data-resize="bottom" role="separator" aria-label="Изменить высоту нижней панели" aria-orientation="horizontal" tabindex="0"></div>
       <footer class="panel bottom-panel" id="bottom-panel">
-        <div class="panel-heading"><span class="panel-mark"></span>Нижняя панель</div>
-        <p class="panel-note">Область инструментов и состояния</p>
+        <div class="panel-heading"><span class="panel-mark"></span>Состояние и операции</div>
+        <p id="workspace-info" class="panel-note">Структура проекта будет загружена из единого хранилища Main.</p>
+        <div id="operation-log" class="operation-log" aria-live="polite"></div>
       </footer>
     </section>
     <div class="resize-handle vertical" data-resize="right" role="separator" aria-label="Изменить ширину правой панели" aria-orientation="vertical" tabindex="0"></div>
-    <aside class="panel side-panel" id="right-panel" aria-label="Правая панель">
-      <div class="panel-heading"><span class="panel-mark"></span>Правая панель</div>
-      <p class="panel-note">Область свойств</p>
+    <aside class="panel side-panel properties-panel" id="right-panel" aria-label="Свойства элемента">
+      <div class="panel-heading"><span class="panel-mark"></span>Свойства</div>
+      <div id="properties-content" class="properties-content"><p class="panel-note">Выберите элемент, чтобы увидеть его идентификаторы и параметры.</p></div>
     </aside>
   </main>
   <script src="/builder.js" defer></script>
