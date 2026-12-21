@@ -7,11 +7,12 @@ import { dirname, resolve } from 'node:path';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manager = resolve(root, 'scripts/services.mjs');
 
-function run(args) {
+function run(args, env = process.env) {
   return execFileSync(process.execPath, [manager, ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 10_000,
+    env,
   });
 }
 
@@ -30,6 +31,13 @@ test('service manager exposes machine-readable process status', () => {
     assert.ok(Number.isInteger(service.port));
     assert.equal(typeof service.managed, 'boolean');
   }
+});
+
+test('service manager rejects port 3000 before probing the Preview Proxy', () => {
+  assert.throws(
+    () => run(['status', '--json'], { ...process.env, PREVIEW_PORT: '3000' }),
+    /PREVIEW_PORT cannot use port 3000/,
+  );
 });
 
 test('service manager exposes machine-readable logs', () => {
