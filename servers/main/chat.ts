@@ -1073,6 +1073,34 @@ export function chatPageHtml(): string {
     .composer-outer { padding: 8px 10px 10px; }
     .msg-user { max-width: 90%; }
   }
+  /* §19–§25 Contract List Block */
+  .clb-root { display: flex; flex-direction: column; gap: 10px; }
+  .clb-header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--canvas); }
+  .clb-search { flex: 1; min-width: 150px; height: 30px; border: 1px solid var(--border); border-radius: 7px; padding: 0 9px; font-size: 12px; background: var(--surface); color: var(--text); }
+  .clb-filter { height: 30px; border: 1px solid var(--border); border-radius: 7px; padding: 0 8px; font-size: 11.5px; background: var(--surface); color: var(--text); }
+  .clb-cards { display: flex; flex-direction: column; gap: 8px; }
+  .clb-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+  .clb-card-main { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 210px; }
+  .clb-icon { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: var(--canvas); display: grid; place-items: center; font-size: 16px; flex-shrink: 0; }
+  .clb-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+  .clb-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .clb-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .clb-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+  .clb-meta { font-size: 11px; color: var(--text-muted); }
+  .clb-chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+  .clb-chip { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--canvas); color: var(--text-secondary); }
+  .clb-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+  .clb-chip.warn { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+  .clb-chip.err { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .clb-progress { width: 100%; max-width: 220px; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 4px; }
+  .clb-progress-bar { height: 100%; background: var(--accent); border-radius: 999px; }
+  .clb-side { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .clb-toggle { border: 1px solid var(--border); background: var(--canvas); color: var(--text-secondary); border-radius: 999px; padding: 3px 9px; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+  .clb-toggle.on { background: #dcfce7; border-color: #86efac; color: #166534; }
+  .clb-modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.4); display: grid; place-items: center; z-index: 95; padding: 16px; }
+  .clb-modal { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .clb-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .clb-form { display: flex; flex-direction: column; gap: 8px; }
 </style>
 </head>
 <body>
@@ -2253,15 +2281,222 @@ export function chatPageHtml(): string {
     }
     if (kind === 'list') {
       const card = el('div', { className: 'cp-block-card' });
-      card.append(el('strong', { textContent: blk.name }));
+      const headRow = el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;' });
+      headRow.append(el('strong', { textContent: blk.name }));
+      const studioLink = el('a', { className: 'compact-btn', textContent: 'Контракт списка ↗' });
+      studioLink.setAttribute('href', '/studio/?tab=chat-ui&subtab=lists');
+      headRow.append(studioLink);
+      card.append(headRow);
       appendBlockMeta(card, blk);
       if (desc) card.append(el('div', { className: 'cp-sub', textContent: desc }));
-      const ul = el('ul', { className: 'cp-block-list' });
-      const items = Array.isArray(blk.items) && blk.items.length > 0 ? blk.items : (text ? text.split('\\n') : []);
-      for (const item of items) {
-        if (item.trim()) ul.append(el('li', { textContent: item.trim() }));
-      }
-      card.append(ul);
+      const host = el('div', { className: 'clb-root' });
+      card.append(host);
+
+      const fallbackList = () => {
+        host.replaceChildren();
+        const ul = el('ul', { className: 'cp-block-list' });
+        const items = Array.isArray(blk.items) && blk.items.length > 0 ? blk.items : (text ? text.split('\\n') : []);
+        for (const item of items) {
+          if (item.trim()) ul.append(el('li', { textContent: item.trim() }));
+        }
+        host.append(ul);
+      };
+
+      const filterState = { search: '', filter1: '', filter2: '' };
+      let armedDeleteId = null;
+
+      const toneClass = (v) => {
+        const s = String(v || '').toLowerCase();
+        if (s.includes('ошиб') || s.includes('error')) return ' err';
+        if (s.includes('отключ') || s.includes('вниман') || s.includes('warn')) return ' warn';
+        if (s.includes('актив') || s.includes('норм') || s.includes('работ')) return ' ok';
+        return '';
+      };
+
+      const openModal = (bundle, item) => {
+        const cfg = bundle.config;
+        const bg = el('div', { className: 'clb-modal-bg' });
+        const modal = el('div', { className: 'clb-modal' });
+        const closeBtn = el('button', { type: 'button', className: 'btn-soft', textContent: '✕' });
+        closeBtn.addEventListener('click', () => bg.remove());
+        modal.append(el('div', { className: 'clb-modal-head' }, [
+          el('strong', { textContent: item ? (cfg.form?.editTitle || 'Редактирование записи') : (cfg.form?.createTitle || 'Новая запись') }),
+          closeBtn,
+        ]));
+        const form = el('form', { className: 'clb-form' });
+        const field = (label, input) => el('div', { className: 'field' }, [el('label', { textContent: label }), input]);
+        const fTitle = el('input', { type: 'text', value: item?.title || '' });
+        fTitle.required = true;
+        const fIcon = el('input', { type: 'text', value: item?.icon || '•' });
+        const fDesc = el('textarea', { rows: '2' }); fDesc.value = item?.description || '';
+        const fCat = el('input', { type: 'text', value: item?.category || '' });
+        const fStatus = el('input', { type: 'text', value: item?.status || 'Активен' });
+        const fMeta = el('input', { type: 'text', value: item?.metadata || '' });
+        const fBadge = el('input', { type: 'text', value: item?.badge || '' });
+        const fToggle = el('input', { type: 'checkbox' }); fToggle.checked = item ? Boolean(item.toggle) : true;
+        const errNote = el('div', { className: 'cp-sub', style: 'color:var(--err);' });
+        const submitBtn = el('button', { type: 'submit', className: 'btn-soft primary', textContent: 'Сохранить' });
+        const cancelBtn = el('button', { type: 'button', className: 'btn-soft', textContent: 'Отмена' });
+        cancelBtn.addEventListener('click', () => bg.remove());
+        form.append(
+          el('div', { className: 'field-row' }, [field('Наименование *', fTitle), field('Иконка', fIcon)]),
+          field('Описание', fDesc),
+          el('div', { className: 'field-row' }, [field('Категория / тип', fCat), field('Статус', fStatus)]),
+          el('div', { className: 'field-row' }, [field('Доп. сведения', fMeta), field('Метка', fBadge)]),
+          el('label', { className: 'toggle-row' }, [el('span', { textContent: 'Включено (ON/OFF)' }), fToggle]),
+          errNote,
+          el('div', { style: 'display:flex;justify-content:flex-end;gap:8px;' }, [cancelBtn, submitBtn]),
+        );
+        form.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          errNote.textContent = '';
+          const payload = {
+            title: fTitle.value,
+            icon: fIcon.value,
+            description: fDesc.value,
+            category: fCat.value,
+            status: fStatus.value,
+            metadata: fMeta.value,
+            badge: fBadge.value,
+            toggle: fToggle.checked,
+          };
+          const endpoint = item
+            ? '/api/lists/' + encodeURIComponent(cfg.id) + '/items/' + encodeURIComponent(item.id)
+            : '/api/lists/' + encodeURIComponent(cfg.id) + '/items';
+          const res = await fetch(endpoint, {
+            method: item ? 'PATCH' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            errNote.textContent = 'Не удалось сохранить запись.';
+            return;
+          }
+          bg.remove();
+          void hydrateList();
+        });
+        modal.append(form);
+        bg.append(modal);
+        document.body.append(bg);
+        fTitle.focus();
+      };
+
+      const renderContract = (bundle) => {
+        host.replaceChildren();
+        const cfg = bundle.config;
+        const isEditable = cfg.mode === 'editable';
+        const globalOn = new Set((bundle.availableComponents || []).filter(c => c.enabled).map(c => c.id));
+        const hasComp = (id) => Boolean(cfg.card?.components?.[id]) && globalOn.has(id);
+
+        const hdr = el('div', { className: 'clb-header' });
+        if (cfg.header?.search) {
+          const inp = el('input', { type: 'search', className: 'clb-search', placeholder: 'Поиск по списку…', value: filterState.search });
+          inp.addEventListener('input', () => { filterState.search = inp.value; void hydrateList(); });
+          hdr.append(inp);
+        }
+        (bundle.discoveredFilters || []).forEach((flt, idx) => {
+          const key = idx === 0 ? 'filter1' : 'filter2';
+          const sel = el('select', { className: 'clb-filter' });
+          sel.append(el('option', { value: '', textContent: flt.label + ': все' }));
+          for (const opt of flt.options || []) {
+            sel.append(el('option', { value: opt.value, textContent: opt.value + ' (' + opt.count + ')' }));
+          }
+          sel.value = filterState[key] || '';
+          sel.addEventListener('change', () => { filterState[key] = sel.value; void hydrateList(); });
+          hdr.append(sel);
+        });
+        if (isEditable || cfg.header?.addButton) {
+          const addBtn = el('button', { type: 'button', className: 'btn-soft primary', textContent: '＋ ' + (cfg.header?.addButtonLabel || 'Добавить') });
+          addBtn.addEventListener('click', () => openModal(bundle, null));
+          hdr.append(addBtn);
+        }
+        host.append(hdr);
+
+        const listWrap = el('div', { className: 'clb-cards' });
+        const rows = Array.isArray(bundle.items) ? bundle.items : [];
+        if (rows.length === 0) {
+          listWrap.append(el('div', { className: 'cp-sub', textContent: 'Нет подходящих записей.' }));
+        }
+        for (const item of rows) {
+          const body = el('div', { className: 'clb-body' });
+          const tRow = el('div', { className: 'clb-title-row' });
+          if (hasComp('title')) tRow.append(el('span', { className: 'clb-title', textContent: item.title }));
+          if (hasComp('badge') && item.badge) tRow.append(el('span', { className: 'clb-chip', textContent: item.badge }));
+          if (hasComp('counter') && typeof item.counter === 'number') tRow.append(el('span', { className: 'clb-chip', textContent: '×' + item.counter }));
+          body.append(tRow);
+          if (hasComp('description') && item.description) body.append(el('div', { className: 'clb-desc', textContent: item.description }));
+          if (hasComp('metadata') && (item.metadata || item.category)) body.append(el('div', { className: 'clb-meta', textContent: [item.category, item.metadata].filter(Boolean).join(' · ') }));
+          const chips = el('div', { className: 'clb-chips' });
+          if (hasComp('status') && item.status) chips.append(el('span', { className: 'clb-chip' + toneClass(item.status), textContent: item.status }));
+          if (hasComp('indicator') && item.indicator) chips.append(el('span', { className: 'clb-chip' + toneClass(item.indicator), textContent: '● ' + item.indicator }));
+          if (hasComp('date') && item.date) chips.append(el('span', { className: 'clb-chip', textContent: item.date }));
+          if (hasComp('relation') && item.relation) chips.append(el('span', { className: 'clb-chip', textContent: '→ ' + item.relation }));
+          if (chips.childElementCount > 0) body.append(chips);
+          if (hasComp('progress') && typeof item.progress === 'number') {
+            const bar = el('div', { className: 'clb-progress-bar' });
+            bar.style.width = Math.max(0, Math.min(100, item.progress)) + '%';
+            body.append(el('div', { className: 'clb-progress' }, [bar]));
+          }
+
+          const main = el('div', { className: 'clb-card-main' });
+          if (hasComp('icon')) main.append(el('div', { className: 'clb-icon', textContent: item.icon || '•' }));
+          main.append(body);
+
+          const side = el('div', { className: 'clb-side' });
+          if (isEditable && hasComp('toggle')) {
+            const isOn = Boolean(item.toggle);
+            const tBtn = el('button', { type: 'button', className: 'clb-toggle' + (isOn ? ' on' : ''), textContent: isOn ? 'ON' : 'OFF' });
+            tBtn.addEventListener('click', async () => {
+              await fetch('/api/lists/' + encodeURIComponent(cfg.id) + '/items/' + encodeURIComponent(item.id), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ toggle: !isOn, status: !isOn ? 'Активен' : 'Отключён' }),
+              });
+              void hydrateList();
+            });
+            side.append(tBtn);
+          }
+          if (isEditable && hasComp('action-edit')) {
+            const eBtn = el('button', { type: 'button', className: 'btn-soft', textContent: 'Изменить' });
+            eBtn.addEventListener('click', () => openModal(bundle, item));
+            side.append(eBtn);
+          }
+          if (isEditable && hasComp('action-delete')) {
+            const armed = armedDeleteId === item.id;
+            const dBtn = el('button', { type: 'button', className: 'btn-soft danger', textContent: armed ? 'Подтвердить?' : 'Удалить' });
+            dBtn.addEventListener('click', async () => {
+              if (armedDeleteId !== item.id) {
+                armedDeleteId = item.id;
+                renderContract(bundle);
+                return;
+              }
+              armedDeleteId = null;
+              await fetch('/api/lists/' + encodeURIComponent(cfg.id) + '/items/' + encodeURIComponent(item.id), { method: 'DELETE' });
+              void hydrateList();
+            });
+            side.append(dBtn);
+          }
+          listWrap.append(el('div', { className: 'clb-card' }, [main, side.childElementCount > 0 ? side : null]));
+        }
+        host.append(listWrap);
+      };
+
+      const hydrateList = async () => {
+        try {
+          const qs = new URLSearchParams();
+          if (filterState.search) qs.set('search', filterState.search);
+          if (filterState.filter1) qs.set('filter1', filterState.filter1);
+          if (filterState.filter2) qs.set('filter2', filterState.filter2);
+          const q = qs.toString();
+          const res = await fetch('/api/lists/' + encodeURIComponent(blk.id) + (q ? '?' + q : ''));
+          if (!res.ok) { fallbackList(); return; }
+          const bundle = await res.json();
+          renderContract(bundle);
+        } catch {
+          fallbackList();
+        }
+      };
+      void hydrateList();
       return card;
     }
     if (kind === 'table') {

@@ -573,25 +573,31 @@
 
   // ---- Sub-tabs inside /chat constructor ----
   const subtabStructure = document.getElementById('chat-subtab-structure');
+  const subtabLists = document.getElementById('chat-subtab-lists');
   const subtabRegistry = document.getElementById('chat-subtab-registry');
   const subtabAppearance = document.getElementById('chat-subtab-appearance');
   const paneStructure = document.getElementById('cui-structure-pane');
+  const paneLists = document.getElementById('cui-lists-pane');
   const paneRegistry = document.getElementById('cui-registry-pane');
   const paneAppearance = document.getElementById('cui-appearance-pane');
 
   function switchChatSubtab(which) {
     subtabStructure?.classList.toggle('active', which === 'structure');
+    subtabLists?.classList.toggle('active', which === 'lists');
     subtabRegistry?.classList.toggle('active', which === 'registry');
     subtabAppearance?.classList.toggle('active', which === 'appearance');
     if (paneStructure) paneStructure.hidden = which !== 'structure';
+    if (paneLists) paneLists.hidden = which !== 'lists';
     if (paneRegistry) paneRegistry.hidden = which !== 'registry';
     if (paneAppearance) paneAppearance.hidden = which !== 'appearance';
     if (which === 'structure') void loadStructure();
+    if (which === 'lists') void loadListRegistry();
     if (which === 'registry') void loadRegistry();
     if (which === 'appearance') void loadChatUiConfig();
   }
 
   subtabStructure?.addEventListener('click', () => switchChatSubtab('structure'));
+  subtabLists?.addEventListener('click', () => switchChatSubtab('lists'));
   subtabRegistry?.addEventListener('click', () => switchChatSubtab('registry'));
   subtabAppearance?.addEventListener('click', () => switchChatSubtab('appearance'));
 
@@ -839,6 +845,8 @@
     if (linkFields) linkFields.hidden = !['menu_item', 'section', 'subsection'].includes(entity.type);
     if (secFields) secFields.hidden = entity.type !== 'page_section';
     if (blkFields) blkFields.hidden = entity.type !== 'block';
+    const openListContractBtn = document.getElementById('si-open-list-contract');
+    if (openListContractBtn) openListContractBtn.hidden = !(entity.type === 'block' && (entity.blockKind || 'text') === 'list');
 
     // Leaf page rule shortcut
     const ensureBtn = document.getElementById('si-ensure-page');
@@ -1511,9 +1519,617 @@
     if (box) box.hidden = true;
   });
 
+  // ---- §19–§25 List Registry & Card Component Registry ----
+  let listSummaries = [];
+  let cardComponentCatalog = [];
+  let selectedListId = null;
+  let activeListBundle = null;
+  let lrFilterState = { search: '', filter1: '', filter2: '' };
+  let lrEditingItemId = null;
+  let lrPendingDeleteId = null;
+
+  function makeDom(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null) continue;
+        if (k === 'className') node.className = v;
+        else if (k === 'textContent') node.textContent = v;
+        else if (k === 'checked' || k === 'disabled' || k === 'hidden') node[k] = Boolean(v);
+        else if (k === 'value') node.value = String(v);
+        else if (k === 'type') node.type = String(v);
+        else node.setAttribute(k, String(v));
+      }
+    }
+    if (children) {
+      for (const c of children) {
+        if (c) node.append(c);
+      }
+    }
+    return node;
+  }
+
+  async function loadListRegistry(preferIdOrEntityId) {
+    try {
+      const data = await mainJson('/api/lists');
+      listSummaries = Array.isArray(data?.lists) ? data.lists : [];
+      cardComponentCatalog = Array.isArray(data?.cardComponents) ? data.cardComponents : [];
+      if (preferIdOrEntityId) {
+        const match = listSummaries.find(s => s.config.id === preferIdOrEntityId || s.config.entityId === preferIdOrEntityId);
+        if (match) selectedListId = match.config.id;
+      }
+      if (!selectedListId && listSummaries.length > 0) {
+        selectedListId = listSummaries[0].config.id;
+      }
+      renderListRegistrySidebar();
+      renderCardComponentCatalog();
+      if (selectedListId) {
+        await loadListBundle(selectedListId);
+      } else {
+        const empty = document.getElementById('lr-config-empty');
+        const panel = document.getElementById('lr-config-panel');
+        if (empty) empty.hidden = false;
+        if (panel) panel.hidden = true;
+      }
+    } catch (error) {
+      setChatUiStatus('Не удалось загрузить реестр списков: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  function renderListRegistrySidebar() {
+    const container = document.getElementById('lr-list-items');
+    if (!container) return;
+    container.replaceChildren();
+    if (listSummaries.length === 0) {
+      container.append(makeDom('p', { className: 'panel-note', textContent: 'Списки не зарегистрированы.' }));
+      return;
+    }
+    for (const entry of listSummaries) {
+      const cfg = entry.config;
+      const btn = makeDom('button', {
+        type: 'button',
+        className: 'lr-item' + (cfg.id === selectedListId ? ' active' : ''),
+      }, [
+        makeDom('div', { className: 'lr-item-top' }, [
+          makeDom('span', { textContent: cfg.name }),
+          makeDom('span', { className: 'lr-mode-tag ' + (cfg.mode === 'editable' ? 'editable' : 'readonly'), textContent: cfg.mode }),
+        ]),
+        makeDom('div', { className: 'lr-item-meta' }, [
+          makeDom('code', { textContent: cfg.id }),
+          makeDom('span', { textContent: '· ' + entry.itemCount + ' зап.' }),
+          cfg.entityId ? makeDom('span', { textContent: '· ' + cfg.entityId }) : null,
+        ]),
+      ]);
+      btn.addEventListener('click', () => {
+        selectedListId = cfg.id;
+        lrFilterState = { search: '', filter1: '', filter2: '' };
+        lrPendingDeleteId = null;
+        renderListRegistrySidebar();
+        void loadListBundle(cfg.id);
+      });
+      container.append(btn);
+    }
+  }
+
+  function renderCardComponentCatalog() {
+    const container = document.getElementById('ccr-catalog-list');
+    if (!container) return;
+    container.replaceChildren();
+    for (const comp of cardComponentCatalog) {
+      const mandatory = Array.isArray(comp.mandatoryForModes) && comp.mandatoryForModes.length > 0;
+      const toggleInput = makeDom('input', {
+        type: 'checkbox',
+        checked: comp.enabled,
+        disabled: mandatory,
+        title: mandatory ? 'Обязательный компонент контракта' : 'Включить/выключить компонент в общем каталоге',
+      });
+      toggleInput.addEventListener('change', () => {
+        void toggleGlobalCardComponent(comp.id, toggleInput.checked);
+      });
+      const row = makeDom('div', { className: 'ccr-row' + (comp.enabled ? '' : ' disabled') }, [
+        makeDom('div', { className: 'ccr-info' }, [
+          makeDom('span', { className: 'ccr-title', textContent: comp.label }),
+          makeDom('span', { className: 'ccr-sub', textContent: comp.id + ' · ' + comp.category + (mandatory ? ' · обязательный' : '') }),
+        ]),
+        toggleInput,
+      ]);
+      container.append(row);
+    }
+  }
+
+  async function toggleGlobalCardComponent(id, enabled) {
+    try {
+      const data = await mainJson('/api/card-components/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled }),
+      });
+      if (Array.isArray(data?.components)) cardComponentCatalog = data.components;
+      renderCardComponentCatalog();
+      if (selectedListId) await loadListBundle(selectedListId);
+      setChatUiStatus('Компонент «' + id + '» ' + (enabled ? 'включён' : 'отключён') + ' в реестре карточек', 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка изменения компонента: ' + (error.message || 'ошибка'), 'bad');
+      renderCardComponentCatalog();
+    }
+  }
+
+  async function loadListBundle(listId) {
+    try {
+      const params = new URLSearchParams();
+      if (lrFilterState.search) params.set('search', lrFilterState.search);
+      if (lrFilterState.filter1) params.set('filter1', lrFilterState.filter1);
+      if (lrFilterState.filter2) params.set('filter2', lrFilterState.filter2);
+      const qs = params.toString();
+      const bundle = await mainJson('/api/lists/' + encodeURIComponent(listId) + (qs ? '?' + qs : ''));
+      activeListBundle = bundle;
+      renderListConfigurator(bundle);
+      renderContractListPreview(bundle);
+    } catch (error) {
+      setChatUiStatus('Ошибка загрузки списка: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  function renderListConfigurator(bundle) {
+    const empty = document.getElementById('lr-config-empty');
+    const panel = document.getElementById('lr-config-panel');
+    if (empty) empty.hidden = true;
+    if (panel) panel.hidden = false;
+
+    const cfg = bundle.config;
+    const setText = (id, text) => { const n = document.getElementById(id); if (n) n.textContent = text; };
+    const setVal = (id, v) => { const n = document.getElementById(id); if (n) n.value = v ?? ''; };
+    const setChk = (id, v) => { const n = document.getElementById(id); if (n) n.checked = Boolean(v); };
+
+    setText('lr-cfg-title', cfg.name);
+    setText('lr-cfg-id-badge', cfg.id);
+    setText('lr-cfg-mode-pill', cfg.mode + ' · v' + (cfg.version || 1));
+    setVal('lr-cfg-name', cfg.name);
+    setVal('lr-cfg-mode', cfg.mode);
+    setVal('lr-cfg-entity', cfg.entityId || '');
+    setVal('lr-cfg-add-label', cfg.header?.addButtonLabel || '');
+    setChk('lr-hdr-search', cfg.header?.search);
+    setChk('lr-hdr-filters', cfg.header?.filters?.enabled);
+    setChk('lr-hdr-auto', cfg.header?.filters?.autoDiscover);
+    const addChk = document.getElementById('lr-hdr-add');
+    if (addChk) {
+      addChk.checked = cfg.mode === 'editable' ? true : Boolean(cfg.header?.addButton);
+      addChk.disabled = cfg.mode === 'editable';
+    }
+    const customFields = Array.isArray(cfg.header?.filters?.customFields) ? cfg.header.filters.customFields : [];
+    setVal('lr-hdr-f1', customFields[0] || '');
+    setVal('lr-hdr-f2', customFields[1] || '');
+
+    // Contract warnings
+    const warnBox = document.getElementById('lr-contract-warnings');
+    if (warnBox) {
+      warnBox.replaceChildren();
+      const warnings = Array.isArray(bundle.contractWarnings) ? bundle.contractWarnings : [];
+      if (warnings.length === 0) {
+        warnBox.hidden = true;
+      } else {
+        warnBox.hidden = false;
+        for (const w of warnings) warnBox.append(makeDom('div', { textContent: '⚠ ' + w.message }));
+      }
+    }
+
+    // Card component checkboxes
+    const compGrid = document.getElementById('lr-card-comp-grid');
+    if (compGrid) {
+      compGrid.replaceChildren();
+      const comps = Array.isArray(bundle.availableComponents) ? bundle.availableComponents : [];
+      for (const comp of comps) {
+        const allowed = Array.isArray(comp.allowedModes) && comp.allowedModes.includes(cfg.mode);
+        const mandatory = Array.isArray(comp.mandatoryForModes) && comp.mandatoryForModes.includes(cfg.mode);
+        const checked = mandatory ? true : (allowed ? Boolean(cfg.card?.components?.[comp.id]) : false);
+        const chk = makeDom('input', {
+          type: 'checkbox',
+          checked,
+          disabled: mandatory || !allowed,
+        });
+        chk.dataset.compId = comp.id;
+        const badgeText = mandatory ? 'обязат.' : (!allowed ? 'недоступ.' : (!comp.enabled ? 'выкл. глобал.' : comp.category));
+        const chip = makeDom('label', {
+          className: 'lr-comp-chip' + (mandatory ? ' locked' : '') + ((!allowed || !comp.enabled) ? ' off' : ''),
+          title: comp.description || '',
+        }, [
+          chk,
+          makeDom('span', { textContent: comp.label }),
+          makeDom('small', { textContent: badgeText }),
+        ]);
+        compGrid.append(chip);
+      }
+    }
+  }
+
+  function statusToneClass(val) {
+    const s = String(val || '').toLowerCase();
+    if (s.includes('ошиб') || s.includes('error')) return ' status-err';
+    if (s.includes('отключ') || s.includes('вниман') || s.includes('warn')) return ' status-warn';
+    if (s.includes('актив') || s.includes('норм') || s.includes('работ')) return ' status-ok';
+    return '';
+  }
+
+  function renderContractListPreview(bundle) {
+    const root = document.getElementById('lr-live-preview');
+    const meta = document.getElementById('lr-preview-meta');
+    if (!root) return;
+    root.replaceChildren();
+
+    const cfg = bundle.config;
+    const isEditable = cfg.mode === 'editable';
+    const globalEnabled = new Set((bundle.availableComponents || []).filter(c => c.enabled).map(c => c.id));
+    const hasComp = (id) => Boolean(cfg.card?.components?.[id]) && globalEnabled.has(id);
+
+    if (meta) {
+      const fNames = (bundle.discoveredFilters || []).map(f => f.label + ' (' + (f.source === 'auto' ? 'авто' : 'ручн.') + ')').join(', ');
+      meta.textContent = 'Показано ' + bundle.filteredItems + ' из ' + bundle.totalItems + ' зап. · Фильтры: ' + (fNames || 'отключены');
+    }
+
+    // 1. Mandatory List Header
+    const header = makeDom('div', { className: 'clb-header' });
+    if (cfg.header?.search) {
+      const searchInput = makeDom('input', {
+        type: 'search',
+        className: 'clb-search',
+        placeholder: 'Поиск по списку «' + cfg.name + '»…',
+        value: lrFilterState.search,
+      });
+      searchInput.addEventListener('input', () => {
+        lrFilterState.search = searchInput.value;
+        void loadListBundle(cfg.id);
+      });
+      header.append(searchInput);
+    }
+    const filters = Array.isArray(bundle.discoveredFilters) ? bundle.discoveredFilters : [];
+    filters.forEach((flt, idx) => {
+      const key = idx === 0 ? 'filter1' : 'filter2';
+      const sel = makeDom('select', { className: 'clb-filter' });
+      sel.append(makeDom('option', { value: '', textContent: flt.label + (flt.source === 'auto' ? ' (авто)' : '') + ': все' }));
+      for (const opt of flt.options || []) {
+        sel.append(makeDom('option', { value: opt.value, textContent: opt.value + ' (' + opt.count + ')' }));
+      }
+      sel.value = lrFilterState[key] || '';
+      sel.addEventListener('change', () => {
+        lrFilterState[key] = sel.value;
+        void loadListBundle(cfg.id);
+      });
+      header.append(sel);
+    });
+    if (isEditable || cfg.header?.addButton) {
+      const addBtn = makeDom('button', {
+        type: 'button',
+        className: 'primary-button',
+        textContent: '＋ ' + (cfg.header?.addButtonLabel || 'Добавить элемент'),
+      });
+      addBtn.addEventListener('click', () => openListItemModal(null));
+      header.append(addBtn);
+    }
+    root.append(header);
+
+    // 2. Cards
+    const cardsWrap = makeDom('div', { className: 'clb-cards' });
+    const items = Array.isArray(bundle.items) ? bundle.items : [];
+    if (items.length === 0) {
+      cardsWrap.append(makeDom('p', { className: 'panel-note', textContent: 'Нет записей, подходящих под условия поиска/фильтрации.' }));
+    }
+    for (const item of items) {
+      const bodyChildren = [];
+      const titleRow = makeDom('div', { className: 'clb-title-row' });
+      if (hasComp('title')) titleRow.append(makeDom('span', { className: 'clb-title', textContent: item.title }));
+      if (hasComp('badge') && item.badge) titleRow.append(makeDom('span', { className: 'clb-chip', textContent: item.badge }));
+      if (hasComp('counter') && typeof item.counter === 'number') titleRow.append(makeDom('span', { className: 'clb-chip', textContent: '×' + item.counter }));
+      bodyChildren.push(titleRow);
+
+      if (hasComp('description') && item.description) bodyChildren.push(makeDom('div', { className: 'clb-desc', textContent: item.description }));
+      if (hasComp('metadata') && (item.metadata || item.category)) {
+        bodyChildren.push(makeDom('div', { className: 'clb-meta', textContent: [item.category, item.metadata].filter(Boolean).join(' · ') }));
+      }
+
+      const chips = makeDom('div', { className: 'clb-chips' });
+      if (hasComp('status') && item.status) chips.append(makeDom('span', { className: 'clb-chip' + statusToneClass(item.status), textContent: item.status }));
+      if (hasComp('indicator') && item.indicator) chips.append(makeDom('span', { className: 'clb-chip' + statusToneClass(item.indicator), textContent: '● ' + item.indicator }));
+      if (hasComp('date') && item.date) chips.append(makeDom('span', { className: 'clb-chip', textContent: item.date }));
+      if (hasComp('relation') && item.relation) chips.append(makeDom('span', { className: 'clb-chip', textContent: '→ ' + item.relation }));
+      if (chips.childElementCount > 0) bodyChildren.push(chips);
+
+      if (hasComp('progress') && typeof item.progress === 'number') {
+        const bar = makeDom('div', { className: 'clb-progress-bar' });
+        bar.style.width = Math.max(0, Math.min(100, item.progress)) + '%';
+        bodyChildren.push(makeDom('div', { className: 'clb-progress', title: item.progress + '%' }, [bar]));
+      }
+
+      const main = makeDom('div', { className: 'clb-card-main' }, [
+        hasComp('icon') ? makeDom('div', { className: 'clb-icon', textContent: item.icon || '•' }) : null,
+        makeDom('div', { className: 'clb-body' }, bodyChildren),
+      ]);
+
+      const side = makeDom('div', { className: 'clb-card-side' });
+      if (isEditable && hasComp('toggle')) {
+        const isOn = Boolean(item.toggle);
+        const tBtn = makeDom('button', {
+          type: 'button',
+          className: 'clb-toggle' + (isOn ? ' on' : ''),
+          textContent: isOn ? 'ON' : 'OFF',
+        });
+        tBtn.addEventListener('click', () => { void toggleListItem(cfg.id, item.id, !isOn); });
+        side.append(tBtn);
+      }
+      if (hasComp('action-custom')) {
+        const customBtn = makeDom('button', {
+          type: 'button',
+          className: 'quiet-button',
+          textContent: cfg.card?.customActionLabel || 'Открыть',
+        });
+        customBtn.addEventListener('click', () => setChatUiStatus('Действие для записи «' + item.title + '» (' + item.id + ')'));
+        side.append(customBtn);
+      }
+      if (isEditable && hasComp('action-edit')) {
+        const eBtn = makeDom('button', { type: 'button', className: 'quiet-button', textContent: 'Изменить' });
+        eBtn.addEventListener('click', () => openListItemModal(item));
+        side.append(eBtn);
+      }
+      if (isEditable && hasComp('action-delete')) {
+        const armed = lrPendingDeleteId === item.id;
+        const dBtn = makeDom('button', {
+          type: 'button',
+          className: 'danger-button',
+          textContent: armed ? 'Подтвердить?' : 'Удалить',
+        });
+        dBtn.addEventListener('click', () => {
+          if (lrPendingDeleteId !== item.id) {
+            lrPendingDeleteId = item.id;
+            renderContractListPreview(bundle);
+            return;
+          }
+          lrPendingDeleteId = null;
+          void deleteListItem(cfg.id, item.id);
+        });
+        side.append(dBtn);
+      }
+
+      cardsWrap.append(makeDom('div', { className: 'clb-card' }, [main, side.childElementCount > 0 ? side : null]));
+    }
+    root.append(cardsWrap);
+  }
+
+  async function saveListConfig() {
+    if (!selectedListId) return;
+    const mode = document.getElementById('lr-cfg-mode')?.value || 'editable';
+    const compChecks = document.querySelectorAll('#lr-card-comp-grid input[type="checkbox"]');
+    const components = {};
+    compChecks.forEach(chk => {
+      if (chk.dataset.compId) components[chk.dataset.compId] = chk.checked;
+    });
+    const f1 = document.getElementById('lr-hdr-f1')?.value || '';
+    const f2 = document.getElementById('lr-hdr-f2')?.value || '';
+    const customFields = (f1 || f2) ? [f1 || undefined, f2 || undefined] : [];
+    const payload = {
+      name: document.getElementById('lr-cfg-name')?.value || '',
+      mode,
+      entityId: (document.getElementById('lr-cfg-entity')?.value || '').trim() || null,
+      header: {
+        search: Boolean(document.getElementById('lr-hdr-search')?.checked),
+        addButton: Boolean(document.getElementById('lr-hdr-add')?.checked),
+        addButtonLabel: document.getElementById('lr-cfg-add-label')?.value || '',
+        filters: {
+          enabled: Boolean(document.getElementById('lr-hdr-filters')?.checked),
+          count: 2,
+          autoDiscover: Boolean(document.getElementById('lr-hdr-auto')?.checked),
+          customFields,
+        },
+      },
+      card: { components },
+    };
+    try {
+      const updated = await mainJson('/api/lists/' + encodeURIComponent(selectedListId), {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      activeListBundle = updated;
+      const summaryIdx = listSummaries.findIndex(s => s.config.id === selectedListId);
+      if (summaryIdx >= 0) {
+        listSummaries[summaryIdx] = {
+          config: updated.config,
+          itemCount: updated.totalItems,
+          discoveredFilters: updated.discoveredFilters,
+        };
+      }
+      renderListRegistrySidebar();
+      renderListConfigurator(updated);
+      renderContractListPreview(updated);
+      broadcastChatUpdate();
+      setChatUiStatus('Контракт списка «' + updated.config.name + '» сохранён', 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка сохранения списка: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  async function toggleListItem(listId, itemId, nextVal) {
+    try {
+      await mainJson('/api/lists/' + encodeURIComponent(listId) + '/items/' + encodeURIComponent(itemId), {
+        method: 'PATCH',
+        body: JSON.stringify({ toggle: nextVal, status: nextVal ? 'Активен' : 'Отключён' }),
+      });
+      broadcastChatUpdate();
+      await loadListBundle(listId);
+    } catch (error) {
+      setChatUiStatus('Ошибка переключателя: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  async function deleteListItem(listId, itemId) {
+    try {
+      await mainJson('/api/lists/' + encodeURIComponent(listId) + '/items/' + encodeURIComponent(itemId), {
+        method: 'DELETE',
+      });
+      broadcastChatUpdate();
+      await loadListRegistry(listId);
+      setChatUiStatus('Запись удалена из списка', 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка удаления записи: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  function openListItemModal(item) {
+    if (!activeListBundle || activeListBundle.config.mode !== 'editable') return;
+    lrEditingItemId = item ? item.id : null;
+    const modal = document.getElementById('lr-item-modal');
+    const titleEl = document.getElementById('lr-modal-title');
+    const errEl = document.getElementById('lr-modal-error');
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    if (titleEl) titleEl.textContent = item ? (activeListBundle.config.form?.editTitle || 'Редактирование записи') : (activeListBundle.config.form?.createTitle || 'Новая запись');
+    const setV = (id, v) => { const n = document.getElementById(id); if (n) n.value = v ?? ''; };
+    setV('lrf-title', item?.title || '');
+    setV('lrf-icon', item?.icon || '•');
+    setV('lrf-description', item?.description || '');
+    setV('lrf-category', item?.category || '');
+    setV('lrf-status', item?.status || 'Активен');
+    setV('lrf-indicator', item?.indicator || 'Норма');
+    setV('lrf-badge', item?.badge || '');
+    setV('lrf-metadata', item?.metadata || '');
+    setV('lrf-counter', item?.counter !== undefined ? String(item.counter) : '');
+    setV('lrf-progress', item?.progress !== undefined ? String(item.progress) : '');
+    setV('lrf-date', item?.date || new Date().toISOString().slice(0, 10));
+    setV('lrf-relation', item?.relation || '');
+    const tgl = document.getElementById('lrf-toggle');
+    if (tgl) tgl.checked = item ? Boolean(item.toggle) : true;
+    if (modal) modal.hidden = false;
+    document.getElementById('lrf-title')?.focus();
+  }
+
+  function closeListItemModal() {
+    const modal = document.getElementById('lr-item-modal');
+    if (modal) modal.hidden = true;
+    lrEditingItemId = null;
+  }
+
+  async function submitListItemModal(ev) {
+    ev.preventDefault();
+    if (!selectedListId) return;
+    const errEl = document.getElementById('lr-modal-error');
+    const numVal = (id) => {
+      const raw = (document.getElementById(id)?.value || '').trim();
+      return raw === '' ? null : Number(raw);
+    };
+    const payload = {
+      title: document.getElementById('lrf-title')?.value || '',
+      icon: document.getElementById('lrf-icon')?.value || '•',
+      description: document.getElementById('lrf-description')?.value || '',
+      category: document.getElementById('lrf-category')?.value || '',
+      status: document.getElementById('lrf-status')?.value || '',
+      indicator: document.getElementById('lrf-indicator')?.value || 'Норма',
+      badge: document.getElementById('lrf-badge')?.value || '',
+      metadata: document.getElementById('lrf-metadata')?.value || '',
+      counter: numVal('lrf-counter'),
+      progress: numVal('lrf-progress'),
+      date: document.getElementById('lrf-date')?.value || '',
+      relation: document.getElementById('lrf-relation')?.value || '',
+      toggle: Boolean(document.getElementById('lrf-toggle')?.checked),
+    };
+    try {
+      const url = lrEditingItemId
+        ? '/api/lists/' + encodeURIComponent(selectedListId) + '/items/' + encodeURIComponent(lrEditingItemId)
+        : '/api/lists/' + encodeURIComponent(selectedListId) + '/items';
+      await mainJson(url, { method: lrEditingItemId ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
+      closeListItemModal();
+      broadcastChatUpdate();
+      await loadListRegistry(selectedListId);
+      setChatUiStatus(lrEditingItemId ? 'Запись обновлена' : 'Запись добавлена в список', 'good');
+    } catch (error) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = error.message || 'Ошибка сохранения';
+        errEl.className = 'tuner-status bad';
+      }
+    }
+  }
+
+  document.getElementById('si-open-list-contract')?.addEventListener('click', () => {
+    const id = document.getElementById('si-id')?.textContent?.trim();
+    switchChatSubtab('lists');
+    if (id) void loadListRegistry(id);
+  });
+  document.getElementById('lr-toggle-create')?.addEventListener('click', () => {
+    const box = document.getElementById('lr-create-box');
+    if (box) box.hidden = !box.hidden;
+  });
+  document.getElementById('lr-create-cancel')?.addEventListener('click', () => {
+    const box = document.getElementById('lr-create-box');
+    if (box) box.hidden = true;
+  });
+  document.getElementById('lr-create-confirm')?.addEventListener('click', async () => {
+    const name = (document.getElementById('lr-new-name')?.value || '').trim();
+    if (!name) return;
+    try {
+      const created = await mainJson('/api/lists', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          mode: document.getElementById('lr-new-mode')?.value || 'editable',
+          entityId: (document.getElementById('lr-new-entity')?.value || '').trim() || undefined,
+        }),
+      });
+      document.getElementById('lr-new-name').value = '';
+      document.getElementById('lr-new-entity').value = '';
+      document.getElementById('lr-create-box').hidden = true;
+      selectedListId = created.config.id;
+      await loadListRegistry(selectedListId);
+      setChatUiStatus('Список «' + created.config.name + '» создан', 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка создания списка: ' + (error.message || 'ошибка'), 'bad');
+    }
+  });
+  document.getElementById('ccr-toggle-add')?.addEventListener('click', () => {
+    const box = document.getElementById('ccr-add-box');
+    if (box) box.hidden = !box.hidden;
+  });
+  document.getElementById('ccr-add-cancel')?.addEventListener('click', () => {
+    const box = document.getElementById('ccr-add-box');
+    if (box) box.hidden = true;
+  });
+  document.getElementById('ccr-add-confirm')?.addEventListener('click', async () => {
+    const id = (document.getElementById('ccr-new-id')?.value || '').trim();
+    const label = (document.getElementById('ccr-new-label')?.value || '').trim();
+    if (!id || !label) return;
+    try {
+      await mainJson('/api/card-components', {
+        method: 'POST',
+        body: JSON.stringify({
+          id,
+          label,
+          category: document.getElementById('ccr-new-cat')?.value || 'info',
+        }),
+      });
+      document.getElementById('ccr-new-id').value = '';
+      document.getElementById('ccr-new-label').value = '';
+      document.getElementById('ccr-add-box').hidden = true;
+      await loadListRegistry(selectedListId);
+      setChatUiStatus('Компонент «' + label + '» добавлен в реестр карточек', 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка регистрации компонента: ' + (error.message || 'ошибка'), 'bad');
+    }
+  });
+  document.getElementById('lr-cfg-save')?.addEventListener('click', () => void saveListConfig());
+  document.getElementById('lr-cfg-mode')?.addEventListener('change', (ev) => {
+    const addChk = document.getElementById('lr-hdr-add');
+    if (addChk) {
+      if (ev.target.value === 'editable') { addChk.checked = true; addChk.disabled = true; }
+      else { addChk.disabled = false; }
+    }
+  });
+  document.getElementById('lr-refresh-preview')?.addEventListener('click', () => {
+    if (selectedListId) void loadListBundle(selectedListId);
+  });
+  document.getElementById('lr-modal-close')?.addEventListener('click', closeListItemModal);
+  document.getElementById('lr-modal-cancel')?.addEventListener('click', closeListItemModal);
+  document.getElementById('lr-item-form')?.addEventListener('submit', (ev) => void submitListItemModal(ev));
+
   const urlParams = new URLSearchParams(location.search);
   const startInProjects = Boolean(urlParams.get('projectId')) || urlParams.get('mode') === 'projects';
   switchStudioTab(startInProjects ? 'builder' : 'chat-ui');
+  if (!startInProjects && urlParams.get('subtab') === 'lists') {
+    switchChatSubtab('lists');
+  }
 
   applyLayout();
   loadAuth();

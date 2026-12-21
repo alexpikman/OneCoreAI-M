@@ -132,6 +132,7 @@
             <div class="tuner-head-actions">
               <a id="open-chat-from-studio" class="quiet-button" href="/chat" target="_blank" rel="noopener">Открыть /chat ↗</a>
               <button id="chat-subtab-structure" class="studio-mode-tab active" type="button">Меню и страницы</button>
+              <button id="chat-subtab-lists" class="studio-mode-tab" type="button">Списки и карточки</button>
               <button id="chat-subtab-registry" class="studio-mode-tab" type="button">Реестр сущностей</button>
               <button id="chat-subtab-appearance" class="studio-mode-tab" type="button">Внешний вид и панели</button>
             </div>
@@ -297,6 +298,7 @@
                     <label class="tuner-field"><span>Текст кнопки (если кнопка / форма)</span><input id="si-button-label" type="text" /></label>
                     <label class="tuner-field"><span>URL / маршрут (для кнопки, картинки, видео)</span><input id="si-url" type="text" placeholder="/studio/ или https://..." /></label>
                     <label class="tuner-field"><span>Список элементов (по одному в строке — для списка/галереи/таблицы/формы)</span><textarea id="si-items" rows="3"></textarea></label>
+                    <button id="si-open-list-contract" class="quiet-button" type="button" hidden>Настроить контракт списка (шапка, карточка, фильтры) →</button>
                   </div>
 
                   <label class="tuner-field"><span>Описание / подзаголовок</span><input id="si-description" type="text" /></label>
@@ -332,6 +334,200 @@
                     <button id="si-del-cascade" class="danger-button" type="button">Удалить с вложенными</button>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 1B: LIST REGISTRY & CARD COMPONENT REGISTRY (§19–§25) -->
+          <div id="cui-lists-pane" class="struct-pane" hidden>
+            <div class="lists-layout">
+              <div class="lists-sidebar">
+                <div class="tuner-card">
+                  <div class="struct-tree-head">
+                    <span class="eyebrow">РЕЕСТР СПИСКОВ (LIST REGISTRY)</span>
+                    <button id="lr-toggle-create" class="quiet-button" type="button">+ Список</button>
+                  </div>
+                  <div id="lr-create-box" class="struct-group" hidden>
+                    <label class="tuner-field"><span>Название нового списка</span><input id="lr-new-name" type="text" placeholder="Например: База знаний" /></label>
+                    <div class="tuner-row-2">
+                      <label class="tuner-field"><span>Режим</span>
+                        <select id="lr-new-mode">
+                          <option value="editable">editable (редактируемый)</option>
+                          <option value="read-only">read-only (информационный)</option>
+                        </select>
+                      </label>
+                      <label class="tuner-field"><span>ID блока (entityId)</span><input id="lr-new-entity" type="text" placeholder="необязательно" /></label>
+                    </div>
+                    <div class="tuner-head-actions">
+                      <button id="lr-create-confirm" class="primary-button" type="button">Создать</button>
+                      <button id="lr-create-cancel" class="quiet-button" type="button">Отмена</button>
+                    </div>
+                  </div>
+                  <div id="lr-list-items" class="lr-list"></div>
+                </div>
+
+                <div class="tuner-card">
+                  <div class="struct-tree-head">
+                    <span class="eyebrow">РЕЕСТР КОМПОНЕНТОВ КАРТОЧКИ</span>
+                    <button id="ccr-toggle-add" class="quiet-button" type="button">+ Компонент</button>
+                  </div>
+                  <div id="ccr-add-box" class="struct-group" hidden>
+                    <div class="tuner-row-2">
+                      <label class="tuner-field"><span>ID компонента</span><input id="ccr-new-id" type="text" placeholder="priority" /></label>
+                      <label class="tuner-field"><span>Название</span><input id="ccr-new-label" type="text" placeholder="Приоритет" /></label>
+                    </div>
+                    <label class="tuner-field"><span>Категория</span>
+                      <select id="ccr-new-cat">
+                        <option value="info">info — Информация</option>
+                        <option value="indicator">indicator — Индикатор</option>
+                        <option value="control">control — Управление</option>
+                        <option value="action">action — Действие</option>
+                        <option value="relation">relation — Связь</option>
+                      </select>
+                    </label>
+                    <div class="tuner-head-actions">
+                      <button id="ccr-add-confirm" class="primary-button" type="button">Зарегистрировать</button>
+                      <button id="ccr-add-cancel" class="quiet-button" type="button">Отмена</button>
+                    </div>
+                  </div>
+                  <div id="ccr-catalog-list" class="ccr-list"></div>
+                </div>
+              </div>
+
+              <div class="lists-main">
+                <div id="lr-config-empty" class="tuner-card struct-empty">
+                  <strong>Выберите список из реестра</strong>
+                  <span>Здесь настраивается контрактная структура блока «Список»: режим (editable / read-only), шапка с поиском и 2 авто-фильтрами, а также состав компонентов карточки.</span>
+                </div>
+
+                <div id="lr-config-panel" class="lists-main-inner" hidden>
+                  <div class="tuner-card">
+                    <div class="struct-insp-head">
+                      <div>
+                        <div class="eyebrow">КОНФИГУРАЦИЯ КОНТРАКТНОГО СПИСКА (§19, §21, §23)</div>
+                        <h2 id="lr-cfg-title" style="margin:2px 0;font-size:15px;">Список</h2>
+                      </div>
+                      <div class="tuner-head-actions">
+                        <span id="lr-cfg-id-badge" class="struct-id-badge"></span>
+                        <span id="lr-cfg-mode-pill" class="reg-version-pill">editable</span>
+                        <button id="lr-cfg-save" class="primary-button" type="button">Сохранить контракт</button>
+                      </div>
+                    </div>
+
+                    <div id="lr-contract-warnings" class="lr-warnings" hidden></div>
+
+                    <div class="tuner-row-2">
+                      <label class="tuner-field"><span>Название списка</span><input id="lr-cfg-name" type="text" /></label>
+                      <label class="tuner-field"><span>Режим списка (§19.2)</span>
+                        <select id="lr-cfg-mode">
+                          <option value="editable">editable — Редактируемый (+, изменение, удаление)</option>
+                          <option value="read-only">read-only — Информационный (только просмотр)</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div class="tuner-row-2">
+                      <label class="tuner-field"><span>Привязка к ID сущности (entityId)</span><input id="lr-cfg-entity" type="text" placeholder="например: block-100" /></label>
+                      <label class="tuner-field"><span>Текст кнопки добавления</span><input id="lr-cfg-add-label" type="text" placeholder="Добавить элемент" /></label>
+                    </div>
+
+                    <div class="struct-group">
+                      <div class="eyebrow">ШАПКА СПИСКА (LIST HEADER)</div>
+                      <div class="lr-check-grid">
+                        <label class="tuner-check"><input id="lr-hdr-search" type="checkbox" /> <span>Строка поиска</span></label>
+                        <label class="tuner-check"><input id="lr-hdr-filters" type="checkbox" /> <span>2 фильтра в шапке</span></label>
+                        <label class="tuner-check"><input id="lr-hdr-auto" type="checkbox" /> <span>Автоопределение фильтров</span></label>
+                        <label class="tuner-check"><input id="lr-hdr-add" type="checkbox" /> <span>Кнопка «Добавить»</span></label>
+                      </div>
+                      <div class="tuner-row-2">
+                        <label class="tuner-field"><span>Фильтр №1 (переопределение)</span>
+                          <select id="lr-hdr-f1">
+                            <option value="">Автоопределение</option>
+                            <option value="category">category — Категория / тип</option>
+                            <option value="status">status — Статус</option>
+                            <option value="indicator">indicator — Индикатор</option>
+                            <option value="badge">badge — Метка</option>
+                            <option value="relation">relation — Связанная сущность</option>
+                            <option value="toggle">toggle — Переключатель</option>
+                          </select>
+                        </label>
+                        <label class="tuner-field"><span>Фильтр №2 (переопределение)</span>
+                          <select id="lr-hdr-f2">
+                            <option value="">Автоопределение</option>
+                            <option value="category">category — Категория / тип</option>
+                            <option value="status">status — Статус</option>
+                            <option value="indicator">indicator — Индикатор</option>
+                            <option value="badge">badge — Метка</option>
+                            <option value="relation">relation — Связанная сущность</option>
+                            <option value="toggle">toggle — Переключатель</option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div class="struct-group">
+                      <div class="eyebrow">СОСТАВ КАРТОЧКИ (ИЗ CARD COMPONENT REGISTRY)</div>
+                      <div id="lr-card-comp-grid" class="lr-comp-grid"></div>
+                    </div>
+                  </div>
+
+                  <div class="tuner-card">
+                    <div class="struct-insp-head">
+                      <div>
+                        <div class="eyebrow">ЖИВОЙ ПРЕДПРОСМОТР И ДАННЫЕ СПИСКА</div>
+                        <span id="lr-preview-meta" class="entity-id">Сборка шапки и карточек по конфигурации</span>
+                      </div>
+                      <button id="lr-refresh-preview" class="quiet-button" type="button">Обновить</button>
+                    </div>
+                    <div id="lr-live-preview" class="clb-root"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Inline Modal Form for Create / Edit List Item (§19.2) -->
+            <div id="lr-item-modal" class="clb-modal-backdrop" hidden>
+              <div class="clb-modal" role="dialog" aria-modal="true" aria-labelledby="lr-modal-title">
+                <div class="struct-insp-head">
+                  <strong id="lr-modal-title" style="font-size:14px;">Запись списка</strong>
+                  <button id="lr-modal-close" class="quiet-button" type="button">✕</button>
+                </div>
+                <form id="lr-item-form" class="clb-form">
+                  <div class="tuner-row-2">
+                    <label class="tuner-field"><span>Наименование *</span><input id="lrf-title" type="text" required /></label>
+                    <label class="tuner-field"><span>Иконка (эмодзи/символ)</span><input id="lrf-icon" type="text" maxlength="8" placeholder="🔹" /></label>
+                  </div>
+                  <label class="tuner-field"><span>Описание</span><textarea id="lrf-description" rows="2"></textarea></label>
+                  <div class="tuner-row-2">
+                    <label class="tuner-field"><span>Категория / тип</span><input id="lrf-category" type="text" /></label>
+                    <label class="tuner-field"><span>Статус</span><input id="lrf-status" type="text" placeholder="Активен" /></label>
+                  </div>
+                  <div class="tuner-row-2">
+                    <label class="tuner-field"><span>Индикатор</span>
+                      <select id="lrf-indicator">
+                        <option value="Норма">Норма</option>
+                        <option value="Внимание">Внимание</option>
+                        <option value="Ошибка">Ошибка</option>
+                        <option value="Инфо">Инфо</option>
+                      </select>
+                    </label>
+                    <label class="tuner-field"><span>Метка (badge)</span><input id="lrf-badge" type="text" /></label>
+                  </div>
+                  <label class="tuner-field"><span>Дополнительные сведения (metadata)</span><input id="lrf-metadata" type="text" /></label>
+                  <div class="tuner-row-2">
+                    <label class="tuner-field"><span>Счётчик</span><input id="lrf-counter" type="number" /></label>
+                    <label class="tuner-field"><span>Прогресс (0–100%)</span><input id="lrf-progress" type="number" min="0" max="100" /></label>
+                  </div>
+                  <div class="tuner-row-2">
+                    <label class="tuner-field"><span>Дата</span><input id="lrf-date" type="date" /></label>
+                    <label class="tuner-field"><span>Связанная сущность (ID)</span><input id="lrf-relation" type="text" placeholder="block-100" /></label>
+                  </div>
+                  <label class="tuner-check"><input id="lrf-toggle" type="checkbox" checked /> <span>Включено (toggle ON/OFF)</span></label>
+                  <div id="lr-modal-error" class="tuner-status" hidden></div>
+                  <div class="tuner-head-actions" style="justify-content:flex-end;">
+                    <button id="lr-modal-cancel" class="quiet-button" type="button">Отмена</button>
+                    <button id="lr-modal-submit" class="primary-button" type="submit">Сохранить запись</button>
+                  </div>
+                </form>
               </div>
             </div>
           </div>

@@ -73,6 +73,12 @@ import {
   type StructureEntityType,
 } from './structure-store.js';
 import type { EntityStatus } from './entity-registry.js';
+import {
+  ListBlockStore,
+  type CardComponentCategory,
+  type ListBlockMode,
+  type ListHeaderConfig,
+} from './list-registry.js';
 import { signProjectScope } from '../shared/project-scope.js';
 import type { ModuleService } from './topology.js';
 
@@ -500,6 +506,10 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     ? join(dirname(resolve(options.projectPlatformStoragePath)), 'chat-builder.json')
     : resolve(process.env.MAIN_STRUCTURE_STORAGE_PATH ?? '.onecoreai/main/chat-builder.json');
   const structureStore = new WorkspaceStructureStore(structureStoragePath);
+  const listRegistryStoragePath = options.projectPlatformStoragePath !== undefined
+    ? join(dirname(resolve(options.projectPlatformStoragePath)), 'list-registry.json')
+    : resolve(process.env.MAIN_LIST_REGISTRY_STORAGE_PATH ?? '.onecoreai/main/list-registry.json');
+  const listBlockStore = new ListBlockStore(listRegistryStoragePath);
   const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins, options.builderPort);
   try { projectPlatform.initialize(); }
   catch (error) { projectPlatform.close(); throw error; }
@@ -1411,6 +1421,226 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     // §7 Explicit ID-based Relation Manager
     if (request.method === 'GET' && path === '/api/relations') {
       sendJson(response, 200, { siteId: structureStore.siteId, relations: structureStore.listRelations() });
+      return;
+    }
+    // §20 Card Component Registry
+    if (request.method === 'GET' && path === '/api/card-components') {
+      sendJson(response, 200, { components: listBlockStore.listCardComponents() });
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/card-components') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const component = listBlockStore.registerCardComponent({
+          id: typeof rec.id === 'string' ? rec.id : '',
+          label: typeof rec.label === 'string' ? rec.label : '',
+          ...(typeof rec.category === 'string' ? { category: rec.category as CardComponentCategory } : {}),
+          ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+          ...(Array.isArray(rec.allowedModes) ? { allowedModes: rec.allowedModes as ListBlockMode[] } : {}),
+          ...(typeof rec.dataField === 'string' ? { dataField: rec.dataField } : {}),
+        });
+        sendJson(response, 201, { component, components: listBlockStore.listCardComponents() });
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid component'));
+      }
+      return;
+    }
+    const cardCompMatch = request.method === 'PATCH' ? /^\/api\/card-components\/([^/]+)$/.exec(path) : null;
+    if (cardCompMatch !== null) {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const compId = decodeURIComponent(cardCompMatch[1]!);
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const component = listBlockStore.updateCardComponent(compId, {
+          ...(typeof rec.label === 'string' ? { label: rec.label } : {}),
+          ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+          ...(typeof rec.enabled === 'boolean' ? { enabled: rec.enabled } : {}),
+          ...(Array.isArray(rec.allowedModes) ? { allowedModes: rec.allowedModes as ListBlockMode[] } : {}),
+          ...(typeof rec.displaySettings === 'object' && rec.displaySettings !== null && !Array.isArray(rec.displaySettings)
+            ? { displaySettings: rec.displaySettings as Record<string, unknown> }
+            : {}),
+        });
+        sendJson(response, 200, { component, components: listBlockStore.listCardComponents() });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Invalid component update';
+        const status = msg.includes('not found') ? 404 : 400;
+        sendFailure(response, 'unknown', status === 404 ? notFoundError(msg) : invalidRequestError(msg), status);
+      }
+      return;
+    }
+    // §21–§24 List Registry & List Items CRUD
+    if (request.method === 'GET' && path === '/api/lists') {
+      sendJson(response, 200, {
+        lists: listBlockStore.listSummaries(),
+        cardComponents: listBlockStore.listCardComponents(),
+      });
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/lists') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const bundle = listBlockStore.createList({
+          ...(typeof rec.id === 'string' ? { id: rec.id } : {}),
+          ...(typeof rec.entityId === 'string' ? { entityId: rec.entityId } : {}),
+          name: typeof rec.name === 'string' ? rec.name : '',
+          ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+          ...(rec.mode === 'read-only' || rec.mode === 'editable' ? { mode: rec.mode } : {}),
+          ...(typeof rec.header === 'object' && rec.header !== null ? { header: rec.header as Partial<ListHeaderConfig> } : {}),
+          ...(typeof rec.card === 'object' && rec.card !== null ? { card: rec.card as { components?: Record<string, boolean>; customActionLabel?: string } } : {}),
+        });
+        sendJson(response, 201, bundle);
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid list config'));
+      }
+      return;
+    }
+    const listItemDetailMatch = /^\/api\/lists\/([^/]+)\/items\/([^/]+)$/.exec(path);
+    if (listItemDetailMatch !== null && (request.method === 'PATCH' || request.method === 'DELETE')) {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const listId = decodeURIComponent(listItemDetailMatch[1]!);
+        const itemId = decodeURIComponent(listItemDetailMatch[2]!);
+        if (request.method === 'DELETE') {
+          const removed = listBlockStore.deleteItem(listId, itemId);
+          if (!removed) {
+            sendFailure(response, 'unknown', notFoundError(`Item "${itemId}" not found`), 404);
+            return;
+          }
+          sendJson(response, 200, { deleted: true, bundle: listBlockStore.getListBundle(listId) });
+          return;
+        }
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const item = listBlockStore.updateItem(listId, itemId, body as Record<string, unknown>);
+        sendJson(response, 200, { item, bundle: listBlockStore.getListBundle(listId) });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Item update failed';
+        const status = msg.includes('not found') ? 404 : 400;
+        sendFailure(response, 'unknown', status === 404 ? notFoundError(msg) : invalidRequestError(msg), status);
+      }
+      return;
+    }
+    const listItemsMatch = /^\/api\/lists\/([^/]+)\/items$/.exec(path);
+    if (listItemsMatch !== null) {
+      const listId = decodeURIComponent(listItemsMatch[1]!);
+      if (request.method === 'GET') {
+        const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+        const bundle = listBlockStore.getListBundle(listId, {
+          search: url.searchParams.get('search') ?? '',
+          filter1: url.searchParams.get('filter1') ?? '',
+          filter2: url.searchParams.get('filter2') ?? '',
+        });
+        if (!bundle) {
+          sendFailure(response, 'unknown', notFoundError(`List "${listId}" not found`), 404);
+          return;
+        }
+        sendJson(response, 200, bundle);
+        return;
+      }
+      if (request.method === 'POST') {
+        if (!projectPlatform.isTrustedBrowserRequest(request)) {
+          await readJsonBody(request).catch(() => undefined);
+          sendJson(response, 403, { error: 'Origin check failed' });
+          return;
+        }
+        try {
+          const body = await readJsonBody(request);
+          if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+            throw new TypeError('Request body must be an object');
+          }
+          const item = listBlockStore.createItem(listId, body as Record<string, unknown>);
+          sendJson(response, 201, { item, bundle: listBlockStore.getListBundle(listId) });
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : 'Item creation failed';
+          const status = msg.includes('not found') ? 404 : 400;
+          sendFailure(response, 'unknown', status === 404 ? notFoundError(msg) : invalidRequestError(msg), status);
+        }
+        return;
+      }
+    }
+    const listDetailMatch = /^\/api\/lists\/([^/]+)$/.exec(path);
+    if (listDetailMatch !== null && (request.method === 'GET' || request.method === 'PATCH' || request.method === 'DELETE')) {
+      const listId = decodeURIComponent(listDetailMatch[1]!);
+      if (request.method === 'GET') {
+        const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+        const bundle = listBlockStore.getListBundle(listId, {
+          search: url.searchParams.get('search') ?? '',
+          filter1: url.searchParams.get('filter1') ?? '',
+          filter2: url.searchParams.get('filter2') ?? '',
+        });
+        if (!bundle) {
+          sendFailure(response, 'unknown', notFoundError(`List "${listId}" not found`), 404);
+          return;
+        }
+        sendJson(response, 200, bundle);
+        return;
+      }
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        if (request.method === 'DELETE') {
+          const removed = listBlockStore.deleteList(listId);
+          if (!removed) {
+            sendFailure(response, 'unknown', notFoundError(`List "${listId}" not found`), 404);
+            return;
+          }
+          sendJson(response, 200, { deleted: true });
+          return;
+        }
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const bundle = listBlockStore.updateList(listId, {
+          ...(typeof rec.name === 'string' ? { name: rec.name } : {}),
+          ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+          ...(rec.entityId === null || typeof rec.entityId === 'string' ? { entityId: rec.entityId } : {}),
+          ...(rec.mode === 'read-only' || rec.mode === 'editable' ? { mode: rec.mode } : {}),
+          ...(typeof rec.header === 'object' && rec.header !== null ? { header: rec.header as Partial<ListHeaderConfig> } : {}),
+          ...(typeof rec.card === 'object' && rec.card !== null ? { card: rec.card as { components?: Record<string, boolean>; customActionLabel?: string } } : {}),
+        });
+        sendJson(response, 200, bundle);
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'List update failed';
+        const status = msg.includes('not found') ? 404 : 400;
+        sendFailure(response, 'unknown', status === 404 ? notFoundError(msg) : invalidRequestError(msg), status);
+      }
       return;
     }
     // §11 Canonical ID-first Entity API
