@@ -454,7 +454,7 @@ export class MainProjectPlatform {
   }
 
   private clearCookie(response: ServerResponse, request: IncomingMessage): void {
-    const secure = request.socket.encrypted ? '; Secure' : '';
+    const secure = (request.socket as { encrypted?: boolean }).encrypted === true ? '; Secure' : '';
     response.setHeader('set-cookie', 'onecore_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' + secure);
   }
 
