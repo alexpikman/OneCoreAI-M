@@ -24,6 +24,7 @@ test('service manager exposes machine-readable process status', () => {
     result.services.map((service) => service.service).sort(),
     ['builder', 'hub', 'main', 'runtime'],
   );
+  assert.deepEqual(result.auxiliary.map((service) => service.service), ['previewProxy']);
   for (const service of result.services) {
     assert.ok(['online', 'external', 'offline'].includes(service.status));
     assert.ok(Number.isInteger(service.port));
@@ -34,8 +35,7 @@ test('service manager exposes machine-readable process status', () => {
 test('service manager exposes machine-readable logs', () => {
   const result = JSON.parse(run(['logs', '--json']));
   assert.ok(result.logs && typeof result.logs === 'object');
-  assert.deepEqual(Object.keys(result.logs).sort(), ['builder', 'hub', 'main', 'runtime']);
-  assert.deepEqual(result.auxiliary.map((service) => service.service), ['previewProxy']);
+  assert.deepEqual(Object.keys(result.logs).sort(), ['builder', 'hub', 'main', 'previewProxy', 'runtime']);
 });
 
 test('service manager help remains available without starting processes', () => {
