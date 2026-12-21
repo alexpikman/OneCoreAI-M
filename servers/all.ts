@@ -41,6 +41,7 @@ async function start(): Promise<void> {
     host: '127.0.0.1',
     syncApi: createServiceSyncApi('builder'),
     eventBus,
+    mainServerPort: mainPort,
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
   const runtime = await createRuntimeServer({
