@@ -27,7 +27,7 @@ test('Main authentication, project isolation, entities, and movable placements p
       response.end();
     }
   }, 0, '127.0.0.1');
-  const base = 'http://127.0.0.1:' + testPort;
+  const base = 'http://127.0.0.1:' + server.port;
   try {
     const bootstrap = await fetch(base + '/api/auth/bootstrap', {
       method: 'POST', headers: { 'content-type': 'application/json' },
