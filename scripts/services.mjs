@@ -133,11 +133,19 @@ function isProcessAlive(pid) {
   }
 }
 
+function normalizeClientHost(rawHost) {
+  const trimmed = typeof rawHost === 'string' ? rawHost.trim() : '';
+  if (trimmed === '' || trimmed === '0.0.0.0' || trimmed === '::' || trimmed === '[::]') return '127.0.0.1';
+  if (trimmed.includes(':') && !trimmed.startsWith('[')) return '[' + trimmed + ']';
+  return trimmed;
+}
+
 async function health(service, port) {
+  const host = service === 'hub' ? normalizeClientHost(process.env.HUB_HOST) : '127.0.0.1';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1_000);
   try {
-    const response = await fetch('http://127.0.0.1:' + port + '/health', { signal: controller.signal });
+    const response = await fetch('http://' + host + ':' + port + '/health', { signal: controller.signal });
     if (!response.ok) return { online: false, detail: 'HTTP ' + response.status };
     const body = await response.json();
     return body?.service === service && body?.status === 'online'

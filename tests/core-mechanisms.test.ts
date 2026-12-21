@@ -140,7 +140,7 @@ test('BootstrapHost uses planModuleLaunch, rolls back failed startups, and suppo
     };
 
     const host = new BootstrapHost(
-      { manifestsDirectory: dir, autoStart: true, ports: { mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { manifestsDirectory: dir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
       { 'mod.alpha': alphaAdapter, 'mod.beta': failingBeta },
     );
 
@@ -277,7 +277,7 @@ test('BootstrapHost periodic health monitor updates status and stops cleanly', a
     };
 
     const host = new BootstrapHost(
-      { manifestsDirectory: dir, autoStart: true, ports: { mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { manifestsDirectory: dir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
       { 'mod.watched': adapter },
     );
 

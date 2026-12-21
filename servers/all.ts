@@ -95,8 +95,10 @@ async function start(): Promise<void> {
   const config = await loadBootstrapConfig(configPath);
   const hostAddress = process.env.HOST ?? '0.0.0.0';
   const mainPort = config.ports.mainServer; // 3101 by default (or MAIN_SERVER_PORT)
-  const hubPort = resolvePort(process.env.HUB_PORT, 3100, 'HUB_PORT');
+  const hubPort = config.ports.hub; // 3100 by default (or HUB_PORT)
   const previewPort = resolvePort(process.env.PORT, 3000, 'PORT');
+  const rawInterval = Number(process.env.HEALTH_CHECK_INTERVAL_MS ?? '30000');
+  const healthCheckIntervalMs = Number.isInteger(rawInterval) && rawInterval >= 0 ? rawInterval : 30_000;
   const hubStoragePath = resolve(process.env.HUB_STORAGE_PATH ?? '.onecoreai/hub/sessions.json');
 
   const hub = await createHubServer({
@@ -119,11 +121,15 @@ async function start(): Promise<void> {
     'system.diagnostics': createDiagnosticsAdapter(),
   });
   await host.run();
+  if (healthCheckIntervalMs > 0) {
+    host.startHealthMonitor(healthCheckIntervalMs);
+  }
 
   const main = await createMainServer({
     port: mainPort,
     host: hostAddress,
     hubPort: hub.port,
+    hubHost: '127.0.0.1',
     builderPort: builder.port,
     runtimePort: runtime.port,
     registry: host.registry,

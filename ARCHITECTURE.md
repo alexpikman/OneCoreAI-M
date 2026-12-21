@@ -50,7 +50,8 @@
 4. **Два режима запуска:** `npm run services -- start` запускает четыре независимых процесса (production-топология с изоляцией сбоев); `npm start` / `npm run dev` (`servers/all.ts`) запускает все четыре контура в одном процессе для разработки.
 5. **PolicyGate:** до реализации полноценного Policy Engine флаг `enforcePolicyOnInvoke` в `BootstrapHost` остаётся `false`. Включение обязательно перед подключением первого модуля, выполняющего действия.
 6. **Планирование зависимостей:** каноническим планировщиком запуска является `planModuleLaunch` (`core/lifecycle/dependency-plan.ts`). Функция `resolveDependencyOrder` (`core/lifecycle/dependency-order.ts`) помечена `@deprecated`; общий helper `satisfiesVersion` переиспользуется без дублирования.
-7. **Мониторинг здоровья:** `BootstrapHost` предоставляет опциональный периодический планировщик `startHealthMonitor(intervalMs)` / `stopHealthMonitor()` с защитой от наложения проверок и автоматической остановкой в `host.stop()`.
+7. **Мониторинг здоровья:** `BootstrapHost` предоставляет периодический планировщик `startHealthMonitor(intervalMs)` / `stopHealthMonitor()` с защитой от наложения проверок и автоматической остановкой в `host.stop()`. `Main` (`servers/main/index.ts` и `servers/all.ts`) запускает его автоматически (интервал задаётся через `HEALTH_CHECK_INTERVAL_MS`, по умолчанию `30000` мс; `0` отключает).
+8. **Единая конфигурация HUB:** `ports.hub` (по умолчанию `3100`, env `HUB_PORT`) включён в `ServicePorts` и `loadBootstrapConfig` наравне с `mainServer`, `builder` и `runtime`. `Main` и `scripts/services.mjs` используют `HUB_HOST` (нормализуя wildcard-адреса `0.0.0.0`/`::` к `127.0.0.1` для клиентских запросов).
 
 ## 7. Карта источников истины
 

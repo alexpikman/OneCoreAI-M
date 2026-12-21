@@ -21,6 +21,7 @@ export interface MainServerOptions {
   builderPort: number;
   runtimePort: number;
   hubPort?: number;
+  hubHost?: string;
   registry: ModuleRegistry;
   capabilities?: CapabilityRegistry;
   healthAggregator?: HealthAggregator;
@@ -109,12 +110,28 @@ function safeRemoteResponse(value: unknown, requestId: string): SyncApiResponse 
   return value;
 }
 
-async function checkContour(service: 'hub' | 'builder' | 'runtime', port: number, timeoutMs: number): Promise<ContourStatus> {
+function normalizeClientHost(rawHost: string | undefined): string {
+  const trimmed = rawHost?.trim() ?? '';
+  if (trimmed === '' || trimmed === '0.0.0.0' || trimmed === '::' || trimmed === '[::]') {
+    return '127.0.0.1';
+  }
+  if (trimmed.includes(':') && !trimmed.startsWith('[')) {
+    return `[${trimmed}]`;
+  }
+  return trimmed;
+}
+
+async function checkContour(
+  service: 'hub' | 'builder' | 'runtime',
+  port: number,
+  timeoutMs: number,
+  host = '127.0.0.1',
+): Promise<ContourStatus> {
   const started = performance.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: controller.signal });
+    const response = await fetch(`http://${host}:${port}/health`, { signal: controller.signal });
     let data: unknown;
     try { data = await response.json() as unknown; } catch { data = null; }
     const latencyMs = performance.now() - started;
@@ -148,6 +165,7 @@ async function dispatchRemoteSync(
   defaultTimeoutMs: number,
   breaker: CircuitBreaker,
   healthAggregator: HealthAggregator,
+  host = '127.0.0.1',
 ): Promise<SyncApiResponse> {
   const timeoutMs = request.timeoutMs ?? defaultTimeoutMs;
   const correlationId = typeof request.trace?.correlationId === 'string'
@@ -155,7 +173,7 @@ async function dispatchRemoteSync(
     : undefined;
   const result = await runWithBoundary<SyncApiResponse>(
     async (signal) => {
-      const response = await fetch(`http://127.0.0.1:${port}/api/sync`, {
+      const response = await fetch(`http://${host}:${port}/api/sync`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(request),
@@ -221,6 +239,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     runtime: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
   };
 
+  const hubHost = normalizeClientHost(options.hubHost);
   let mainPort = options.port;
   const server = await startHttpServer(async (request, response) => {
     const path = request.url?.split('?')[0] ?? '/';
@@ -239,7 +258,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       const [builder, runtime, hub] = await Promise.all([
         checkContour('builder', options.builderPort, timeoutMs),
         checkContour('runtime', options.runtimePort, timeoutMs),
-        options.hubPort !== undefined ? checkContour('hub', options.hubPort, timeoutMs) : Promise.resolve(undefined),
+        options.hubPort !== undefined ? checkContour('hub', options.hubPort, timeoutMs, hubHost) : Promise.resolve(undefined),
       ]);
       sendJson(response, 200, {
         service: 'main', status: 'online',
@@ -366,7 +385,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           return;
         }
       }
-      const targetUrl = `http://127.0.0.1:${options.hubPort}${request.url ?? path}`;
+      const targetUrl = `http://${hubHost}:${options.hubPort}${request.url ?? path}`;
       const proxyResult = await runWithBoundary<{ status: number; body: string }>(
         async (signal) => {
           const remote = await fetch(targetUrl, {
@@ -426,7 +445,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           return;
         }
         const port = target === 'builder' ? options.builderPort : target === 'runtime' ? options.runtimePort : options.hubPort!;
-        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator);
+        const targetHost = target === 'hub' ? hubHost : '127.0.0.1';
+        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator, targetHost);
       } else {
         try { result = await syncApi.execute(syncRequest); }
         catch (error) {

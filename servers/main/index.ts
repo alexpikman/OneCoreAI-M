@@ -4,24 +4,29 @@ import { EventBus } from '../../core/event-bus/event-bus.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { createMainServer } from './server.js';
 
-function resolveHubPort(rawValue: string | undefined): number {
-  const raw = rawValue ?? '3100';
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new RangeError(`Invalid HUB_PORT: ${raw}`);
+function resolveHealthCheckIntervalMs(rawValue: string | undefined): number {
+  const raw = rawValue ?? '30000';
+  const interval = Number(raw);
+  if (!Number.isInteger(interval) || interval < 0) {
+    throw new RangeError(`Invalid HEALTH_CHECK_INTERVAL_MS: ${raw}`);
   }
-  return port;
+  return interval;
 }
 
 async function start(): Promise<void> {
   const configPath = process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json';
   const config = await loadBootstrapConfig(configPath);
-  const hubPort = resolveHubPort(process.env.HUB_PORT);
+  const healthCheckIntervalMs = resolveHealthCheckIntervalMs(process.env.HEALTH_CHECK_INTERVAL_MS);
   const host = new BootstrapHost(config);
   await host.run();
+  if (healthCheckIntervalMs > 0) {
+    host.startHealthMonitor(healthCheckIntervalMs);
+  }
+  const hubHost = process.env.HUB_HOST;
   const server = await createMainServer({
     port: config.ports.mainServer,
-    hubPort,
+    hubPort: config.ports.hub,
+    ...(hubHost !== undefined ? { hubHost } : {}),
     builderPort: config.ports.builder,
     runtimePort: config.ports.runtime,
     registry: host.registry,

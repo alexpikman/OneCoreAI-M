@@ -28,3 +28,38 @@ jobs:
 
       - name: Run full verification suite
         run: npm run check
+
+      - name: Start all four independent services
+        run: npm run services -- start
+
+      - name: Verify multi-process status and Main contour health
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const status = JSON.parse(execFileSync(process.execPath, ["scripts/services.mjs", "status", "--json"], { encoding: "utf8" }));
+            const expected = ["builder", "hub", "main", "runtime"];
+            const actual = status.services.map((s) => s.service).sort();
+            if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+              throw new Error("Unexpected services list: " + JSON.stringify(actual));
+            }
+            for (const s of status.services) {
+              if (s.status !== "online") {
+                throw new Error(`Service ${s.service} is not online: ${JSON.stringify(s)}`);
+              }
+            }
+            fetch("http://127.0.0.1:3101/status")
+              .then((res) => { if (!res.ok) throw new Error(`Main /status HTTP ${res.status}`); return res.json(); })
+              .then((body) => {
+                for (const key of ["hub", "builder", "runtime"]) {
+                  if (body?.contours?.[key]?.status !== "online") {
+                    throw new Error(`Main does not report ${key} online: ${JSON.stringify(body?.contours?.[key])}`);
+                  }
+                }
+                console.log("Multi-process smoke check passed: hub, builder, runtime, main are online.");
+              })
+              .catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Stop all managed services
+        if: always()
+        run: npm run services -- stop

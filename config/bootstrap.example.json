@@ -2,6 +2,7 @@
   "manifestsDirectory": "./examples/modules",
   "autoStart": true,
   "ports": {
+    "hub": 3100,
     "mainServer": 3101,
     "builder": 3102,
     "runtime": 3103

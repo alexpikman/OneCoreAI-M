@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import type { BootstrapConfig, ServicePorts } from '../types.js';
 import { BootstrapError } from '../errors.js';
 
-const DEFAULT_PORTS: ServicePorts = { mainServer: 3101, builder: 3102, runtime: 3103 };
+const DEFAULT_PORTS: ServicePorts = { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 };
 const ENV_PORTS = {
+  hub: 'HUB_PORT',
   mainServer: 'MAIN_SERVER_PORT',
   builder: 'BUILDER_PORT',
   runtime: 'RUNTIME_PORT'
@@ -23,11 +24,12 @@ function resolvePorts(value: unknown): ServicePorts {
     throw new BootstrapError('ports must be an object');
   }
   const configured = (value ?? {}) as Record<string, unknown>;
-  if (Object.keys(configured).some(key => !['mainServer', 'builder', 'runtime'].includes(key))) {
+  if (Object.keys(configured).some(key => !['hub', 'mainServer', 'builder', 'runtime'].includes(key))) {
     throw new BootstrapError('ports contains unknown properties');
   }
 
   return {
+    hub: parsePort(process.env[ENV_PORTS.hub] ?? configured.hub ?? DEFAULT_PORTS.hub, ENV_PORTS.hub),
     mainServer: parsePort(process.env[ENV_PORTS.mainServer] ?? configured.mainServer ?? DEFAULT_PORTS.mainServer, ENV_PORTS.mainServer),
     builder: parsePort(process.env[ENV_PORTS.builder] ?? configured.builder ?? DEFAULT_PORTS.builder, ENV_PORTS.builder),
     runtime: parsePort(process.env[ENV_PORTS.runtime] ?? configured.runtime ?? DEFAULT_PORTS.runtime, ENV_PORTS.runtime)

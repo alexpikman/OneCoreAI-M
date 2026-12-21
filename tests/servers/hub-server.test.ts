@@ -97,6 +97,7 @@ test('Main reports HUB contour status, proxies /api/hub/*, and degrades graceful
   const main = await createMainServer({
     port: 0,
     hubPort: hub.port,
+    hubHost: '0.0.0.0',
     builderPort: 1,
     runtimePort: 1,
     registry: new ModuleRegistry(),

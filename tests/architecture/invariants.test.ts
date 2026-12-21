@@ -255,7 +255,7 @@ test('CI-6: Real integrated path BootstrapHost -> CapabilityRegistry -> ErrorBou
     })));
 
     const host = new BootstrapHost(
-      { manifestsDirectory: dir, autoStart: true, ports: { mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { manifestsDirectory: dir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
       { 'provider.a': makeExecutableAdapter('sample.alpha@1', payload => ({ echo: payload })) },
     );
     await host.run();
