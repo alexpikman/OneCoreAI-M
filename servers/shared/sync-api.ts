@@ -1,6 +1,6 @@
 import { SyncApi } from '../../core/sync-api/sync-api.js';
 
-export function createServiceSyncApi(service: 'main' | 'builder' | 'runtime'): SyncApi {
+export function createServiceSyncApi(service: 'hub' | 'main' | 'builder' | 'runtime'): SyncApi {
   const api = new SyncApi();
   api.register({
     contractName: 'onecore.system',

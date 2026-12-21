@@ -20,6 +20,7 @@ export interface MainServerOptions {
   port: number;
   builderPort: number;
   runtimePort: number;
+  hubPort?: number;
   registry: ModuleRegistry;
   capabilities?: CapabilityRegistry;
   healthAggregator?: HealthAggregator;
@@ -33,7 +34,7 @@ export interface MainServerOptions {
 }
 
 interface ContourStatus {
-  service: 'builder' | 'runtime';
+  service: 'hub' | 'builder' | 'runtime';
   port: number;
   status: 'online' | 'offline';
   latencyMs: number;
@@ -108,7 +109,7 @@ function safeRemoteResponse(value: unknown, requestId: string): SyncApiResponse 
   return value;
 }
 
-async function checkContour(service: 'builder' | 'runtime', port: number, timeoutMs: number): Promise<ContourStatus> {
+async function checkContour(service: 'hub' | 'builder' | 'runtime', port: number, timeoutMs: number): Promise<ContourStatus> {
   const started = performance.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -141,7 +142,7 @@ async function checkContour(service: 'builder' | 'runtime', port: number, timeou
 }
 
 async function dispatchRemoteSync(
-  service: 'builder' | 'runtime',
+  service: 'hub' | 'builder' | 'runtime',
   port: number,
   request: SyncApiRequest,
   defaultTimeoutMs: number,
@@ -214,7 +215,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     return fallback;
   })();
   const healthAggregator = options.healthAggregator ?? new HealthAggregator(capabilities);
-  const contourBreakers: Record<'builder' | 'runtime', CircuitBreaker> = {
+  const contourBreakers: Record<'hub' | 'builder' | 'runtime', CircuitBreaker> = {
+    hub: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
     builder: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
     runtime: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
   };
@@ -234,15 +236,20 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       return;
     }
     if (request.method === 'GET' && path === '/status') {
-      const [builder, runtime] = await Promise.all([
+      const [builder, runtime, hub] = await Promise.all([
         checkContour('builder', options.builderPort, timeoutMs),
         checkContour('runtime', options.runtimePort, timeoutMs),
+        options.hubPort !== undefined ? checkContour('hub', options.hubPort, timeoutMs) : Promise.resolve(undefined),
       ]);
       sendJson(response, 200, {
         service: 'main', status: 'online',
         main: { service: 'main', port: mainPort, status: 'online' },
         modules: options.registry.list(),
-        contours: { builder, runtime },
+        contours: {
+          builder,
+          runtime,
+          ...(hub !== undefined ? { hub } : {}),
+        },
       });
       return;
     }
@@ -341,6 +348,48 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       sendJson(response, 200, { cleared: true });
       return;
     }
+    if (path.startsWith('/api/hub/')) {
+      if (options.hubPort === undefined) {
+        sendFailure(response, 'unknown', createContractError('CAPABILITY_UNAVAILABLE', 'HUB service is not configured', {
+          retryable: false, target: 'hub',
+        }), 503);
+        return;
+      }
+      const method = request.method ?? 'GET';
+      let rawBody: string | undefined;
+      if (method === 'POST' || method === 'PATCH' || method === 'PUT') {
+        try {
+          const parsed = await readJsonBody(request);
+          rawBody = JSON.stringify(parsed);
+        } catch (error) {
+          sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body'));
+          return;
+        }
+      }
+      const targetUrl = `http://127.0.0.1:${options.hubPort}${request.url ?? path}`;
+      const proxyResult = await runWithBoundary<{ status: number; body: string }>(
+        async (signal) => {
+          const remote = await fetch(targetUrl, {
+            method,
+            headers: rawBody !== undefined ? { 'content-type': 'application/json' } : {},
+            ...(rawBody !== undefined ? { body: rawBody } : {}),
+            signal,
+          });
+          return { status: remote.status, body: await remote.text() };
+        },
+        { target: 'hub', timeoutMs: syncTimeoutMs, breaker: contourBreakers.hub },
+      );
+      healthAggregator.recordCall('hub', proxyResult.latencyMs, proxyResult.ok, path);
+      if (!proxyResult.ok) {
+        recordError(proxyResult.error, 'hub-proxy', { path, method });
+        sendFailure(response, 'unknown', proxyResult.error, 502);
+        return;
+      }
+      response.statusCode = proxyResult.value.status;
+      response.setHeader('content-type', 'application/json; charset=utf-8');
+      response.end(proxyResult.value.body);
+      return;
+    }
     if (request.method === 'POST' && path === '/api/sync') {
       let body: unknown;
       try { body = await readJsonBody(request); }
@@ -362,13 +411,21 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       const target = syncRequest.meta?.targetService;
       let result: SyncApiResponse;
       if (target !== undefined) {
-        if (target !== 'builder' && target !== 'runtime') {
-          const normalized = invalidRequestError('meta.targetService must be "builder" or "runtime"');
+        if (target !== 'builder' && target !== 'runtime' && target !== 'hub') {
+          const normalized = invalidRequestError('meta.targetService must be "hub", "builder", or "runtime"');
           recordError(normalized, 'sync-api', { requestId });
           sendFailure(response, requestId, normalized);
           return;
         }
-        const port = target === 'builder' ? options.builderPort : options.runtimePort;
+        if (target === 'hub' && options.hubPort === undefined) {
+          const normalized = createContractError('CAPABILITY_UNAVAILABLE', 'HUB service is not configured', {
+            retryable: false, target: 'hub',
+          });
+          recordError(normalized, 'sync-api', { requestId });
+          sendFailure(response, requestId, normalized, 503);
+          return;
+        }
+        const port = target === 'builder' ? options.builderPort : target === 'runtime' ? options.runtimePort : options.hubPort!;
         result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator);
       } else {
         try { result = await syncApi.execute(syncRequest); }
