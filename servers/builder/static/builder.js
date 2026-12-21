@@ -4,7 +4,8 @@
     leftWidth: [160, 640], rightWidth: [160, 640],
     topHeight: [60, 400], bottomHeight: [60, 400],
   };
-  const MAIN_API = location.protocol + '//' + location.hostname + ':3101/api';
+  const mainPort = document.querySelector('meta[name="onecore-main-port"]')?.content || '3101';
+  const MAIN_API = location.protocol + '//' + location.hostname + ':' + mainPort + '/api';
   const state = { ...DEFAULTS };
   let saveTimer = 0;
   let dragging = null;
