@@ -230,8 +230,12 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
     assert.equal(builderUi.status, 200);
     const builderHtml = await builderUi.text();
     assert.match(builderHtml, new RegExp('name="onecore-main-port" content="' + builderUiMainPort + '"'));
+    assert.match(builderHtml, /id="structure-tree"/);
+    assert.match(builderHtml, /id="element-editor"/);
     const builderScript = await (await fetch('http://127.0.0.1:' + builder.port + '/builder.js')).text();
     assert.match(builderScript, /auth\/login/);
+    assert.match(builderScript, /projects/);
+    assert.match(builderScript, /placements/);
     assert.doesNotMatch(builderScript, /localStorage|ONECORE_API_TOKEN/);
 
     const bootstrap = await fetch(base + '/api/auth/bootstrap', {
