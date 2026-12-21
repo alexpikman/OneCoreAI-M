@@ -493,7 +493,9 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   });
   const shouldEnforcePolicy = options.policyGate !== undefined && options.enforcePolicyOnInvoke !== false;
   let mainPort = options.port;
-  const server = await startHttpServer(async (request, response) => {
+  let server: RunningHttpServer;
+  try {
+    server = await startHttpServer(async (request, response) => {
     mainTelemetry.trackIncoming(response);
     const path = request.url?.split('?')[0] ?? '/';
     if (request.method === 'GET' && path === '/') {
@@ -1363,7 +1365,13 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     const routeError = notFoundError(path);
     recordError(routeError, 'http-route', { path, method: request.method ?? 'unknown' });
     sendFailure(response, 'unknown', routeError, 404);
-  }, options.port, options.host);
+    }, options.port, options.host);
+  } catch (error) {
+    unsubscribeComms();
+    sseHub.close();
+    projectPlatform.close();
+    throw error;
+  }
   mainPort = server.port;
   return {
     port: server.port,
