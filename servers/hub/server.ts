@@ -6,6 +6,7 @@ import type { SyncApi } from '../../core/sync-api/sync-api.js';
 import { isRelayedEvent } from '../shared/event-relay.js';
 import { invalidRequestError, isAuthorizedRequest, notFoundError, readJsonBody, requestIdFrom, resolveApiToken, sendFailure, sendJson, startHttpServer, unauthorizedError } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
+import { ProcessTelemetryTracker } from '../shared/process-telemetry.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { HubSessionStore } from './store.js';
 import type { HubMessageRole, HubTaskStatus } from './types.js';
@@ -54,8 +55,11 @@ export async function createHubServer(options: HubServerOptions): Promise<Runnin
   const ownsStore = options.store === undefined;
   const syncApi = options.syncApi ?? createHubSyncApi(store);
   const apiToken = resolveApiToken(options.apiToken);
+  const telemetry = new ProcessTelemetryTracker('hub');
+  let activePort = options.port;
 
   const server = await startHttpServer(async (request, response) => {
+    telemetry.trackIncoming(response);
     const rawUrl = request.url ?? '/';
     const url = new URL(rawUrl, 'http://127.0.0.1');
     const path = url.pathname;
@@ -75,6 +79,11 @@ export async function createHubServer(options: HubServerOptions): Promise<Runnin
 
     if (!isAuthorizedRequest(request, apiToken)) {
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
+      return;
+    }
+
+    if (method === 'GET' && path === '/process') {
+      sendJson(response, 200, telemetry.snapshot(activePort, { host: options.host ?? '127.0.0.1' }));
       return;
     }
 
@@ -316,6 +325,7 @@ export async function createHubServer(options: HubServerOptions): Promise<Runnin
 
     sendFailure(response, 'unknown', notFoundError(path), 404);
   }, options.port, options.host);
+  activePort = server.port;
 
   return {
     port: server.port,

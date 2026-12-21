@@ -6,6 +6,7 @@ interface ModuleListProps {
   modules: RegisteredModule[];
   healthByModule: Map<string, ModuleHealthEntry>;
   loading?: boolean;
+  onOpenModule?: (moduleId: string) => void;
 }
 
 function moduleTone(status: RegisteredModule['status']): DotTone {
@@ -15,7 +16,7 @@ function moduleTone(status: RegisteredModule['status']): DotTone {
   return 'muted';
 }
 
-export function ModuleList({ modules, healthByModule, loading = false }: ModuleListProps): ReactNode {
+export function ModuleList({ modules, healthByModule, loading = false, onOpenModule }: ModuleListProps): ReactNode {
   return (
     <section className="bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden">
       <div className="px-4 py-3 border-b border-[var(--border)] flex items-baseline justify-between gap-2">
@@ -61,7 +62,10 @@ export function ModuleList({ modules, healthByModule, loading = false }: ModuleL
                 return (
                   <tr
                     key={mod.manifest.id}
-                    className="hover:bg-[var(--surface-subtle)]/60 transition-colors"
+                    onClick={onOpenModule ? () => onOpenModule(mod.manifest.id) : undefined}
+                    className={`transition-colors ${
+                      onOpenModule ? 'hover:bg-[var(--surface-subtle)]/70 cursor-pointer' : 'hover:bg-[var(--surface-subtle)]/60'
+                    }`}
                   >
                     <td className="py-2.5 px-4 font-mono-tabular font-medium text-[var(--text)] whitespace-nowrap">
                       {mod.manifest.id}

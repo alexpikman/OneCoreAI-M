@@ -42,6 +42,7 @@ import {
   unauthorizedError,
 } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
+import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from '../shared/process-telemetry.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { diagnosticsHtml } from './diagnostics.js';
 import { createSseHub } from './sse.js';
@@ -74,6 +75,7 @@ export interface MainServerOptions {
   pluginsDirectory?: string;
   configProvider?: ConfigProvider;
   stateStore?: StateStore;
+  getPreviewTelemetry?: () => ProcessTelemetrySnapshot | null;
 }
 
 interface ContourStatus {
@@ -92,6 +94,37 @@ interface DiagnosticEntry {
   timestamp: string;
   name: string;
   data: unknown;
+}
+
+export type CommunicationMechanism =
+  | 'sync_api'
+  | 'event_bus'
+  | 'event_relay'
+  | 'capability_invoke'
+  | 'hub_proxy';
+
+interface CommunicationTraceEntry {
+  id: number;
+  mechanism: CommunicationMechanism;
+  source: string;
+  target: string;
+  process: string;
+  operation: string;
+  status: 'ok' | 'error' | 'timeout';
+  startedAt: string;
+  durationMs: number | null;
+  correlationId?: string;
+  error?: string;
+  details?: unknown;
+}
+
+interface RemoteProcessProbeResult {
+  service: 'hub' | 'builder' | 'runtime';
+  port: number;
+  status: 'online' | 'offline';
+  latencyMs: number;
+  telemetry: ProcessTelemetrySnapshot | null;
+  error?: ReturnType<typeof createContractError>;
 }
 
 interface UploadedFileInput {
@@ -216,6 +249,50 @@ async function checkContour(
   }
 }
 
+async function probeRemoteProcess(
+  service: 'hub' | 'builder' | 'runtime',
+  port: number,
+  timeoutMs: number,
+  host = '127.0.0.1',
+  apiToken?: string,
+): Promise<RemoteProcessProbeResult> {
+  const contour = await checkContour(service, port, timeoutMs, host);
+  if (contour.status !== 'online') {
+    return {
+      service,
+      port,
+      status: 'offline',
+      latencyMs: contour.latencyMs,
+      telemetry: null,
+      ...(contour.error ? { error: contour.error } : {}),
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`http://${host}:${port}/process`, {
+      headers: buildAuthHeaders(apiToken),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { service, port, status: 'online', latencyMs: contour.latencyMs, telemetry: null };
+    }
+    const parsed = await res.json() as ProcessTelemetrySnapshot;
+    return {
+      service,
+      port,
+      status: 'online',
+      latencyMs: contour.latencyMs,
+      telemetry: typeof parsed?.pid === 'number' ? parsed : null,
+    };
+  } catch {
+    return { service, port, status: 'online', latencyMs: contour.latencyMs, telemetry: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function dispatchRemoteSync(
   service: 'hub' | 'builder' | 'runtime',
   port: number,
@@ -307,14 +384,43 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     runtime: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
   };
 
+  const mainTelemetry = new ProcessTelemetryTracker('main');
+  const communicationTrace: CommunicationTraceEntry[] = [];
+  let nextCommId = 1;
+  const recordCommunication = (entry: Omit<CommunicationTraceEntry, 'id'>): void => {
+    communicationTrace.push({ id: nextCommId++, ...entry });
+    if (communicationTrace.length > 250) {
+      communicationTrace.splice(0, communicationTrace.length - 250);
+    }
+  };
+
+  const trackedIds = (): Set<string> => new Set(options.watcher?.getTrackedModuleIds() ?? []);
+
   const enrichModule = (record: RegisteredModule) => {
     const direction = inferModuleDirection(record.manifest);
     const targetService = resolveModuleTargetService(record.manifest, directionRegistry, options.moduleServiceMap);
     const config = configProvider?.get(record.manifest.id);
+    const launchPlan = hostInstance?.getLaunchPlan();
+    const launchPlanStatus = launchPlan?.statuses.get(record.manifest.id);
+    const launchPlanReasons = launchPlan?.reasons.get(record.manifest.id);
+    const watcherTracked = trackedIds().has(record.manifest.id);
+    const pendingReload = options.watcher?.hasPendingReload(record.manifest.id) ?? false;
+    const sourceType: 'built-in' | 'plugin' | 'manifest' =
+      record.manifest.id === 'system.diagnostics' || record.manifest.id === 'journal'
+        ? 'built-in'
+        : watcherTracked
+          ? 'plugin'
+          : 'manifest';
+
     return {
       ...record,
       ...(direction !== undefined ? { direction } : {}),
       targetService,
+      watcherTracked,
+      pendingReload,
+      sourceType,
+      ...(launchPlanStatus !== undefined ? { launchPlanStatus } : {}),
+      ...(launchPlanReasons !== undefined && launchPlanReasons.length > 0 ? { launchPlanReasons: [...launchPlanReasons] } : {}),
       ...(config !== undefined ? { config } : {}),
     };
   };
@@ -357,9 +463,31 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const apiToken = resolveApiToken(options.apiToken);
   const uiStaticDir = resolveUiStaticDir(options.uiStaticDir);
   const sseHub = createSseHub(options.eventBus);
+  const unsubscribeComms = options.eventBus.observe((envelope) => {
+    const payloadObj = typeof envelope.payload === 'object' && envelope.payload !== null
+      ? envelope.payload as Record<string, unknown>
+      : undefined;
+    recordCommunication({
+      mechanism: payloadObj?.relayed === true ? 'event_relay' : 'event_bus',
+      source: envelope.sourceModuleId,
+      target: 'event-bus',
+      process: 'main',
+      operation: envelope.eventName,
+      status: envelope.eventName.includes('failed') ? 'error' : 'ok',
+      startedAt: envelope.timestamp,
+      durationMs: null,
+      ...(envelope.correlationId !== undefined ? { correlationId: envelope.correlationId } : {}),
+      details: {
+        eventId: envelope.eventId,
+        contractVersion: envelope.contractVersion,
+        ...(envelope.causationId !== undefined ? { causationId: envelope.causationId } : {}),
+      },
+    });
+  });
   const shouldEnforcePolicy = options.policyGate !== undefined && options.enforcePolicyOnInvoke !== false;
   let mainPort = options.port;
   const server = await startHttpServer(async (request, response) => {
+    mainTelemetry.trackIncoming(response);
     const path = request.url?.split('?')[0] ?? '/';
     if (request.method === 'GET' && path === '/') {
       response.statusCode = 200;
@@ -379,12 +507,17 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
       return;
     }
+    if (request.method === 'GET' && path === '/process') {
+      sendJson(response, 200, mainTelemetry.snapshot(mainPort, { host: options.host ?? '127.0.0.1' }));
+      return;
+    }
     if (request.method === 'GET' && path === '/status') {
       const [builder, runtime, hub] = await Promise.all([
         checkContour('builder', options.builderPort, timeoutMs),
         checkContour('runtime', options.runtimePort, timeoutMs),
         options.hubPort !== undefined ? checkContour('hub', options.hubPort, timeoutMs, hubHost) : Promise.resolve(undefined),
       ]);
+      const preview = options.getPreviewTelemetry?.() ?? null;
       sendJson(response, 200, {
         service: 'main', status: 'online',
         main: { service: 'main', port: mainPort, status: 'online' },
@@ -394,17 +527,152 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           runtime,
           ...(hub !== undefined ? { hub } : {}),
         },
+        ...(preview !== null ? { previewProxy: { ...preview, status: 'online' } } : {}),
+      });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/processes') {
+      const [hubProbe, builderProbe, runtimeProbe] = await Promise.all([
+        options.hubPort !== undefined
+          ? probeRemoteProcess('hub', options.hubPort, timeoutMs, hubHost, apiToken)
+          : Promise.resolve(null),
+        probeRemoteProcess('builder', options.builderPort, timeoutMs, '127.0.0.1', apiToken),
+        probeRemoteProcess('runtime', options.runtimePort, timeoutMs, '127.0.0.1', apiToken),
+      ]);
+      const mainSnap = mainTelemetry.snapshot(mainPort, { host: options.host ?? '127.0.0.1' });
+      const previewSnap = options.getPreviewTelemetry?.() ?? null;
+      const processes = [
+        {
+          service: 'main',
+          configured: true,
+          status: 'online' as const,
+          port: mainPort,
+          latencyMs: 0,
+          pid: mainSnap.pid,
+          startedAt: mainSnap.startedAt,
+          uptimeMs: mainSnap.uptimeMs,
+          incomingRequests: mainSnap.incomingRequests,
+          outgoingRequests: mainSnap.outgoingRequests,
+          errors: mainSnap.errors,
+          outgoingErrors: mainSnap.outgoingErrors,
+          memoryRssBytes: mainSnap.memoryRssBytes,
+          heapUsedBytes: mainSnap.heapUsedBytes,
+          circuitBreaker: 'not-applicable' as const,
+          error: null,
+        },
+        ...[hubProbe, builderProbe, runtimeProbe].map((probe, idx) => {
+          const svc = (['hub', 'builder', 'runtime'] as const)[idx]!;
+          const configuredPort = svc === 'hub' ? options.hubPort : svc === 'builder' ? options.builderPort : options.runtimePort;
+          return {
+            service: svc,
+            configured: configuredPort !== undefined && configuredPort > 0,
+            status: probe === null ? 'unavailable' as const : probe.status,
+            port: configuredPort ?? null,
+            latencyMs: probe !== null ? probe.latencyMs : null,
+            pid: probe?.telemetry?.pid ?? null,
+            startedAt: probe?.telemetry?.startedAt ?? null,
+            uptimeMs: probe?.telemetry?.uptimeMs ?? null,
+            incomingRequests: probe?.telemetry?.incomingRequests ?? null,
+            outgoingRequests: probe?.telemetry?.outgoingRequests ?? null,
+            errors: probe?.telemetry?.errors ?? null,
+            outgoingErrors: probe?.telemetry?.outgoingErrors ?? null,
+            memoryRssBytes: probe?.telemetry?.memoryRssBytes ?? null,
+            heapUsedBytes: probe?.telemetry?.heapUsedBytes ?? null,
+            circuitBreaker: contourBreakers[svc].getState(),
+            error: probe?.error ?? null,
+          };
+        }),
+        {
+          service: 'preview-proxy' as const,
+          configured: previewSnap !== null,
+          status: previewSnap !== null ? 'online' as const : 'unavailable' as const,
+          port: previewSnap?.port ?? null,
+          targetPort: previewSnap?.targetPort ?? mainPort,
+          latencyMs: null,
+          pid: previewSnap?.pid ?? null,
+          startedAt: previewSnap?.startedAt ?? null,
+          uptimeMs: previewSnap?.uptimeMs ?? null,
+          incomingRequests: previewSnap?.incomingRequests ?? null,
+          outgoingRequests: previewSnap?.outgoingRequests ?? null,
+          errors: previewSnap?.errors ?? null,
+          outgoingErrors: previewSnap?.outgoingErrors ?? null,
+          memoryRssBytes: previewSnap?.memoryRssBytes ?? null,
+          heapUsedBytes: previewSnap?.heapUsedBytes ?? null,
+          circuitBreaker: 'not-applicable' as const,
+          error: null,
+        },
+      ];
+      sendJson(response, 200, {
+        generatedAt: new Date().toISOString(),
+        sseClients: sseHub.clientCount(),
+        processes,
+      });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/logs') {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const moduleId = url.searchParams.get('moduleId') ?? undefined;
+      const correlationId = url.searchParams.get('correlationId') ?? undefined;
+      const requestedLimit = Number(url.searchParams.get('limit') ?? 150);
+      const limit = Number.isInteger(requestedLimit) ? Math.min(500, Math.max(1, requestedLimit)) : 150;
+      const plan = hostInstance?.getLaunchPlan();
+      const launchPlan = plan
+        ? {
+            order: plan.order.map(m => m.id),
+            statuses: Object.fromEntries(plan.statuses.entries()),
+            reasons: Object.fromEntries([...plan.reasons.entries()].map(([id, reasons]) => [id, [...reasons]])),
+          }
+        : null;
+      sendJson(response, 200, {
+        generatedAt: new Date().toISOString(),
+        logs: healthAggregator.getLogs({
+          ...(moduleId !== undefined && moduleId.length > 0 ? { moduleId } : {}),
+          ...(correlationId !== undefined && correlationId.length > 0 ? { correlationId } : {}),
+          limit,
+        }).slice().reverse(),
+        breakers: {
+          hub: contourBreakers.hub.getState(),
+          builder: contourBreakers.builder.getState(),
+          runtime: contourBreakers.runtime.getState(),
+        },
+        launchPlan,
+      });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/communications') {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const mechanism = url.searchParams.get('mechanism') ?? 'all';
+      const requestedLimit = Number(url.searchParams.get('limit') ?? 100);
+      const limit = Number.isInteger(requestedLimit) ? Math.min(250, Math.max(1, requestedLimit)) : 100;
+      const items = communicationTrace
+        .filter(item => mechanism === 'all' || item.mechanism === mechanism)
+        .slice(-limit)
+        .reverse();
+      sendJson(response, 200, {
+        generatedAt: new Date().toISOString(),
+        sseClients: sseHub.clientCount(),
+        entries: items,
+        total: communicationTrace.length,
       });
       return;
     }
     if (request.method === 'GET' && path === '/api/diagnostics/topology') {
-      const [builder, runtime] = await Promise.all([
+      const [builder, runtime, hub] = await Promise.all([
         checkContour('builder', options.builderPort, timeoutMs),
         checkContour('runtime', options.runtimePort, timeoutMs),
+        options.hubPort !== undefined ? checkContour('hub', options.hubPort, timeoutMs, hubHost) : Promise.resolve(undefined),
       ]);
       const generatedAt = new Date().toISOString();
       sendJson(response, 200, buildDiagnosticsTopology(registry, {
         main: { reachable: true, latencyMs: 0, lastCheckedAt: generatedAt, errorCode: null },
+        ...(hub !== undefined ? {
+          hub: {
+            reachable: hub.status === 'online',
+            latencyMs: hub.latencyMs,
+            lastCheckedAt: generatedAt,
+            errorCode: hub.error?.code ?? null,
+          },
+        } : {}),
         builder: {
           reachable: builder.status === 'online',
           latencyMs: builder.latencyMs,
@@ -417,7 +685,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           lastCheckedAt: generatedAt,
           errorCode: runtime.error?.code ?? null,
         },
-      }, options.moduleServiceMap, generatedAt));
+      }, options.moduleServiceMap, generatedAt, directionRegistry));
       return;
     }
     if (request.method === 'GET' && path === '/api/events/stream') {
@@ -734,7 +1002,12 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         ...(providerModule !== undefined ? { providerModule } : {}),
         ...(prefix !== undefined ? { prefix } : {}),
       });
-      sendJson(response, 200, { capabilities: entries, count: entries.length });
+      sendJson(response, 200, {
+        capabilities: entries,
+        count: entries.length,
+        policyEnforced: shouldEnforcePolicy,
+        policyConfigured: options.policyGate !== undefined,
+      });
       return;
     }
     if (request.method === 'POST' && path === '/api/capabilities/invoke') {
@@ -770,6 +1043,13 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         : typeof record.callerId === 'string' && record.callerId.trim().length > 0
           ? { id: record.callerId.trim(), kind: 'caller', authenticated: false }
           : ANONYMOUS_PRINCIPAL;
+      const capEntry = capabilities.list({ prefix: address }).find(c => c.address === address);
+      const targetModule = capEntry?.providerModule ?? 'unknown';
+      const targetModRecord = registry.get(targetModule);
+      const targetProc = targetModRecord
+        ? resolveModuleTargetService(targetModRecord.manifest, directionRegistry, options.moduleServiceMap)
+        : 'main';
+      const invokeStartedAt = new Date().toISOString();
       const invokeResult = await capabilities.invoke(address, record.payload ?? null, {
         ...(correlationId !== undefined ? { correlationId } : {}),
         ...(invokeTimeoutMs !== undefined ? { timeoutMs: invokeTimeoutMs } : {}),
@@ -777,6 +1057,19 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         onOutcome: (moduleId, latencyMs, ok, capAddress, corrId) => {
           healthAggregator.recordCall(moduleId, latencyMs, ok, capAddress, corrId);
         },
+      });
+      recordCommunication({
+        mechanism: 'capability_invoke',
+        source: principal.id,
+        target: targetModule !== 'unknown' ? targetModule : address,
+        process: targetProc,
+        operation: address,
+        status: invokeResult.ok ? 'ok' : invokeResult.error.code === 'TIMEOUT' ? 'timeout' : 'error',
+        startedAt: invokeStartedAt,
+        durationMs: invokeResult.latencyMs,
+        ...(correlationId !== undefined ? { correlationId } : {}),
+        ...(!invokeResult.ok ? { error: `${invokeResult.error.code}: ${invokeResult.error.message}` } : {}),
+        details: { requestId, address, providerModule: targetModule },
       });
       if (!invokeResult.ok) {
         recordError(invokeResult.error, 'capability-invoke', { address, requestId });
@@ -813,6 +1106,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           return;
         }
       }
+      const hubStartedAt = new Date().toISOString();
       const targetUrl = `http://${hubHost}:${options.hubPort}${request.url ?? path}`;
       const proxyResult = await runWithBoundary<{ status: number; body: string }>(
         async (signal) => {
@@ -826,7 +1120,20 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         },
         { target: 'hub', timeoutMs: syncTimeoutMs, breaker: contourBreakers.hub },
       );
+      mainTelemetry.recordOutgoing(proxyResult.ok && proxyResult.value.status < 500);
       healthAggregator.recordCall('hub', proxyResult.latencyMs, proxyResult.ok, path);
+      recordCommunication({
+        mechanism: 'hub_proxy',
+        source: 'main',
+        target: 'hub',
+        process: 'hub',
+        operation: `${method} ${path}`,
+        status: proxyResult.ok && proxyResult.value.status < 500 ? 'ok' : !proxyResult.ok && proxyResult.error.code === 'TIMEOUT' ? 'timeout' : 'error',
+        startedAt: hubStartedAt,
+        durationMs: proxyResult.latencyMs,
+        ...(!proxyResult.ok ? { error: `${proxyResult.error.code}: ${proxyResult.error.message}` } : proxyResult.value.status >= 500 ? { error: `HTTP ${proxyResult.value.status}` } : {}),
+        details: { method, path, ...(proxyResult.ok ? { httpStatus: proxyResult.value.status } : {}) },
+      });
       if (!proxyResult.ok) {
         recordError(proxyResult.error, 'hub-proxy', { path, method });
         sendFailure(response, 'unknown', proxyResult.error, 502);
@@ -856,6 +1163,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       }
       const syncRequest = body as SyncApiRequest;
       const target = syncRequest.meta?.targetService;
+      const syncStartedMs = performance.now();
+      const syncStartedAt = new Date().toISOString();
       let result: SyncApiResponse;
       if (target !== undefined) {
         if (target !== 'builder' && target !== 'runtime' && target !== 'hub') {
@@ -875,12 +1184,28 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         const port = target === 'builder' ? options.builderPort : target === 'runtime' ? options.runtimePort : options.hubPort!;
         const targetHost = target === 'hub' ? hubHost : '127.0.0.1';
         result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator, targetHost, apiToken);
+        mainTelemetry.recordOutgoing(result.ok);
       } else {
         try { result = await syncApi.execute(syncRequest); }
         catch (error) {
           result = { requestId, ok: false, error: normalizeContractError(error, { target: 'sync-api', details: { requestId } }) };
         }
       }
+      const syncDurationMs = performance.now() - syncStartedMs;
+      const corrId = typeof syncRequest.trace?.correlationId === 'string' ? syncRequest.trace.correlationId : undefined;
+      recordCommunication({
+        mechanism: 'sync_api',
+        source: syncRequest.callerId ?? 'main',
+        target: target ?? 'main',
+        process: target ?? 'main',
+        operation: `${syncRequest.contractName}.${syncRequest.action}@${syncRequest.apiVersion}`,
+        status: result.ok ? 'ok' : result.error.code === 'TIMEOUT' ? 'timeout' : 'error',
+        startedAt: syncStartedAt,
+        durationMs: syncDurationMs,
+        ...(corrId !== undefined ? { correlationId: corrId } : {}),
+        ...(!result.ok ? { error: `${result.error.code}: ${result.error.message}` } : {}),
+        details: { requestId, contractName: syncRequest.contractName, action: syncRequest.action },
+      });
       if (!result.ok) recordError(result.error, 'sync-api', { requestId });
       sendJson(response, 200, result);
       return;
@@ -897,8 +1222,22 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       try {
         assertEventEnvelope(body);
         const event = body as EventEnvelope;
-        const result = await options.eventBus.publish(event, { skipTransport: isRelayedEvent(request) });
-        recordDiagnostic('event', event.eventName, { event, delivery: result });
+        const relayed = isRelayedEvent(request);
+        const result = await options.eventBus.publish(event, { skipTransport: relayed });
+        recordDiagnostic('event', event.eventName, { event, delivery: result, relayed });
+        recordCommunication({
+          mechanism: relayed ? 'event_relay' : 'event_bus',
+          source: event.sourceModuleId,
+          target: 'main',
+          process: 'main',
+          operation: event.eventName,
+          status: result.failed > 0 ? 'error' : 'ok',
+          startedAt: event.timestamp,
+          durationMs: null,
+          ...(event.correlationId !== undefined ? { correlationId: event.correlationId } : {}),
+          ...(result.failed > 0 ? { error: `${result.failed} delivery failure(s)` } : {}),
+          details: { eventId: event.eventId, delivered: result.delivered, failed: result.failed, relayed },
+        });
         for (const deliveryError of result.errors) {
           recordError(deliveryError.error, 'event-delivery', {
             eventId: event.eventId, eventName: event.eventName, subscriptionId: deliveryError.subscriptionId,
@@ -920,6 +1259,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   return {
     port: server.port,
     close: async () => {
+      unsubscribeComms();
       sseHub.close();
       await server.close();
     },

@@ -14,6 +14,8 @@ export interface CapabilityEntry {
 export interface CapabilitiesListResponse {
   capabilities: CapabilityEntry[];
   count: number;
+  policyEnforced?: boolean;
+  policyConfigured?: boolean;
 }
 
 export interface InvokeCapabilityResponse<T = unknown> {

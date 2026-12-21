@@ -6,6 +6,7 @@ import { isRelayedEvent } from '../shared/event-relay.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { invalidRequestError, isAuthorizedRequest, notFoundError, readJsonBody, requestIdFrom, resolveApiToken, sendFailure, sendJson, startHttpServer, unauthorizedError } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
+import { ProcessTelemetryTracker } from '../shared/process-telemetry.js';
 import type { SyncApi } from '../../core/sync-api/sync-api.js';
 
 export interface BuilderServerOptions {
@@ -19,7 +20,11 @@ export interface BuilderServerOptions {
 export async function createBuilderServer(options: BuilderServerOptions): Promise<RunningHttpServer> {
   const syncApi = options.syncApi ?? createServiceSyncApi('builder');
   const apiToken = resolveApiToken(options.apiToken);
-  return startHttpServer(async (request, response) => {
+  const telemetry = new ProcessTelemetryTracker('builder');
+  let activePort = options.port;
+
+  const server = await startHttpServer(async (request, response) => {
+    telemetry.trackIncoming(response);
     const path = request.url?.split('?')[0] ?? '/';
     if (request.method === 'GET' && path === '/health') {
       sendJson(response, 200, { service: 'builder', status: 'online' });
@@ -27,6 +32,10 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
     }
     if (!isAuthorizedRequest(request, apiToken)) {
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
+      return;
+    }
+    if (request.method === 'GET' && path === '/process') {
+      sendJson(response, 200, telemetry.snapshot(activePort, { host: options.host ?? '127.0.0.1' }));
       return;
     }
     if (request.method === 'POST' && path === '/api/sync') {
@@ -60,4 +69,6 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
     }
     sendFailure(response, 'unknown', notFoundError(path), 404);
   }, options.port, options.host);
+  activePort = server.port;
+  return server;
 }

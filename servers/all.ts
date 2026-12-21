@@ -89,6 +89,9 @@ async function start(): Promise<void> {
     host.startHealthMonitor(healthCheckIntervalMs);
   }
 
+  let activePreviewPort = previewPort;
+  let previewProxy: RunningPreviewProxy | undefined;
+
   const main = await createMainServer({
     port: mainPort,
     host: hostAddress,
@@ -107,11 +110,10 @@ async function start(): Promise<void> {
     directionRegistry,
     ...(watcher !== undefined ? { watcher } : {}),
     pluginsDirectory: pluginsDir ?? resolve('modules'),
+    getPreviewTelemetry: () => previewProxy?.telemetry() ?? null,
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
-  let activePreviewPort = previewPort;
-  let previewProxy: RunningPreviewProxy | undefined;
   if (previewPort !== main.port) {
     try {
       previewProxy = await startPreviewProxy({

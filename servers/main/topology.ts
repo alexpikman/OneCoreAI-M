@@ -1,7 +1,8 @@
+import type { DirectionRegistry } from '../../core/direction-registry/direction-registry.js';
 import type { ModuleRegistry } from '../../core/registry/module-registry.js';
 import type { RegisteredModule } from '../../core/types.js';
 
-export type ModuleService = 'main' | 'builder' | 'runtime';
+export type ModuleService = 'main' | 'hub' | 'builder' | 'runtime';
 
 export interface ModuleAvailability {
   reachable: boolean;
@@ -16,6 +17,7 @@ export interface DiagnosticsTopologyModule {
   name: string;
   version: string;
   apiVersion: string;
+  direction?: string;
   lifecycleStatus: RegisteredModule['status'];
   availability: ModuleAvailability;
   inputs: {
@@ -30,7 +32,7 @@ export interface DiagnosticsTopologyModule {
 }
 
 export interface DiagnosticsTopologyLink {
-  kind: 'sync' | 'event';
+  kind: 'sync' | 'event' | 'dependency';
   fromModuleId: string;
   toModuleId: string;
   contractName?: string;
@@ -43,16 +45,30 @@ export interface DiagnosticsTopology {
   links: DiagnosticsTopologyLink[];
 }
 
-export type ModuleAvailabilityByService = Readonly<Record<ModuleService, Omit<ModuleAvailability, 'targetService'>>>;
+export type ServiceAvailabilityDetail = Omit<ModuleAvailability, 'targetService'>;
+
+export interface ModuleAvailabilityByService {
+  readonly main: ServiceAvailabilityDetail;
+  readonly hub?: ServiceAvailabilityDetail;
+  readonly builder: ServiceAvailabilityDetail;
+  readonly runtime: ServiceAvailabilityDetail;
+}
 
 function buildLinks(modules: readonly RegisteredModule[]): DiagnosticsTopologyLink[] {
   const links: DiagnosticsTopologyLink[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (link: DiagnosticsTopologyLink): void => {
+    const key = `${link.kind}:${link.fromModuleId}->${link.toModuleId}:${link.contractName ?? link.eventName ?? ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    links.push(link);
+  };
 
   for (const consumer of modules) {
     for (const contract of consumer.manifest.consumes ?? []) {
       for (const provider of modules) {
         if (provider.manifest.provides.some(reference => reference.name === contract.name || reference.address?.split('@')[0] === contract.name)) {
-          links.push({
+          pushUnique({
             kind: 'sync',
             fromModuleId: consumer.manifest.id,
             toModuleId: provider.manifest.id,
@@ -61,13 +77,41 @@ function buildLinks(modules: readonly RegisteredModule[]): DiagnosticsTopologyLi
         }
       }
     }
+
+    for (const req of consumer.manifest.requires ?? []) {
+      for (const provider of modules) {
+        const matches = provider.manifest.provides.some((reference) => {
+          const addr = reference.address ?? (reference.name && reference.version ? `${reference.name}@${reference.version.split('.')[0]}` : undefined);
+          return addr === req.address;
+        });
+        if (matches) {
+          pushUnique({
+            kind: 'sync',
+            fromModuleId: consumer.manifest.id,
+            toModuleId: provider.manifest.id,
+            contractName: req.address,
+          });
+        }
+      }
+    }
+
+    for (const dep of consumer.manifest.dependencies ?? []) {
+      if (modules.some(m => m.manifest.id === dep.id)) {
+        pushUnique({
+          kind: 'dependency',
+          fromModuleId: consumer.manifest.id,
+          toModuleId: dep.id,
+          contractName: `${dep.id}@${dep.version}`,
+        });
+      }
+    }
   }
 
   for (const publisher of modules) {
     for (const event of publisher.manifest.publishes ?? []) {
       for (const subscriber of modules) {
         if ((subscriber.manifest.subscribes ?? []).some(reference => reference.name === event.name)) {
-          links.push({
+          pushUnique({
             kind: 'event',
             fromModuleId: publisher.manifest.id,
             toModuleId: subscriber.manifest.id,
@@ -86,22 +130,30 @@ export function buildDiagnosticsTopology(
   availabilityByService: ModuleAvailabilityByService,
   moduleServiceMap: Readonly<Record<string, ModuleService>> = {},
   generatedAt = new Date().toISOString(),
+  directionRegistry?: DirectionRegistry,
 ): DiagnosticsTopology {
   const registeredModules = registry.list();
   const modules = registeredModules.map(({ manifest, status }): DiagnosticsTopologyModule => {
     const configuredService = moduleServiceMap[manifest.id];
+    const mappedByDirection = manifest.direction && directionRegistry
+      ? directionRegistry.getTargetService(manifest.direction)
+      : undefined;
+    const candidate = configuredService ?? mappedByDirection ?? 'main';
     const targetService: ModuleService =
-      configuredService === 'builder' || configuredService === 'runtime' || configuredService === 'main'
-        ? configuredService
+      candidate === 'builder' || candidate === 'runtime' || candidate === 'main' || candidate === 'hub'
+        ? candidate
         : 'main';
+    const avail = availabilityByService[targetService] ?? availabilityByService.main;
+
     return {
       id: manifest.id,
       name: manifest.name,
       version: manifest.version,
       apiVersion: manifest.apiVersion,
+      ...(manifest.direction !== undefined ? { direction: manifest.direction } : {}),
       lifecycleStatus: status,
       availability: {
-        ...availabilityByService[targetService],
+        ...avail,
         targetService,
       },
       inputs: {

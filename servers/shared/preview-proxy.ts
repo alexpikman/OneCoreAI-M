@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { resolveBindHost } from './http-server.js';
+import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from './process-telemetry.js';
 
 export interface PreviewProxyOptions {
   readonly listenPort: number;
@@ -12,6 +13,7 @@ export interface PreviewProxyOptions {
 export interface RunningPreviewProxy {
   readonly host: string;
   readonly port: number;
+  telemetry(): ProcessTelemetrySnapshot;
   close(): Promise<void>;
 }
 
@@ -38,8 +40,11 @@ function readRawBody(request: IncomingMessage): Promise<string> {
 export async function startPreviewProxy(options: PreviewProxyOptions): Promise<RunningPreviewProxy> {
   const host = resolvePreviewHost(options.listenHost, options.apiToken);
   const targetPort = options.targetPort;
+  const telemetry = new ProcessTelemetryTracker('preview-proxy');
+  let activePort = options.listenPort;
 
   const proxy = createServer((request, response) => {
+    telemetry.trackIncoming(response);
     void (async () => {
       const method = request.method ?? 'GET';
       const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
@@ -57,6 +62,7 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
         headers: forwardHeaders,
         ...(hasBody && body !== undefined && body.length > 0 ? { body } : {}),
       });
+      telemetry.recordOutgoing(remote.ok);
       const contentType = remote.headers.get('content-type');
       const cacheControl = remote.headers.get('cache-control');
       response.statusCode = remote.status;
@@ -64,6 +70,7 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
       if (cacheControl !== null) response.setHeader('cache-control', cacheControl);
       response.end(await remote.text());
     })().catch((error: unknown) => {
+      telemetry.recordOutgoing(false);
       response.statusCode = 502;
       response.setHeader('content-type', 'application/json; charset=utf-8');
       response.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'Preview proxy error' }));
@@ -79,11 +86,12 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
   });
 
   const addr = proxy.address();
-  const port = typeof addr === 'object' && addr !== null ? addr.port : options.listenPort;
+  activePort = typeof addr === 'object' && addr !== null ? addr.port : options.listenPort;
 
   return {
     host,
-    port,
+    port: activePort,
+    telemetry: () => telemetry.snapshot(activePort, { host, targetPort }),
     close: () => new Promise<void>((resolveClose, reject) => {
       proxy.close(error => (error !== undefined ? reject(error) : resolveClose()));
     }),

@@ -339,3 +339,107 @@ test('Main HTTP API supports directions, module listing/detail, upload preview/i
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('Main read-only diagnostics endpoints expose process telemetry, logs, breakers, and communication traces', async () => {
+  const api = new SyncApi();
+  api.register({ contractName: 'diag.echo', action: 'ping', apiVersion: '1.0.0', handle: () => 'pong' });
+  const events = new EventBus();
+  const capabilities = new CapabilityRegistry();
+  capabilities.register({ address: 'diag.sample@1', contract: 'contracts/diag.sample@1', providerModule: 'sample.mod', status: 'active' });
+  capabilities.registerHandler('diag.sample@1', 'sample.mod', () => ({ ok: true }));
+
+  const { createBuilderServer } = await import('../../servers/builder/server.js');
+  const builder = await createBuilderServer({ port: 0, host: '127.0.0.1', eventBus: events });
+
+  const main = await createMainServer({
+    port: 0,
+    builderPort: builder.port,
+    runtimePort: 0,
+    registry: new ModuleRegistry(),
+    capabilities,
+    syncApi: api,
+    eventBus: events,
+    statusTimeoutMs: 100,
+    getPreviewTelemetry: () => ({
+      service: 'preview-proxy',
+      port: 3000,
+      targetPort: 3101,
+      host: '127.0.0.1',
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      uptimeMs: 1200,
+      incomingRequests: 5,
+      outgoingRequests: 5,
+      errors: 0,
+      outgoingErrors: 0,
+      memoryRssBytes: 1024,
+      heapUsedBytes: 512,
+    }),
+  });
+
+  try {
+    // Trigger sync API, capability invoke, and event publication for communication trace
+    await fetch(`http://127.0.0.1:${main.port}/api/sync`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: 'req-c1', contractName: 'diag.echo', apiVersion: '1.0.0', action: 'ping', payload: null, trace: { correlationId: 'corr-comm-1' } }),
+    });
+    await fetch(`http://127.0.0.1:${main.port}/api/capabilities/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: 'req-c2', address: 'diag.sample@1', payload: {}, correlationId: 'corr-comm-2' }),
+    });
+    await fetch(`http://127.0.0.1:${main.port}/api/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ eventId: 'evt-c1', eventName: 'diag.pinged', contractVersion: '1.0.0', timestamp: new Date().toISOString(), sourceModuleId: 'sample.mod', correlationId: 'corr-comm-3', payload: {} }),
+    });
+
+    const procSelfRes = await fetch(`http://127.0.0.1:${main.port}/process`);
+    assert.equal(procSelfRes.status, 200);
+    const procSelf = await procSelfRes.json() as { service: string; pid: number; incomingRequests: number };
+    assert.equal(procSelf.service, 'main');
+    assert.equal(procSelf.pid, process.pid);
+    assert.ok(procSelf.incomingRequests >= 1);
+
+    const procsRes = await fetch(`http://127.0.0.1:${main.port}/api/diagnostics/processes`);
+    assert.equal(procsRes.status, 200);
+    const procsJson = await procsRes.json() as {
+      processes: Array<{ service: string; status: string; pid: number | null; circuitBreaker: string }>;
+    };
+    const mainProc = procsJson.processes.find(p => p.service === 'main');
+    const builderProc = procsJson.processes.find(p => p.service === 'builder');
+    const runtimeProc = procsJson.processes.find(p => p.service === 'runtime');
+    const previewProc = procsJson.processes.find(p => p.service === 'preview-proxy');
+    assert.equal(mainProc?.status, 'online');
+    assert.equal(builderProc?.status, 'online');
+    assert.equal(builderProc?.pid, process.pid);
+    assert.equal(runtimeProc?.status, 'offline');
+    assert.equal(runtimeProc?.pid, null);
+    assert.equal(previewProc?.status, 'online');
+
+    const logsRes = await fetch(`http://127.0.0.1:${main.port}/api/diagnostics/logs`);
+    assert.equal(logsRes.status, 200);
+    const logsJson = await logsRes.json() as {
+      logs: Array<{ action: string }>;
+      breakers: { hub: string; builder: string; runtime: string };
+      launchPlan: unknown;
+    };
+    assert.ok(Array.isArray(logsJson.logs));
+    assert.equal(logsJson.breakers.builder, 'closed');
+    assert.equal(logsJson.launchPlan, null);
+
+    const commsRes = await fetch(`http://127.0.0.1:${main.port}/api/diagnostics/communications`);
+    assert.equal(commsRes.status, 200);
+    const commsJson = await commsRes.json() as {
+      entries: Array<{ mechanism: string; operation: string; correlationId?: string }>;
+    };
+    assert.ok(commsJson.entries.some(e => e.mechanism === 'sync_api' && e.correlationId === 'corr-comm-1'));
+    assert.ok(commsJson.entries.some(e => e.mechanism === 'capability_invoke' && e.correlationId === 'corr-comm-2'));
+    assert.ok(commsJson.entries.some(e => e.mechanism === 'event_bus' && e.operation === 'diag.pinged'));
+  } finally {
+    await main.close();
+    await builder.close();
+  }
+});
+

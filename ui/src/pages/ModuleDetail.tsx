@@ -16,7 +16,8 @@ import { ModuleActions } from '../components/ModuleActions';
 import { ModuleCapabilities } from '../components/ModuleCapabilities';
 import { ModuleLogs } from '../components/ModuleLogs';
 import { ModuleSettings } from '../components/ModuleSettings';
-import { StatusDot, type DotTone } from '../components/StatusDot';
+import { StateBadge } from '../components/StateBadge';
+import { formatMs, mapModuleStatusToCanonical } from '../utils/format';
 
 interface ModuleDetailProps {
   moduleId: string;
@@ -28,13 +29,6 @@ interface ModuleDetailProps {
   onBack: () => void;
   onInvokeCapability: (address: string) => void;
   onRefresh: () => void;
-}
-
-function statusTone(status: RegisteredModule['status']): DotTone {
-  if (status === 'running') return 'ok';
-  if (status === 'degraded' || status === 'starting') return 'warn';
-  if (status === 'failed' || status === 'stopped') return 'err';
-  return 'muted';
 }
 
 export function ModuleDetail({
@@ -111,16 +105,22 @@ export function ModuleDetail({
             <ArrowLeft className="h-3.5 w-3.5" />
             Назад к модулям
           </button>
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <h1 className="text-lg font-semibold tracking-tight text-[var(--text)]">
               {module.manifest.name}
             </h1>
-            <StatusDot tone={statusTone(module.status)} label={module.status} mono />
+            <StateBadge state={mapModuleStatusToCanonical(module.status)} label={module.status} />
+            {module.pendingReload && (
+              <StateBadge state="Loaded" label="pending reload" />
+            )}
           </div>
-          <div className="text-xs font-mono-tabular text-[var(--text-muted)]">
-            {module.manifest.id} · v{module.manifest.version}
-            {direction ? ` · направление: ${direction}` : ''}
-            {module.targetService ? ` · контур: ${module.targetService}` : ''}
+          <div className="text-xs font-mono-tabular text-[var(--text-muted)] flex flex-wrap gap-x-2 gap-y-0.5">
+            <span>{module.manifest.id}</span>
+            <span>· v{module.manifest.version}</span>
+            <span>· api {module.manifest.apiVersion}</span>
+            {direction && <span>· направление: {direction}</span>}
+            {module.targetService && <span>· контур: {module.targetService}</span>}
+            {module.sourceType && <span>· тип: {module.sourceType}</span>}
           </div>
           {module.manifest.description && (
             <p className="text-xs text-[var(--text-secondary)] pt-1">{module.manifest.description}</p>
@@ -143,8 +143,29 @@ export function ModuleDetail({
         </div>
       )}
 
+      {module.error && (
+        <div className="bg-[var(--err-soft)] border border-[var(--err)]/40 rounded-lg px-4 py-2.5 text-xs text-[var(--err)] font-mono-tabular">
+          Ошибка модуля: {module.error}
+        </div>
+      )}
+
+      {module.launchPlanStatus && (
+        <section className="bg-[var(--surface)] border border-[var(--border)] rounded-lg px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="font-mono-tabular text-[var(--text-secondary)]">
+            План запуска (Dependency Planner):{' '}
+            <strong className="text-[var(--text)]">{module.launchPlanStatus}</strong>
+            {module.launchPlanReasons && module.launchPlanReasons.length > 0 && (
+              <span className="text-[var(--warn)]"> — {module.launchPlanReasons.join('; ')}</span>
+            )}
+          </div>
+          <div className="font-mono-tabular text-[var(--text-muted)]">
+            watcherTracked: {module.watcherTracked ? 'true' : 'false'}
+          </div>
+        </section>
+      )}
+
       {effectiveHealth && (
-        <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3.5">
             <div className="text-[11px] text-[var(--text-muted)]">Health</div>
             <div className="mt-1 text-sm font-mono-tabular font-semibold text-[var(--text)]">
@@ -166,9 +187,19 @@ export function ModuleDetail({
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3.5">
             <div className="text-[11px] text-[var(--text-muted)]">Ср. задержка</div>
             <div className="mt-1 text-sm font-mono-tabular font-semibold text-[var(--text)]">
-              {effectiveHealth.metrics.avgLatencyMs !== null
-                ? `${Math.round(effectiveHealth.metrics.avgLatencyMs)} мс`
-                : '—'}
+              {formatMs(effectiveHealth.metrics.avgLatencyMs)}
+            </div>
+          </div>
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3.5">
+            <div className="text-[11px] text-[var(--text-muted)]">Доступность</div>
+            <div className="mt-1 text-sm font-mono-tabular font-semibold text-[var(--text)]">
+              {Math.round(effectiveHealth.metrics.availability * 100)}%
+            </div>
+          </div>
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3.5">
+            <div className="text-[11px] text-[var(--text-muted)]">Error rate</div>
+            <div className="mt-1 text-sm font-mono-tabular font-semibold text-[var(--text)]">
+              {(effectiveHealth.metrics.errorRate * 100).toFixed(1)}%
             </div>
           </div>
         </section>
