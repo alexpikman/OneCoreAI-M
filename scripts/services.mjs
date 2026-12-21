@@ -38,7 +38,7 @@ function printHelp() {
     '  verify                      Run typecheck, tests, and build\n' +
     '  help                        Show this help\n\n' +
     'Services: hub, main, builder, runtime, previewProxy (auxiliary)\n' +
-    'Ports: HUB 3100, Main 3101, Builder 3102, Runtime 3103 (configurable)\n');
+    'Ports: HUB 3100, Main 3101, Builder 3102, Runtime 3103, Preview Proxy 3130 (configurable)\n');
 }
 
 function runNpm(script) {
