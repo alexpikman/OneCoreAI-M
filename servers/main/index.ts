@@ -113,9 +113,14 @@ async function start(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    watcher?.stop();
     try {
-      watcher?.stop();
       await previewProxy?.close();
+    } catch (error) {
+      console.error('Preview Proxy shutdown failed', error);
+      process.exitCode = 1;
+    }
+    try {
       await server.close();
       await host.stop();
     } catch (error) {
