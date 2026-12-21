@@ -27,7 +27,7 @@ function toast(message) {
 }
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll("button[data-action], #choose-project, #refresh").forEach((button) => { button.disabled = value; });
+  document.querySelectorAll("button[data-action], #choose-project, #refresh, #open-control-panel").forEach((button) => { button.disabled = value; });
 }
 function renderServices(items) {
   const root = byId("service-grid");
@@ -92,6 +92,16 @@ async function runAction(action, service, verify) {
     await refresh();
   }
 }
+async function openControlPanel() {
+  if (!invoke || busy) return;
+  try {
+    await invoke("open_control_panel");
+    toast("Control panel opened in browser.");
+  } catch (error) {
+    byId("task-output").textContent = "ERROR\\n" + String(error);
+    toast(String(error));
+  }
+}
 async function chooseProject() {
   if (!invoke || busy) return;
   try {
@@ -105,6 +115,7 @@ document.addEventListener("click", (event) => {
   runAction(button.dataset.action, null, button.dataset.verify === "true");
 });
 byId("choose-project").addEventListener("click", chooseProject);
+byId("open-control-panel").addEventListener("click", openControlPanel);
 byId("refresh").addEventListener("click", refresh);
 byId("log-service").addEventListener("change", refresh);
 if (!invoke) {
