@@ -4,7 +4,22 @@ import { EventBus } from '../../core/event-bus/event-bus.js';
 import { ModuleRegistry } from '../../core/registry/module-registry.js';
 import { SyncApi } from '../../core/sync-api/sync-api.js';
 import { createMainServer } from '../../servers/main/server.js';
-import { resolvePreviewHost, startPreviewProxy } from '../../servers/shared/preview-proxy.js';
+import {
+  DEFAULT_PREVIEW_PORT,
+  resolvePreviewHost,
+  resolvePreviewPort,
+  startPreviewProxy,
+} from '../../servers/shared/preview-proxy.js';
+
+test('Preview Proxy defaults to 3130 and gives PREVIEW_PORT precedence over PORT', () => {
+  assert.equal(DEFAULT_PREVIEW_PORT, 3130);
+  assert.deepEqual(resolvePreviewPort({}), { port: 3130, explicitPreviewPort: false });
+  assert.deepEqual(resolvePreviewPort({ PREVIEW_PORT: '', PORT: '' }), { port: 3130, explicitPreviewPort: false });
+  assert.deepEqual(resolvePreviewPort({ PORT: '3000' }), { port: 3000, explicitPreviewPort: false });
+  assert.deepEqual(resolvePreviewPort({ PREVIEW_PORT: '3130', PORT: '3000' }), { port: 3130, explicitPreviewPort: true });
+  assert.deepEqual(resolvePreviewPort({ PREVIEW_PORT: '3199', PORT: '3000' }), { port: 3199, explicitPreviewPort: true });
+  assert.throws(() => resolvePreviewPort({ PREVIEW_PORT: 'abc', PORT: '3000' }), /Invalid PREVIEW_PORT/);
+});
 
 test('Preview Proxy defaults to 127.0.0.1', async () => {
   const prevHost = process.env.PREVIEW_HOST;
@@ -96,3 +111,56 @@ test('Preview Proxy allows PREVIEW_HOST=0.0.0.0 with ONECORE_API_TOKEN and prote
     await main.close();
   }
 });
+
+test('Preview Proxy streams SSE /api/events/stream in real time without buffering', async () => {
+  const eventBus = new EventBus();
+  const main = await createMainServer({
+    port: 0,
+    builderPort: 1,
+    runtimePort: 1,
+    registry: new ModuleRegistry(),
+    syncApi: new SyncApi(),
+    eventBus,
+  });
+  const proxy = await startPreviewProxy({ listenPort: 0, targetPort: main.port });
+  const abortController = new AbortController();
+
+  try {
+    const sseRes = await fetch(`http://127.0.0.1:${proxy.port}/api/events/stream`, {
+      headers: { accept: 'text/event-stream' },
+      signal: abortController.signal,
+    });
+    assert.equal(sseRes.status, 200);
+    assert.ok(sseRes.headers.get('content-type')?.includes('text/event-stream'));
+    const reader = sseRes.body?.getReader();
+    if (!reader) throw new Error('Expected readable SSE body');
+
+    const decoder = new TextDecoder();
+    let collected = '';
+    const first = await reader.read();
+    collected += decoder.decode(first.value, { stream: true });
+    assert.ok(collected.includes('event: connected'));
+
+    await eventBus.publish({
+      eventId: 'proxy-sse-1',
+      eventName: 'preview.proxy.sse.test',
+      contractVersion: '1.0.0',
+      timestamp: new Date().toISOString(),
+      sourceModuleId: 'test',
+      payload: { via: 'preview-proxy' },
+    });
+
+    while (!collected.includes('preview.proxy.sse.test')) {
+      const next = await reader.read();
+      if (next.done) break;
+      collected += decoder.decode(next.value, { stream: true });
+    }
+    assert.ok(collected.includes('proxy-sse-1'));
+    assert.ok(collected.includes('preview.proxy.sse.test'));
+  } finally {
+    abortController.abort();
+    await proxy.close();
+    await main.close();
+  }
+});
+

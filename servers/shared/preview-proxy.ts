@@ -3,6 +3,8 @@ import type { IncomingMessage } from 'node:http';
 import { resolveBindHost } from './http-server.js';
 import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from './process-telemetry.js';
 
+export const DEFAULT_PREVIEW_PORT = 3130;
+
 export interface PreviewProxyOptions {
   readonly listenPort: number;
   readonly listenHost?: string;
@@ -15,6 +17,38 @@ export interface RunningPreviewProxy {
   readonly port: number;
   telemetry(): ProcessTelemetrySnapshot;
   close(): Promise<void>;
+}
+
+function parsePortValue(rawValue: string, sourceName: string): number {
+  const port = Number(rawValue.trim());
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new RangeError(`Invalid ${sourceName}: ${rawValue}`);
+  }
+  return port;
+}
+
+/**
+ * Resolves the listen port for the local Preview Proxy.
+ * PREVIEW_PORT takes precedence over PORT; defaults to 3130.
+ */
+export function resolvePreviewPort(
+  env: Readonly<{ PREVIEW_PORT?: string; PORT?: string }> = process.env,
+): { port: number; explicitPreviewPort: boolean } {
+  const explicitPreviewPort = env.PREVIEW_PORT;
+  if (explicitPreviewPort !== undefined && explicitPreviewPort.trim() !== '') {
+    return {
+      port: parsePortValue(explicitPreviewPort, 'PREVIEW_PORT'),
+      explicitPreviewPort: true,
+    };
+  }
+  const envPort = env.PORT;
+  if (envPort !== undefined && envPort.trim() !== '') {
+    return {
+      port: parsePortValue(envPort, 'PORT'),
+      explicitPreviewPort: false,
+    };
+  }
+  return { port: DEFAULT_PREVIEW_PORT, explicitPreviewPort: false };
 }
 
 /**
@@ -45,12 +79,24 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
 
   const proxy = createServer((request, response) => {
     telemetry.trackIncoming(response);
+    const controller = new AbortController();
+    let closed = false;
+    let responseCompleted = false;
+    response.on('close', () => {
+      if (!responseCompleted) {
+        closed = true;
+        controller.abort();
+      }
+    });
+
     void (async () => {
       const method = request.method ?? 'GET';
       const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
       const body = hasBody ? await readRawBody(request) : undefined;
       const forwardHeaders: Record<string, string> = {};
       if (hasBody) forwardHeaders['content-type'] = 'application/json';
+      const acceptHeader = request.headers?.accept;
+      if (typeof acceptHeader === 'string') forwardHeaders.accept = acceptHeader;
       const authHeader = request.headers?.authorization;
       if (typeof authHeader === 'string') forwardHeaders.authorization = authHeader;
       const tokenHeader = request.headers?.['x-onecore-token'];
@@ -60,17 +106,53 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
       const remote = await fetch(`http://127.0.0.1:${targetPort}${request.url ?? '/'}`, {
         method,
         headers: forwardHeaders,
+        signal: controller.signal,
         ...(hasBody && body !== undefined && body.length > 0 ? { body } : {}),
       });
       telemetry.recordOutgoing(remote.ok);
       const contentType = remote.headers.get('content-type');
       const cacheControl = remote.headers.get('cache-control');
+      const location = remote.headers.get('location');
       response.statusCode = remote.status;
       if (contentType !== null) response.setHeader('content-type', contentType);
       if (cacheControl !== null) response.setHeader('cache-control', cacheControl);
-      response.end(await remote.text());
+      if (location !== null) response.setHeader('location', location);
+
+      if (contentType !== null && contentType.includes('text/event-stream') && remote.body !== null) {
+        const reader = remote.body.getReader();
+        const decoder = new TextDecoder();
+        try {
+          while (!closed) {
+            const { value, done } = await reader.read();
+            if (done || closed) break;
+            const chunk = decoder.decode(value, { stream: true });
+            if (chunk.length > 0) {
+              response.write(chunk);
+            }
+          }
+          const trailing = decoder.decode();
+          if (!closed && trailing.length > 0) {
+            response.write(trailing);
+          }
+        } finally {
+          void reader.cancel().catch(() => undefined);
+          if (!closed) {
+            responseCompleted = true;
+            response.end();
+          }
+        }
+        return;
+      }
+
+      const payloadText = await remote.text();
+      responseCompleted = true;
+      response.end(payloadText);
     })().catch((error: unknown) => {
+      if (closed || controller.signal.aborted) {
+        return;
+      }
       telemetry.recordOutgoing(false);
+      responseCompleted = true;
       response.statusCode = 502;
       response.setHeader('content-type', 'application/json; charset=utf-8');
       response.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'Preview proxy error' }));

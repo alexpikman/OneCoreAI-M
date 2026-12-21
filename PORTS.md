@@ -8,7 +8,7 @@
 | 3101 | Main | `127.0.0.1` | Реализован |
 | 3102 | Builder | `127.0.0.1` | Реализован |
 | 3103 | Runtime | `127.0.0.1` | Реализован |
-| 3000 (`PREVIEW_PORT` / `PORT`) | Preview Proxy (`servers/all.ts`) | `127.0.0.1` | Локальный dev-прокси к Main (`3101`) |
+| 3130 (`PREVIEW_PORT` / `PORT`) | Preview Proxy (`servers/all.ts`) | `127.0.0.1` | Локальный dev-прокси к Main (`3101`) |
 
 Внешняя привязка (`ONECORE_HOST=0.0.0.0`, `PREVIEW_HOST=0.0.0.0` или `::`) разрешена **только** при заданном `ONECORE_API_TOKEN`; без токена сервисы и Preview Proxy завершают запуск с явной ошибкой.
 
@@ -21,9 +21,9 @@
 
 Порт выбирается в следующем порядке:
 
-1. Переменные окружения: `HUB_PORT`, `MAIN_SERVER_PORT`, `BUILDER_PORT`, `RUNTIME_PORT`.
+1. Переменные окружения: `HUB_PORT`, `MAIN_SERVER_PORT`, `BUILDER_PORT`, `RUNTIME_PORT` (для Preview Proxy приоритет: `PREVIEW_PORT`, затем `PORT`, по умолчанию `3130`).
 2. Объект `ports` в `config/bootstrap.example.json` (или в файле, указанном через `BOOTSTRAP_CONFIG`).
-3. Значения по умолчанию: 3100, 3101, 3102, 3103.
+3. Значения по умолчанию: 3100, 3101, 3102, 3103 (и `3130` для Preview Proxy).
 
 Для HUB также поддерживаются `HUB_HOST` (по умолчанию `127.0.0.1`) и `HUB_STORAGE_PATH` (по умолчанию `.onecoreai/hub/sessions.json`). Подробности безопасности см. в [docs/SECURITY.md](docs/SECURITY.md).
 

@@ -11,7 +11,7 @@ npm --prefix ui install --no-audit --no-fund
 # Сборка статического бандла в servers/main/static/
 npm run build:ui
 
-# Запуск платформы (Main отдаёт UI по адресу /ui/, Preview Proxy проксирует :3000 -> :3101)
+# Запуск платформы (Main отдаёт UI по адресу /ui/, Preview Proxy проксирует :3130 -> :3101)
 npm run dev
 ```
 
@@ -19,7 +19,7 @@ npm run dev
 
 1. **Overview** (`ui/src/pages/Overview.tsx`) — общий статус платформы (`Healthy` / `Degraded` / `Unavailable`), 5 серверных контуров, модули, возможности, сессии HUB, недавние коммуникации, предупреждения и превью журнала.
 2. **Architecture** (`ui/src/pages/Architecture.tsx`) — интерактивная карта связей процессов, ядра, реальных модулей и направлений с переключением **AS-IS / TO-BE / Сравнение**.
-3. **Processes** (`ui/src/pages/Processes.tsx`) — монитор 5 контуров (`Main :3101`, `HUB :3100`, `Builder :3102`, `Runtime :3103`, `Preview Proxy :3000`): PID, порт, uptime, запросы/ошибки, память, Circuit Breakers (`Not Available` при отсутствии метрик).
+3. **Processes** (`ui/src/pages/Processes.tsx`) — монитор 5 контуров (`Main :3101`, `HUB :3100`, `Builder :3102`, `Runtime :3103`, `Preview Proxy :3130`): PID, порт, uptime, запросы/ошибки, память, Circuit Breakers (`Not Available` при отсутствии метрик).
 4. **Modules** (`ui/src/pages/Modules.tsx`, `ui/src/pages/ModuleDetail.tsx`, `ui/src/pages/Directions.tsx`) — единый обозреватель модулей с видом «По направлениям» (7 направлений), фильтрами по состоянию/изоляции/процессу/направлению/доступности, управлением lifecycle, загрузкой плагинов и карточкой модуля.
 5. **Capabilities** (`ui/src/pages/Capabilities.tsx`) — реестр контрактов, статус `PolicyGate`, метрики модуля-провайдера и ручной вызов через `POST /api/capabilities/invoke`.
 6. **Communication** (`ui/src/pages/Communication.tsx`) — трассировка взаимодействий (`sync_api`, `event_bus`, `event_relay`, `capability_invoke`, `hub_proxy`), состояние SSE и инспектор корреляций.

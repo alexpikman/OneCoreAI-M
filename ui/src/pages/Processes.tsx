@@ -31,7 +31,7 @@ const SERVICE_DESCRIPTIONS: Record<MonitoredServiceId, { title: string; role: st
   },
   'preview-proxy': {
     title: 'Preview Proxy',
-    role: 'Входной прокси-контур на внешний порт (:3000) с переадресацией в Main',
+    role: 'Входной прокси-контур на внешний порт (:3130) с переадресацией в Main',
   },
 };
 

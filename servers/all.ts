@@ -10,18 +10,9 @@ import { createSystemAdapters } from './main/diagnostics-adapter.js';
 import { createMainServer } from './main/server.js';
 import { createRuntimeServer } from './runtime/server.js';
 import { resolveApiToken, resolveBindHost } from './shared/http-server.js';
-import { resolvePreviewHost, startPreviewProxy } from './shared/preview-proxy.js';
+import { DEFAULT_PREVIEW_PORT, resolvePreviewHost, resolvePreviewPort, startPreviewProxy } from './shared/preview-proxy.js';
 import type { RunningPreviewProxy } from './shared/preview-proxy.js';
 import { createServiceSyncApi } from './shared/sync-api.js';
-
-function resolvePort(rawValue: string | undefined, fallback: number, name: string): number {
-  const raw = rawValue ?? String(fallback);
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new RangeError(`Invalid ${name}: ${raw}`);
-  }
-  return port;
-}
 
 async function start(): Promise<void> {
   const configPath = process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json';
@@ -32,8 +23,7 @@ async function start(): Promise<void> {
   const enforcePolicyOnInvoke = process.env.ENFORCE_POLICY === 'true';
   const mainPort = config.ports.mainServer; // 3101 by default (or MAIN_SERVER_PORT)
   const hubPort = config.ports.hub; // 3100 by default (or HUB_PORT)
-  const explicitPreviewPort = process.env.PREVIEW_PORT;
-  const previewPort = resolvePort(explicitPreviewPort ?? process.env.PORT, 3000, explicitPreviewPort !== undefined ? 'PREVIEW_PORT' : 'PORT');
+  const { port: previewPort, explicitPreviewPort } = resolvePreviewPort();
   const rawInterval = Number(process.env.HEALTH_CHECK_INTERVAL_MS ?? '30000');
   const healthCheckIntervalMs = Number.isInteger(rawInterval) && rawInterval >= 0 ? rawInterval : 30_000;
   const hubStoragePath = resolve(process.env.HUB_STORAGE_PATH ?? '.onecoreai/hub/sessions.json');
@@ -124,11 +114,11 @@ async function start(): Promise<void> {
       });
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
-      if (code === 'EADDRINUSE' && explicitPreviewPort === undefined && previewPort !== 3000 && main.port !== 3000) {
-        console.warn(`Preview port ${previewPort} is already in use; falling back to default dev port 3000.`);
-        activePreviewPort = 3000;
+      if (code === 'EADDRINUSE' && !explicitPreviewPort && previewPort !== DEFAULT_PREVIEW_PORT && main.port !== DEFAULT_PREVIEW_PORT) {
+        console.warn(`Preview port ${previewPort} is already in use; falling back to default dev port ${DEFAULT_PREVIEW_PORT}.`);
+        activePreviewPort = DEFAULT_PREVIEW_PORT;
         previewProxy = await startPreviewProxy({
-          listenPort: 3000,
+          listenPort: DEFAULT_PREVIEW_PORT,
           listenHost: previewHost,
           targetPort: main.port,
           ...(apiToken !== undefined ? { apiToken } : {}),

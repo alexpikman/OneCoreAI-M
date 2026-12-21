@@ -362,7 +362,7 @@ test('Main read-only diagnostics endpoints expose process telemetry, logs, break
     statusTimeoutMs: 100,
     getPreviewTelemetry: () => ({
       service: 'preview-proxy',
-      port: 3000,
+      port: 3130,
       targetPort: 3101,
       host: '127.0.0.1',
       pid: process.pid,
