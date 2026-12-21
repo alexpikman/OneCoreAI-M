@@ -6,6 +6,7 @@ import {
   Cpu,
   Database,
   FileWarning,
+  FolderTree,
   KeyRound,
   LayoutDashboard,
   Menu,
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavMeta[] = [
   { id: 'hub', title: 'HUB', subtitle: 'Сессии и recovery', icon: Database },
   { id: 'events', title: 'Events', subtitle: 'Поток EventBus / SSE', icon: Radio },
   { id: 'logs', title: 'Logs & Diagnostics', subtitle: 'Логи, брейкеры, журнал', icon: FileWarning },
+  { id: 'projects', title: 'Projects', subtitle: 'Структура приложений', icon: FolderTree },
 ];
 
 export function ControlShell({ children }: { children: ReactNode }): ReactNode {
