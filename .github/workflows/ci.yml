@@ -78,7 +78,7 @@ jobs:
               // Preview Proxy is managed by standalone Main on the dedicated port.
               const previewRes = await fetch("http://127.0.0.1:3130/ui/");
               const previewHtml = await previewRes.text();
-              if (previewRes.status !== 200 || !previewHtml.includes("id=\\"root\\"")) {
+              if (previewRes.status !== 200 || !previewHtml.includes("id=\"root\"")) {
                 throw new Error(`Expected Preview Proxy /ui/ 200 with #root, got ${previewRes.status}`);
               }
 
