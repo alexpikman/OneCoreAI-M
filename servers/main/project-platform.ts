@@ -342,17 +342,45 @@ export class MainProjectPlatform {
           description: typeof body.description === 'string' ? body.description.slice(0, 2000) : '',
           ownerId: user.id, createdAt: now, updatedAt: now,
         };
-        this.database.projects.push({ project, entities: [], placements: [] });
+        const projectData: ProjectData = { project, entities: [], placements: [] };
+        let scaffolded = false;
+        if (body.scaffoldHome === true) {
+          this.scaffoldHomeForProject(projectData);
+          scaffolded = true;
+        }
+        this.database.projects.push(projectData);
         this.persist();
-        send(response, 201, { project }); return true;
+        send(response, 201, { project, ...(scaffolded ? { homeScaffolded: true } : {}) }); return true;
       }
-      const match = pathname.match(/^\/api\/projects\/([0-9a-f-]{36})(?:\/(entities|placements)(?:\/([0-9a-f-]{36}))?)?$/i);
+      const match = pathname.match(/^\/api\/projects\/([0-9a-f-]{36})(?:\/(scaffold-home|entities|placements)(?:\/([0-9a-f-]{36}))?)?$/i);
       if (!match) { send(response, 404, { error: 'Not found' }); return true; }
       const projectData = this.database.projects.find(item => item.project.id === match[1] && item.project.ownerId === user.id);
       if (!projectData) { send(response, 404, { error: 'Project not found' }); return true; }
       const collection = match[2];
       const recordId = match[3];
       if (!collection && method === 'GET') { send(response, 200, { project: projectData.project }); return true; }
+      if (collection === 'scaffold-home' && method === 'POST' && !recordId) {
+        const body: Record<string, unknown> = await readBody(request).catch(() => ({}));
+        const force = body.force === true;
+        if (!force && projectData.placements.length > 0) {
+          send(response, 200, {
+            created: false,
+            entitiesCount: projectData.entities.length,
+            placementsCount: projectData.placements.length,
+          });
+          return true;
+        }
+        const created = this.scaffoldHomeForProject(projectData);
+        this.persist();
+        send(response, 201, {
+          created: true,
+          entitiesCount: projectData.entities.length,
+          placementsCount: projectData.placements.length,
+          createdEntities: created.entities.length,
+          createdPlacements: created.placements.length,
+        });
+        return true;
+      }
       if (!collection && method === 'PATCH') {
         const body = await readBody(request);
         if (body.name !== undefined) projectData.project.name = validName(body.name, 'name');
@@ -524,6 +552,151 @@ export class MainProjectPlatform {
     const before = this.database.sessions.length;
     this.database.sessions = this.database.sessions.filter(item => item.expiresAt > Date.now() && this.database.users.some(user => user.id === item.userId));
     if (before !== this.database.sessions.length) this.persist();
+  }
+
+  private scaffoldHomeForProject(projectData: ProjectData): { entities: EntityRecord[]; placements: PlacementRecord[] } {
+    const now = new Date().toISOString();
+    const projectId = projectData.project.id;
+    const projectName = projectData.project.name;
+    const projectDescription = projectData.project.description;
+    const studioHref = '/studio/?projectId=' + encodeURIComponent(projectId);
+    const projectHref = '/project/' + encodeURIComponent(projectId);
+
+    const createdEntities: EntityRecord[] = [];
+    const createdPlacements: PlacementRecord[] = [];
+
+    const addBlock = (
+      type: string,
+      region: string,
+      position: number,
+      data: Record<string, unknown>,
+      configuration: Record<string, unknown>,
+      parentId: string | null = null,
+    ): PlacementRecord => {
+      const entity: EntityRecord = {
+        id: randomUUID(),
+        type,
+        data,
+        configuration,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const placement: PlacementRecord = {
+        id: randomUUID(),
+        entityId: entity.id,
+        parentId,
+        region,
+        position,
+        overrides: {},
+        createdAt: now,
+        updatedAt: now,
+      };
+      projectData.entities.push(entity);
+      projectData.placements.push(placement);
+      createdEntities.push(entity);
+      createdPlacements.push(placement);
+      return placement;
+    };
+
+    const nextPosition = (region: string): number =>
+      projectData.placements.filter(item => item.region === region && item.parentId === null).length;
+
+    addBlock(
+      'page.home',
+      'top',
+      nextPosition('top'),
+      {
+        title: projectName,
+        subtitle: projectDescription || 'Главная страница проекта OneCore Studio',
+      },
+      { role: 'home-header' },
+    );
+
+    addBlock(
+      'studio.entry',
+      'top',
+      nextPosition('top'),
+      {
+        title: 'OneCore Studio',
+        actionLabel: 'Перейти в Studio',
+        href: studioHref,
+      },
+      { role: 'studio-transition' },
+    );
+
+    addBlock(
+      'nav.group',
+      'left',
+      nextPosition('left'),
+      {
+        title: 'Навигация',
+        items: [
+          { label: 'Главная проекта', href: projectHref },
+          { label: 'Открыть OneCore Studio', href: studioHref },
+          { label: 'Управление системой', href: '/ui/' },
+          { label: 'Портал OneCoreAI-M', href: '/' },
+        ],
+      },
+      { role: 'sidebar-nav' },
+    );
+
+    addBlock(
+      'hero',
+      'center',
+      nextPosition('center'),
+      {
+        title: projectName,
+        description: projectDescription || 'Главная страница сформирована в OneCore Studio. Вы можете изменять блоки, добавлять сущности и настраивать размещение в пяти областях.',
+        actionLabel: 'Редактировать в OneCore Studio',
+        href: studioHref,
+      },
+      { role: 'home-hero' },
+    );
+
+    addBlock(
+      'section',
+      'center',
+      nextPosition('center'),
+      {
+        title: 'Структура главной страницы',
+        description: 'Композиция собирается из реальных сущностей и размещений проекта в хранилище Main.',
+        items: [
+          'Все 5 областей (верхняя, левая, центр, правая, нижняя) редактируются в Studio',
+          'Встроенный переход в OneCore Studio сохраняется на странице проекта',
+          'Изменения сразу видны при открытии проекта и в Control Center',
+        ],
+      },
+      { role: 'home-section' },
+    );
+
+    addBlock(
+      'studio.entry',
+      'right',
+      nextPosition('right'),
+      {
+        title: 'Переход в OneCore Studio',
+        description: 'Откройте конструктор для редактирования сущностей, JSON-параметров и ширины панелей.',
+        actionLabel: 'Открыть в Studio',
+        href: studioHref,
+      },
+      { role: 'studio-panel' },
+    );
+
+    addBlock(
+      'footer.bar',
+      'bottom',
+      nextPosition('bottom'),
+      {
+        title: projectName,
+        description: 'Главная страница проекта · OneCoreAI-M',
+        actionLabel: 'Управление системой',
+        href: '/ui/?tab=projects',
+      },
+      { role: 'home-footer' },
+    );
+
+    projectData.project.updatedAt = now;
+    return { entities: createdEntities, placements: createdPlacements };
   }
 
   private persist(): void {

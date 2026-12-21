@@ -408,12 +408,55 @@ export function homeHtml(options: HomePageOptions): string {
     color: var(--accent);
   }
 
-  /* Architecture & Contours Section */
+  /* Architecture & Projects Panels */
   .infra-panel {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
     overflow: hidden;
+  }
+
+  .projects-panel {
+    margin-bottom: 28px;
+  }
+
+  .project-row-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .project-card-cell {
+    padding: 16px 20px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .project-card-cell:nth-child(3n) {
+    border-right: none;
+  }
+
+  .project-card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .project-card-id {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .project-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
 
   .infra-head {
@@ -509,6 +552,14 @@ export function homeHtml(options: HomePageOptions): string {
 
     .contour-cell {
       border-bottom: 1px solid var(--border);
+    }
+
+    .project-row-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .project-card-cell {
+      border-right: none;
     }
   }
 
@@ -674,9 +725,21 @@ export function homeHtml(options: HomePageOptions): string {
 
         <div class="card-actions">
           <a class="btn-primary" href="/studio/">Открыть OneCore Studio</a>
+          <a class="btn-secondary" href="/project/">Открыть главную проекта</a>
           <a id="direct-studio-link" class="btn-secondary mono" href="http://127.0.0.1:${builderPort}/" target="_blank" rel="noopener">Прямой порт :${builderPort}</a>
         </div>
       </article>
+    </section>
+
+    <section id="projects-panel" class="infra-panel projects-panel" aria-label="Проекты" hidden>
+      <div class="infra-head">
+        <div>
+          <h2>Проекты</h2>
+          <p>Открытие проекта запускает его главную страницу со встроенным переходом в OneCore Studio</p>
+        </div>
+        <a class="btn-secondary" href="/project/">Выбрать или создать проект</a>
+      </div>
+      <div id="projects-grid" class="project-row-grid"></div>
     </section>
 
     <section class="infra-panel" aria-label="Контуры платформы">
@@ -797,7 +860,53 @@ export function homeHtml(options: HomePageOptions): string {
         }
       }
 
+      async function loadProjects() {
+        try {
+          const auth = await fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' });
+          if (!auth.ok) return;
+          const authData = await auth.json();
+          if (!authData.session) return;
+          const res = await fetch('/api/projects', { credentials: 'include', cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = data.projects || [];
+          const panel = document.getElementById('projects-panel');
+          const grid = document.getElementById('projects-grid');
+          if (!panel || !grid || list.length === 0) return;
+          grid.replaceChildren();
+          for (const project of list) {
+            const cell = document.createElement('div');
+            cell.className = 'project-card-cell';
+            const info = document.createElement('div');
+            const title = document.createElement('div');
+            title.className = 'project-card-title';
+            title.textContent = project.name;
+            const idEl = document.createElement('div');
+            idEl.className = 'project-card-id mono';
+            idEl.textContent = project.id;
+            info.append(title, idEl);
+
+            const actions = document.createElement('div');
+            actions.className = 'project-card-actions';
+            const openHome = document.createElement('a');
+            openHome.className = 'btn-primary';
+            openHome.href = '/project/' + encodeURIComponent(project.id);
+            openHome.textContent = 'Открыть проект';
+            const openStudio = document.createElement('a');
+            openStudio.className = 'btn-secondary';
+            openStudio.href = '/studio/?projectId=' + encodeURIComponent(project.id);
+            openStudio.textContent = 'В Studio';
+            actions.append(openHome, openStudio);
+
+            cell.append(info, actions);
+            grid.append(cell);
+          }
+          panel.hidden = false;
+        } catch {}
+      }
+
       void checkHealth();
+      void loadProjects();
     })();
   </script>
 </body>

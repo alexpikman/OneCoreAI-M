@@ -36,7 +36,12 @@ async function projectRequest<T>(path: string, options: { method?: string; body?
   return payload as T;
 }
 export const fetchProjects = () => projectRequest<{ projects: ProjectRecord[] }>('/api/projects');
-export const createProject = (name: string) => projectRequest<{ project: ProjectRecord }>('/api/projects', { method: 'POST', body: { name } });
+export const createProject = (name: string) => projectRequest<{ project: ProjectRecord }>('/api/projects', { method: 'POST', body: { name, scaffoldHome: true } });
+export const scaffoldProjectHome = (projectId: string, force = false) =>
+  projectRequest<{ created: boolean; entitiesCount: number; placementsCount: number }>(
+    `/api/projects/${encodeURIComponent(projectId)}/scaffold-home`,
+    { method: 'POST', body: { force } },
+  );
 export const fetchProjectStructure = async (projectId: string) => {
   const root = `/api/projects/${encodeURIComponent(projectId)}`;
   const [project, entities, placements] = await Promise.all([

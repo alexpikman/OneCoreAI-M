@@ -294,6 +294,48 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
     const denied = await fetch(base + '/api/projects/' + project.id + '/builder-context');
     assert.equal(denied.status, 404);
     await denied.text();
+
+    // Verify scaffolding home page on existing project and creating project with scaffoldHome: true
+    const scaffoldEmpty = await fetch(base + '/api/projects/' + project.id + '/scaffold-home', {
+      method: 'POST',
+      headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(scaffoldEmpty.status, 201);
+    const scaffoldBody = await scaffoldEmpty.json() as { created: boolean; entitiesCount: number; placementsCount: number };
+    assert.equal(scaffoldBody.created, true);
+    assert.ok(scaffoldBody.entitiesCount >= 5);
+    assert.equal(scaffoldBody.entitiesCount, scaffoldBody.placementsCount);
+
+    const projectEntities = await (await fetch(base + '/api/projects/' + project.id + '/entities', {
+      headers: { cookie: cookie! },
+    })).json() as { entities: Array<{ type: string; data: { href?: string } }> };
+    assert.ok(projectEntities.entities.some(e => e.type === 'studio.entry' && typeof e.data?.href === 'string' && e.data.href.includes('/studio/?projectId=' + project.id)));
+
+    const redirectProjectRoot = await fetch(base + '/project', { redirect: 'manual' });
+    assert.equal(redirectProjectRoot.status, 302);
+    assert.equal(redirectProjectRoot.headers.get('location'), '/project/');
+
+    const projectPage = await fetch(base + '/project/' + project.id);
+    assert.equal(projectPage.status, 200);
+    const projectPageHtml = await projectPage.text();
+    assert.match(projectPageHtml, /Перейти в OneCore Studio/);
+    assert.match(projectPageHtml, new RegExp(project.id));
+    assert.doesNotMatch(projectPageHtml, /Scoped Builder Project/);
+
+    const autoScaffolded = await fetch(base + '/api/projects', {
+      method: 'POST',
+      headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Auto Home Project', scaffoldHome: true }),
+    });
+    assert.equal(autoScaffolded.status, 201);
+    const autoJson = await autoScaffolded.json() as { project: { id: string }; homeScaffolded?: boolean };
+    assert.equal(autoJson.homeScaffolded, true);
+    const autoPlacements = await (await fetch(base + '/api/projects/' + autoJson.project.id + '/placements', {
+      headers: { cookie: cookie! },
+    })).json() as { placements: Array<{ region: string }> };
+    assert.ok(autoPlacements.placements.some(p => p.region === 'center'));
+    assert.ok(autoPlacements.placements.some(p => p.region === 'top'));
   } finally {
     await main.close();
     await builder.close();

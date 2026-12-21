@@ -6,12 +6,15 @@
   const mainBaseUrl = viaStudioProxy ? '' : (location.protocol + '//' + location.hostname + ':' + mainPort);
   const MAIN_API = mainBaseUrl + '/api';
   const homeLink = document.getElementById('home-link');
+  const openProjectHomeLink = document.getElementById('open-project-home');
   const controlLink = document.getElementById('control-link');
   if (homeLink) homeLink.setAttribute('href', mainBaseUrl + '/');
+  if (openProjectHomeLink) openProjectHomeLink.setAttribute('href', mainBaseUrl + '/project/');
   if (controlLink) controlLink.setAttribute('href', mainBaseUrl + '/ui/');
   const state = { ...DEFAULTS };
   let saveTimer = 0, dragging = null, authenticated = false;
-  let projects = [], entities = [], placements = [], selectedProjectId = '', selectedPlacementId = '';
+  const initialProjectId = new URLSearchParams(location.search).get('projectId') || '';
+  let projects = [], entities = [], placements = [], selectedProjectId = initialProjectId, selectedPlacementId = '';
   const workspace = document.getElementById('workspace');
   const centerColumn = document.querySelector('.center-column');
   const statusText = document.getElementById('save-status');
@@ -106,13 +109,24 @@
     for (const project of projects) projectSelect.add(new Option(project.name, project.id));
     if (selectedProjectId && projects.some(item => item.id === selectedProjectId)) projectSelect.value = selectedProjectId;
     else { selectedProjectId = ''; entities = []; placements = []; }
+    updateProjectHomeLink();
     if (selectedProjectId) await loadStructure(selectedProjectId);
     else { renderTree(); showEmpty(); }
+  }
+  function updateProjectHomeLink() {
+    if (!openProjectHomeLink) return;
+    openProjectHomeLink.setAttribute(
+      'href',
+      selectedProjectId ? (mainBaseUrl + '/project/' + encodeURIComponent(selectedProjectId)) : (mainBaseUrl + '/project/'),
+    );
+    const scaffoldBtn = document.getElementById('scaffold-home');
+    if (scaffoldBtn) scaffoldBtn.disabled = !selectedProjectId;
   }
   function projectPath(suffix = '') { return '/projects/' + encodeURIComponent(selectedProjectId) + suffix; }
   async function loadStructure(projectId) {
     if (!projectId) return;
     selectedProjectId = projectId;
+    updateProjectHomeLink();
     const [entityData, placementData] = await Promise.all([
       mainApi(projectPath('/entities')), mainApi(projectPath('/placements')),
     ]);
@@ -136,6 +150,7 @@
     if (!selectedProjectId) {
       root.textContent = 'Создайте проект или выберите существующий.';
       document.getElementById('create-element').disabled = true;
+      updateProjectHomeLink();
       return;
     }
     const regions = ['left', 'center', 'right', 'top', 'bottom'];
@@ -211,11 +226,21 @@
     const name = window.prompt('Название проекта');
     if (!name || !name.trim()) return;
     try {
-      const result = await mainApi('/projects', { method: 'POST', body: JSON.stringify({ name: name.trim() }) });
+      const result = await mainApi('/projects', { method: 'POST', body: JSON.stringify({ name: name.trim(), scaffoldHome: true }) });
       selectedProjectId = result.project.id;
       await loadProjects(); projectSelect.value = selectedProjectId;
-      status('Проект создан и сохранён в Main', 'good');
+      status('Проект и главная страница созданы в Main', 'good');
     } catch (error) { status(error.message || 'Не удалось создать проект', 'bad'); }
+  }
+  async function scaffoldHome() {
+    if (!selectedProjectId) return;
+    const force = placements.length > 0;
+    if (force && !window.confirm('В проекте уже есть размещения. Добавить стартовые блоки главной страницы с переходом в Studio?')) return;
+    try {
+      await mainApi(projectPath('/scaffold-home'), { method: 'POST', body: JSON.stringify({ force }) });
+      await loadStructure(selectedProjectId);
+      status('Главная страница проекта сформирована', 'good');
+    } catch (error) { status(error.message || 'Не удалось сформировать главную страницу', 'bad'); }
   }
   async function createElement() {
     if (!selectedProjectId) return;
@@ -275,6 +300,7 @@
   usernameInput.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
   document.getElementById('logout-button').addEventListener('click', logout);
   document.getElementById('create-project').addEventListener('click', createProject);
+  document.getElementById('scaffold-home')?.addEventListener('click', scaffoldHome);
   document.getElementById('create-element').addEventListener('click', createElement);
   document.getElementById('save-entity').addEventListener('click', saveEntity);
   document.getElementById('delete-placement').addEventListener('click', deletePlacement);

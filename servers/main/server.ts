@@ -46,6 +46,7 @@ import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from '../share
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { diagnosticsHtml } from './diagnostics.js';
 import { homeHtml } from './home.js';
+import { projectHomeHtml } from './project-home.js';
 import { createSseHub } from './sse.js';
 import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
@@ -516,6 +517,21 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       response.setHeader('content-type', 'text/html; charset=utf-8');
       response.setHeader('cache-control', 'no-store');
       response.end(diagnosticsHtml());
+      return;
+    }
+    if ((request.method === 'GET' || request.method === 'HEAD') && path === '/project') {
+      response.statusCode = 302;
+      response.setHeader('location', '/project/');
+      response.end();
+      return;
+    }
+    if ((request.method === 'GET' || request.method === 'HEAD') && (path === '/project/' || /^\/project\/[0-9a-f-]{36}$/i.test(path))) {
+      const requestedProjectId = path.length > '/project/'.length ? path.slice('/project/'.length) : '';
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
+      if (request.method === 'HEAD') response.end();
+      else response.end(projectHomeHtml(requestedProjectId));
       return;
     }
     if ((request.method === 'GET' || request.method === 'HEAD') && path === '/studio') {

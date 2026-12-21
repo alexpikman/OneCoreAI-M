@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { createProject, fetchProjects, fetchProjectStructure, loginProjectSession, type EntityRecord, type PlacementRecord, type ProjectRecord } from '../api/projects';
+import { createProject, fetchProjects, fetchProjectStructure, loginProjectSession, scaffoldProjectHome, type EntityRecord, type PlacementRecord, type ProjectRecord } from '../api/projects';
 
 export function Projects(): ReactNode {
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -102,7 +102,19 @@ export function Projects(): ReactNode {
       {error && <p role="alert" className="text-xs text-[var(--err)]">{error}</p>}
     </section>
     {selectedProject && <section className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4 space-y-3">
-      <div className="flex flex-wrap justify-between gap-2"><div><h2 className="text-sm font-semibold">{selectedProject.name}</h2><p className="text-[11px] text-[var(--text-muted)] font-mono-tabular">{selectedProject.id}</p></div><div className="text-xs text-[var(--text-muted)]">{entities.length} сущностей · {placements.length} размещений</div></div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold">{selectedProject.name}</h2>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono-tabular">{selectedProject.id} · {entities.length} сущностей · {placements.length} размещений</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`/project/${encodeURIComponent(selectedProject.id)}`} className="rounded-md bg-[var(--accent)] text-white px-3 py-1.5 text-xs font-semibold whitespace-nowrap">Открыть главную проекта</a>
+          <a href={`/studio/?projectId=${encodeURIComponent(selectedProject.id)}`} className="border border-[var(--border)] rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)] whitespace-nowrap">Редактировать в Studio</a>
+          <button type="button" disabled={busy} onClick={() => { void scaffoldProjectHome(selectedProject.id, placements.length > 0).then(() => loadStructure(selectedProject.id)).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Не удалось сформировать главную')); }} className="border border-[var(--border)] rounded-md px-3 py-1.5 text-xs whitespace-nowrap">
+            {placements.length === 0 ? 'Сформировать главную' : 'Добавить блоки главной'}
+          </button>
+        </div>
+      </div>
       <div className="overflow-x-auto"><table className="w-full text-left text-xs">
         <thead className="text-[var(--text-muted)] border-b border-[var(--border)]"><tr><th className="py-2 pr-3">Элемент</th><th className="py-2 pr-3">Тип</th><th className="py-2 pr-3">Родитель</th><th className="py-2 pr-3">Область</th><th className="py-2 pr-3">Entity ID</th></tr></thead>
         <tbody>{placements.slice().sort((a,b) => a.region.localeCompare(b.region) || a.position-b.position).map((placement) => {
@@ -123,7 +135,7 @@ export function Projects(): ReactNode {
           return <tr key={placement.id} className="border-b border-[var(--border)] last:border-0"><td className="py-2 pr-3 font-medium"><span style={{ paddingLeft: depth * 16 }}>{depth > 0 ? '↳ ' : ''}{typeof data.title === 'string' ? data.title : entity?.type ?? 'Неизвестный элемент'}</span></td><td className="py-2 pr-3 text-[var(--text-secondary)]">{entity?.type ?? '—'}</td><td className="py-2 pr-3 text-[var(--text-secondary)]">{parentTitle}</td><td className="py-2 pr-3">{placement.region}</td><td className="py-2 pr-3 font-mono-tabular text-[10px] text-[var(--text-muted)]">{placement.entityId}</td></tr>;
         })}</tbody>
       </table></div>
-      {placements.length === 0 && <p className="text-xs text-[var(--text-muted)]">В проекте пока нет размещённых элементов. Добавьте их в OneCore Studio.</p>}
+      {placements.length === 0 && <p className="text-xs text-[var(--text-muted)]">В проекте пока нет размещённых элементов. Нажмите «Сформировать главную» или откройте OneCore Studio.</p>}
     </section>}
     {!selectedProject && <p className="text-xs text-[var(--text-muted)]">Выберите проект, чтобы увидеть его структуру.</p>}
   </div>;

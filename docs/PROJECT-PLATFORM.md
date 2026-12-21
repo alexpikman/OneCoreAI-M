@@ -45,8 +45,9 @@ Sessions use random opaque tokens, store only token hashes, expire after 12 hour
 ### Projects
 
 - `GET /api/projects`
-- `POST /api/projects` with `name` and optional `description`
+- `POST /api/projects` with `name`, optional `description`, and optional `scaffoldHome`
 - `GET /api/projects/:projectId`
+- `POST /api/projects/:projectId/scaffold-home` to create starter home-page entities/placements (including a built-in Studio transition)
 - `PATCH /api/projects/:projectId` with optional `name` and `description`
 - `DELETE /api/projects/:projectId`
 
@@ -74,9 +75,9 @@ Main authenticates the session, checks project ownership, signs a 60-second `Pro
 
 ## Builder and Control Center
 
-OneCore Studio at the Builder service root (or via Main's `/studio/` route) uses the Main session cookie and the project APIs above. It can:
+OneCore Studio at the Builder service root (or via Main's `/studio/` route) uses the Main session cookie and the project APIs above. Opening a project via `/project/:projectId` renders the project's configured home page from its entities and placements with a built-in transition into OneCore Studio (`/studio/?projectId=:projectId`). It can:
 
-- List and create projects.
+- List and create projects (with optional starter home-page scaffolding).
 - Load the selected project's entities and placements.
 - Create entities and place them in one of the five workspace regions.
 - Nest placements under another placement.

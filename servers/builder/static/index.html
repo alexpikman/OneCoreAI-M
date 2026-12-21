@@ -15,6 +15,7 @@
       <div class="project-controls">
         <select id="project-select" aria-label="Выбрать проект"><option value="">Загрузка проектов…</option></select>
         <button id="create-project" class="quiet-button" type="button">＋ Новый проект</button>
+        <button id="scaffold-home" class="quiet-button" type="button" disabled>Сформировать главную</button>
       </div>
       <div class="tree-heading">СТРУКТУРА</div>
       <div id="structure-tree" class="structure-tree"><p class="panel-note">Войдите в Main и выберите проект.</p></div>
@@ -36,6 +37,7 @@
           </div>
           <div class="top-actions">
             <a id="home-link" class="quiet-button" href="/">Главная</a>
+            <a id="open-project-home" class="quiet-button" href="/project/">Главная проекта</a>
             <a id="control-link" class="quiet-button" href="/ui/">Control Center</a>
             <label class="token-label"><input id="login-username" type="text" autocomplete="username" placeholder="Пользователь" /></label>
             <label class="token-label"><input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" /></label>
