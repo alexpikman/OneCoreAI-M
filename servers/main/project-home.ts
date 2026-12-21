@@ -52,6 +52,8 @@ export function projectHomeHtml(initialProjectId = ''): string {
     --accent-soft: rgba(143, 151, 240, 0.16);
     --ok: #65d8bf;
     --err: #f18a9a;
+    --brand-gradient: linear-gradient(118deg, #287f79 0%, #5368b8 52%, #7858a8 100%);
+    --brand-gradient-soft: linear-gradient(118deg, rgba(104,201,189,.13), rgba(130,152,237,.13) 52%, rgba(173,141,232,.14));
   }
 
   * {
