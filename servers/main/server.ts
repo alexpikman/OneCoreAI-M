@@ -468,7 +468,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const sseHub = createSseHub(options.eventBus);
   const trustedBuilderOrigins = [`http://127.0.0.1:${options.builderPort}`, `http://localhost:${options.builderPort}`];
   const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins, options.builderPort);
-  projectPlatform.initialize();
+  try { projectPlatform.initialize(); }
+  catch (error) { projectPlatform.close(); throw error; }
   const unsubscribeComms = options.eventBus.observe((envelope) => {
     const payloadObj = typeof envelope.payload === 'object' && envelope.payload !== null
       ? envelope.payload as Record<string, unknown>
