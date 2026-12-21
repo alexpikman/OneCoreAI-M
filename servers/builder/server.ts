@@ -21,6 +21,7 @@ export interface BuilderServerOptions {
   layoutStoragePath?: string;
   uiStaticDir?: string;
   scopeSecret?: string;
+  mainServerPort?: number;
 }
 
 export async function createBuilderServer(options: BuilderServerOptions): Promise<RunningHttpServer> {
@@ -39,7 +40,7 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
       sendJson(response, 200, { service: 'builder', status: 'online' });
       return;
     }
-    if (tryServeBuilderUiStatic(request.method, path, response, uiStaticDir)) return;
+    if (tryServeBuilderUiStatic(request.method, path, response, uiStaticDir, options.mainServerPort ?? Number(process.env.MAIN_SERVER_PORT ?? 3101))) return;
     if (!isAuthorizedRequest(request, apiToken)) {
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
       return;
