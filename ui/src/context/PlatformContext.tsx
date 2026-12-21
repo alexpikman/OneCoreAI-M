@@ -48,7 +48,8 @@ export type ControlTab =
   | 'communication'
   | 'hub'
   | 'events'
-  | 'logs';
+  | 'logs'
+  | 'projects';
 
 export type Theme = 'light' | 'dark';
 export type ModuleViewMode = 'list' | 'directions';
