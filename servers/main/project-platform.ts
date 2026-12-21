@@ -401,12 +401,13 @@ export class MainProjectPlatform {
       }
       if (collection === 'placements' && method === 'PATCH' && !recordId) {
         const body = await readBody(request);
-        if (!Array.isArray(body.placementIds) || body.placementIds.length === 0 || body.placementIds.length > 500 ||
-            body.placementIds.some(id => typeof id !== 'string') || new Set(body.placementIds).size !== body.placementIds.length) {
+        const placementIds = body.placementIds;
+        if (!Array.isArray(placementIds) || placementIds.length === 0 || placementIds.length > 500 ||
+            placementIds.some(id => typeof id !== 'string') || new Set(placementIds).size !== placementIds.length) {
           throw new TypeError('placementIds must be an array of 1 to 500 unique placement IDs');
         }
-        const selected = projectData.placements.filter(item => body.placementIds!.includes(item.id));
-        if (selected.length !== body.placementIds.length) throw new TypeError('Every placement must belong to this project');
+        const selected = projectData.placements.filter(item => placementIds.includes(item.id));
+        if (selected.length !== placementIds.length) throw new TypeError('Every placement must belong to this project');
         const parentId = body.parentId === undefined ? undefined : body.parentId === null ? null : validName(body.parentId, 'parentId', 80);
         if (parentId !== undefined && parentId !== null &&
             (!projectData.placements.some(item => item.id === parentId) || selected.some(item => item.id === parentId))) {
