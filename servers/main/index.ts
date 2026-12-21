@@ -94,8 +94,8 @@ async function start(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    watcher?.stop();
     try {
+      watcher?.stop();
       await server.close();
       await host.stop();
     } catch (error) {
