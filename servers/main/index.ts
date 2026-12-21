@@ -7,8 +7,6 @@ import { ModuleWatcher } from '../../core/module-loader/watcher.js';
 import { createHttpEventRelayTransport, serviceBaseUrl } from '../shared/event-relay.js';
 import { resolveApiToken, resolveBindHost } from '../shared/http-server.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
-import { resolvePreviewHost, resolvePreviewPort, startPreviewProxy } from '../shared/preview-proxy.js';
-import type { RunningPreviewProxy } from '../shared/preview-proxy.js';
 import { createSystemAdapters } from './diagnostics-adapter.js';
 import { createMainServer } from './server.js';
 
@@ -92,34 +90,11 @@ async function start(): Promise<void> {
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 
-  let previewProxy: RunningPreviewProxy | undefined;
-  try {
-    const previewPort = resolvePreviewPort().port;
-    if (previewPort === server.port) {
-      throw new Error(`Preview Proxy port ${previewPort} matches Main; choose a different PREVIEW_PORT.`);
-    }
-    previewProxy = await startPreviewProxy({
-      listenPort: previewPort,
-      listenHost: resolvePreviewHost(process.env.PREVIEW_HOST, apiToken),
-      targetPort: server.port,
-      ...(apiToken !== undefined ? { apiToken } : {}),
-    });
-    console.log(`Preview Proxy listening on http://127.0.0.1:${previewProxy.port}/ui/`);
-  } catch (error) {
-    console.error(`Preview Proxy could not start; Main remains available on port ${server.port}.`, error);
-  }
-
   let stopping = false;
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
     watcher?.stop();
-    try {
-      await previewProxy?.close();
-    } catch (error) {
-      console.error('Preview Proxy shutdown failed', error);
-      process.exitCode = 1;
-    }
     try {
       await server.close();
       await host.stop();
