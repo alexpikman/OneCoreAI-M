@@ -592,10 +592,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           method: 'POST',
           headers: {
             authorization: 'Bearer ' + apiToken,
-            'content-type': 'application/json',
             'x-onecore-project-scope': scopeToken,
           },
-          body: JSON.stringify({ requestId: randomUUID() }),
           signal: AbortSignal.timeout(timeoutMs),
         });
         const remoteBody: unknown = await remote.json().catch(() => null);
