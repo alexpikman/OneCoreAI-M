@@ -46,7 +46,7 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
       return;
     }
     if (request.method === 'POST' && path === '/internal/project-scope') {
-      const token = request.headers['x-onecore-project-scope'];
+      const token = request.headers?.['x-onecore-project-scope'];
       const scope = typeof token === 'string' ? verifyProjectScope(token, scopeSecret) : undefined;
       if (!scope) {
         sendFailure(response, 'unknown', unauthorizedError(path), 401);
