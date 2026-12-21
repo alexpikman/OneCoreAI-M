@@ -74,7 +74,7 @@ Main authenticates the session, checks project ownership, signs a 60-second `Pro
 
 ## Builder and Control Center
 
-OneCore Studio at the Builder service root uses the Main session cookie and the project APIs above. It can:
+OneCore Studio at the Builder service root (or via Main's `/studio/` route) uses the Main session cookie and the project APIs above. It can:
 
 - List and create projects.
 - Load the selected project's entities and placements.

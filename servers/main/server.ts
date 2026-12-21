@@ -45,6 +45,7 @@ import type { RunningHttpServer } from '../shared/http-types.js';
 import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from '../shared/process-telemetry.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { diagnosticsHtml } from './diagnostics.js';
+import { homeHtml } from './home.js';
 import { createSseHub } from './sse.js';
 import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
@@ -502,7 +503,82 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       response.statusCode = 200;
       response.setHeader('content-type', 'text/html; charset=utf-8');
       response.setHeader('cache-control', 'no-store');
+      response.end(homeHtml({
+        mainPort,
+        builderPort: options.builderPort,
+        runtimePort: options.runtimePort,
+        ...(options.hubPort !== undefined ? { hubPort: options.hubPort } : {}),
+      }));
+      return;
+    }
+    if (request.method === 'GET' && path === '/diagnostics') {
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
       response.end(diagnosticsHtml());
+      return;
+    }
+    if ((request.method === 'GET' || request.method === 'HEAD') && path === '/studio') {
+      response.statusCode = 302;
+      response.setHeader('location', '/studio/');
+      response.end();
+      return;
+    }
+    if ((request.method === 'GET' || request.method === 'HEAD') && path.startsWith('/studio/')) {
+      const targetSubpath = path.slice('/studio'.length);
+      let decodedSubpath = targetSubpath;
+      try { decodedSubpath = decodeURIComponent(targetSubpath); }
+      catch {
+        sendJson(response, 400, { error: 'Invalid path encoding' });
+        return;
+      }
+      if (
+        decodedSubpath.includes('\0') ||
+        decodedSubpath.includes('\\') ||
+        decodedSubpath.split('/').some(segment => segment === '..')
+      ) {
+        sendJson(response, 400, { error: 'Invalid path' });
+        return;
+      }
+      const allowedStudioAsset =
+        decodedSubpath === '/' ||
+        decodedSubpath === '/builder.js' ||
+        decodedSubpath === '/builder.css' ||
+        decodedSubpath.startsWith('/assets/');
+      if (!allowedStudioAsset) {
+        sendJson(response, 404, { error: 'Studio asset not found' });
+        return;
+      }
+      if (options.builderPort <= 0) {
+        response.statusCode = 503;
+        response.setHeader('content-type', 'text/html; charset=utf-8');
+        response.setHeader('cache-control', 'no-store');
+        response.end('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>OneCore Studio недоступна</title></head><body style="font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:0 auto"><h1>OneCore Studio не настроена</h1><p>Контур Builder не запущен или отключён.</p><p><a href="/">← Вернуться на главную</a> · <a href="/ui/">Управление системой</a></p></body></html>');
+        return;
+      }
+      try {
+        const remote = await fetch(`http://127.0.0.1:${options.builderPort}${targetSubpath}`, {
+          method: request.method,
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        response.statusCode = remote.status;
+        const contentType = remote.headers.get('content-type');
+        const cacheControl = remote.headers.get('cache-control');
+        const nosniff = remote.headers.get('x-content-type-options');
+        if (contentType !== null) response.setHeader('content-type', contentType);
+        if (cacheControl !== null) response.setHeader('cache-control', cacheControl);
+        if (nosniff !== null) response.setHeader('x-content-type-options', nosniff);
+        if (request.method === 'HEAD') {
+          response.end();
+        } else {
+          response.end(Buffer.from(new Uint8Array(await remote.arrayBuffer())));
+        }
+      } catch {
+        response.statusCode = 503;
+        response.setHeader('content-type', 'text/html; charset=utf-8');
+        response.setHeader('cache-control', 'no-store');
+        response.end(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>OneCore Studio недоступна</title></head><body style="font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:0 auto"><h1>Контур Builder (:${options.builderPort}) недоступен</h1><p>Запустите сервис Builder, чтобы открыть OneCore Studio.</p><p><a href="/">← Вернуться на главную</a> · <a href="/ui/">Управление системой</a></p></body></html>`);
+      }
       return;
     }
     if (tryServeUiStatic(request.method, path, response, uiStaticDir)) {

@@ -84,7 +84,10 @@ export function Projects(): ReactNode {
     <section className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-lg font-semibold">Проекты и структура</h1><p className="text-xs text-[var(--text-muted)] mt-1">Данные читаются из единого хранилища Main, которое использует OneCore Studio.</p></div>
-        <button type="button" onClick={() => { void loadProjects().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Ошибка загрузки')); }} className="border border-[var(--border)] rounded-md px-3 py-2 text-xs">Обновить</button>
+        <div className="flex items-center gap-2">
+          <a href="/studio/" className="border border-[var(--border)] rounded-md px-3 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)] whitespace-nowrap">Открыть OneCore Studio</a>
+          <button type="button" onClick={() => { void loadProjects().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Ошибка загрузки')); }} className="border border-[var(--border)] rounded-md px-3 py-2 text-xs whitespace-nowrap">Обновить</button>
+        </div>
       </div>
       <form onSubmit={handleCreate} className="flex flex-wrap gap-2">
         <input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Название нового проекта" className="min-w-[220px] flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm" />

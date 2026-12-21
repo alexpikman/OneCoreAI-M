@@ -2,7 +2,13 @@
   const DEFAULTS = { leftWidth: 240, rightWidth: 240, topHeight: 80, bottomHeight: 160 };
   const LIMITS = { leftWidth: [160, 640], rightWidth: [160, 640], topHeight: [60, 400], bottomHeight: [60, 400] };
   const mainPort = document.querySelector('meta[name="onecore-main-port"]')?.content || '3101';
-  const MAIN_API = location.protocol + '//' + location.hostname + ':' + mainPort + '/api';
+  const viaStudioProxy = location.pathname === '/studio' || location.pathname.startsWith('/studio/');
+  const mainBaseUrl = viaStudioProxy ? '' : (location.protocol + '//' + location.hostname + ':' + mainPort);
+  const MAIN_API = mainBaseUrl + '/api';
+  const homeLink = document.getElementById('home-link');
+  const controlLink = document.getElementById('control-link');
+  if (homeLink) homeLink.setAttribute('href', mainBaseUrl + '/');
+  if (controlLink) controlLink.setAttribute('href', mainBaseUrl + '/ui/');
   const state = { ...DEFAULTS };
   let saveTimer = 0, dragging = null, authenticated = false;
   let projects = [], entities = [], placements = [], selectedProjectId = '', selectedPlacementId = '';

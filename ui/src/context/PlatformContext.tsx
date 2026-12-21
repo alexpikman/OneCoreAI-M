@@ -134,10 +134,35 @@ function loadInitialTheme(): Theme {
   return 'light';
 }
 
+const VALID_TABS: readonly ControlTab[] = [
+  'overview',
+  'architecture',
+  'processes',
+  'modules',
+  'capabilities',
+  'communication',
+  'hub',
+  'events',
+  'logs',
+  'projects',
+];
+
+function loadInitialTab(): ControlTab {
+  try {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    if (requested && VALID_TABS.includes(requested as ControlTab)) {
+      return requested as ControlTab;
+    }
+  } catch {
+    // Ignore URL errors.
+  }
+  return 'overview';
+}
+
 const PlatformContext = createContext<PlatformContextValue | null>(null);
 
 export function PlatformProvider({ children }: { children: ReactNode }): ReactNode {
-  const [tab, setTab] = useState<ControlTab>('overview');
+  const [tab, setTab] = useState<ControlTab>(loadInitialTab);
   const [focus, setFocusState] = useState<NavigationFocus>({});
   const [theme, setTheme] = useState<Theme>(loadInitialTheme);
   const [refreshSignal, setRefreshSignal] = useState(0);

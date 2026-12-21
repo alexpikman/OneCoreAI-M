@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111827" />
   <meta name="onecore-main-port" content="__ONECORE_MAIN_PORT__" />
   <title>OneCore Studio</title>
-  <link rel="stylesheet" href="/builder.css" />
+  <link rel="stylesheet" href="builder.css" />
 </head>
 <body>
   <main class="workspace" id="workspace">
@@ -35,6 +35,8 @@
             <label>Нижняя <input id="bottom-height" type="number" min="60" max="400" step="1" /> <span>px</span></label>
           </div>
           <div class="top-actions">
+            <a id="home-link" class="quiet-button" href="/">Главная</a>
+            <a id="control-link" class="quiet-button" href="/ui/">Control Center</a>
             <label class="token-label"><input id="login-username" type="text" autocomplete="username" placeholder="Пользователь" /></label>
             <label class="token-label"><input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" /></label>
             <button id="login-button" type="button" class="quiet-button">Войти</button>
@@ -74,6 +76,6 @@
       <div id="properties-content" class="properties-content"><p class="panel-note">Выберите элемент, чтобы увидеть его идентификаторы и параметры.</p></div>
     </aside>
   </main>
-  <script src="/builder.js" defer></script>
+  <script src="builder.js" defer></script>
 </body>
 </html>

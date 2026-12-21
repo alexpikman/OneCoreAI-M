@@ -7,7 +7,9 @@ import {
   Database,
   FileWarning,
   FolderTree,
+  Home,
   KeyRound,
+  Layers,
   LayoutDashboard,
   Menu,
   Moon,
@@ -187,6 +189,23 @@ export function ControlShell({ children }: { children: ReactNode }): ReactNode {
 
         <div className="flex-1 overflow-y-auto">{renderNavList()}</div>
 
+        <div className="px-2.5 py-2.5 border-t border-[var(--border)] space-y-1">
+          <a
+            href="/"
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
+          >
+            <Home className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            Главная страница
+          </a>
+          <a
+            href="/studio/"
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            OneCore Studio
+          </a>
+        </div>
+
         <div className="px-4 py-3 border-t border-[var(--border)] space-y-1.5 text-[11px]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--text-muted)]">Поток событий</span>
@@ -222,6 +241,22 @@ export function ControlShell({ children }: { children: ReactNode }): ReactNode {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">{renderNavList(() => setMobileNavOpen(false))}</div>
+            <div className="px-2.5 py-2.5 border-t border-[var(--border)] space-y-1">
+              <a
+                href="/"
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
+              >
+                <Home className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                Главная страница
+              </a>
+              <a
+                href="/studio/"
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                OneCore Studio
+              </a>
+            </div>
           </aside>
         </div>
       )}
@@ -240,8 +275,12 @@ export function ControlShell({ children }: { children: ReactNode }): ReactNode {
             </button>
 
             <div className="flex items-center gap-2 min-w-0 text-xs">
-              <span className="text-[var(--text-muted)] hidden sm:inline">Control Center</span>
+              <a href="/" className="text-[var(--text-muted)] hover:text-[var(--text)] hidden sm:inline whitespace-nowrap">
+                Главная
+              </a>
               <span className="text-[var(--text-muted)] hidden sm:inline">/</span>
+              <span className="text-[var(--text-muted)] hidden md:inline whitespace-nowrap">Control Center</span>
+              <span className="text-[var(--text-muted)] hidden md:inline">/</span>
               <span className="font-semibold text-[var(--text)] truncate">{activeNav.title}</span>
               {breadcrumbDetail && (
                 <>

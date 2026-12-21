@@ -50,7 +50,16 @@ test('Main serves the diagnostics screen and exposes timed contour and registry 
     syncApi: new SyncApi(), eventBus: new EventBus(), statusTimeoutMs: 25,
   });
   try {
-    const page = await fetch(`http://127.0.0.1:${main.port}/`);
+    const home = await fetch(`http://127.0.0.1:${main.port}/`);
+    const homeHtml = await home.text();
+    assert.equal(home.status, 200);
+    assert.match(homeHtml, /Управление системой/);
+    assert.match(homeHtml, /OneCore Studio/);
+    assert.match(homeHtml, /href="\/ui\/"/);
+    assert.match(homeHtml, /href="\/studio\/"/);
+    assert.match(homeHtml, /href="\/diagnostics"/);
+
+    const page = await fetch(`http://127.0.0.1:${main.port}/diagnostics`);
     const html = await page.text();
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type') ?? '', /text\/html/);
@@ -89,7 +98,7 @@ test('diagnostics screen displays topology module fields and links from the topo
     syncApi: new SyncApi(), eventBus: new EventBus(), statusTimeoutMs: 25,
   });
   try {
-    const response = await fetch(`http://127.0.0.1:${main.port}/`);
+    const response = await fetch(`http://127.0.0.1:${main.port}/diagnostics`);
     const html = await response.text();
     assert.equal(response.status, 200);
     for (const selector of ['topology-modules', 'topology-links', 'topology-updated']) {
@@ -171,4 +180,42 @@ test('diagnostics event buffer remains bounded and feed limit is capped', async 
     assert.equal(result.entries.length, 200);
     assert.equal(result.limit, 200);
   } finally { await main.close(); }
+});
+
+test('Main proxies OneCore Studio static assets under /studio/ and rejects traversal', async () => {
+  const { createBuilderServer } = await import('../../servers/builder/server.js');
+  const builder = await createBuilderServer({ port: 0, host: '127.0.0.1' });
+  const main = await createMainServer({
+    port: 0,
+    builderPort: builder.port,
+    runtimePort: 0,
+    registry: new ModuleRegistry(),
+    syncApi: new SyncApi(),
+    eventBus: new EventBus(),
+  });
+  try {
+    const redirectRes = await fetch(`http://127.0.0.1:${main.port}/studio`, { redirect: 'manual' });
+    assert.equal(redirectRes.status, 302);
+    assert.equal(redirectRes.headers.get('location'), '/studio/');
+
+    const studioPage = await fetch(`http://127.0.0.1:${main.port}/studio/`);
+    assert.equal(studioPage.status, 200);
+    const studioHtml = await studioPage.text();
+    assert.match(studioHtml, /OneCore Studio/);
+    assert.match(studioHtml, /href="builder\.css"/);
+    assert.match(studioHtml, /src="builder\.js"/);
+
+    const studioScript = await fetch(`http://127.0.0.1:${main.port}/studio/builder.js`);
+    assert.equal(studioScript.status, 200);
+    assert.match(await studioScript.text(), /viaStudioProxy/);
+
+    const traversal = await fetch(`http://127.0.0.1:${main.port}/studio/%2e%2e/package.json`);
+    assert.ok([400, 401, 404].includes(traversal.status));
+
+    const encodedBackslash = await fetch(`http://127.0.0.1:${main.port}/studio/assets/..%5cpackage.json`);
+    assert.equal(encodedBackslash.status, 400);
+  } finally {
+    await main.close();
+    await builder.close();
+  }
 });

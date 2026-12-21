@@ -1,0 +1,805 @@
+export interface HomePageOptions {
+  mainPort: number;
+  builderPort: number;
+  runtimePort: number;
+  hubPort?: number;
+}
+
+export function homeHtml(options: HomePageOptions): string {
+  const mainPort = options.mainPort || 3101;
+  const builderPort = options.builderPort || 3102;
+  const runtimePort = options.runtimePort || 3103;
+  const hubPort = options.hubPort || 3100;
+
+  return `<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OneCoreAI-M — Главная</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f8fa;
+    --surface: #ffffff;
+    --surface-subtle: #eef2f6;
+    --border: #dfe5ec;
+    --border-strong: #c8d1dc;
+    --text: #111827;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --err: #dc2626;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b1117;
+    --surface: #131b24;
+    --surface-subtle: #1a2430;
+    --border: #243040;
+    --border-strong: #324256;
+    --text: #e6edf5;
+    --text-secondary: #b0becf;
+    --text-muted: #7b8ca1;
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #f87171;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Top Bar Contract: 3 clean zones */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .topbar-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    height: 60px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .brand svg {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .top-nav {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    min-width: 0;
+  }
+
+  .top-nav a {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: color 0.15s ease;
+  }
+
+  .top-nav a:hover {
+    color: var(--text);
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .btn-icon:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 15px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 15px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-subtle);
+  }
+
+  /* Main Container */
+  .container {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 24px 56px;
+  }
+
+  /* Hero Section */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+    gap: 32px;
+    align-items: end;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+
+  .hero-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+
+  .hero h1 {
+    margin: 0;
+    font-size: clamp(1.75rem, 3vw, 2.5rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: var(--text);
+  }
+
+  .hero-lead {
+    margin: 14px 0 0;
+    max-width: 66ch;
+    font-size: 15px;
+    color: var(--text-secondary);
+  }
+
+  .hero-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+
+  .meta-cell {
+    padding: 14px 16px;
+  }
+
+  .meta-cell + .meta-cell {
+    border-left: 1px solid var(--border);
+  }
+
+  .meta-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .meta-value {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .status-square {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .status-square.ok {
+    background: var(--ok);
+  }
+
+  .status-square.err {
+    background: var(--err);
+  }
+
+  /* Primary Workspaces Grid */
+  .workspaces {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 28px;
+  }
+
+  .workspace-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+    transition: border-color 0.15s ease;
+  }
+
+  .workspace-card:hover {
+    border-color: var(--border-strong);
+  }
+
+  .card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .card-index {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .card-desc {
+    margin: 10px 0 0;
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  .card-icon {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .card-list {
+    margin: 0;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border);
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+  }
+
+  .card-list li {
+    font-size: 13px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-list li::before {
+    content: "";
+    width: 4px;
+    height: 4px;
+    border-radius: 1px;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .quick-links {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .quick-links a:hover {
+    color: var(--accent);
+  }
+
+  /* Architecture & Contours Section */
+  .infra-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .infra-head {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .infra-head h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .infra-head p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .contour-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .contour-cell {
+    padding: 16px 20px;
+    border-right: 1px solid var(--border);
+  }
+
+  .contour-cell:last-child {
+    border-right: none;
+  }
+
+  .contour-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .contour-port {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .contour-role {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .footer {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .footer-links {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .footer-links a:hover {
+    color: var(--text);
+  }
+
+  @media (max-width: 1024px) {
+    .hero {
+      grid-template-columns: 1fr;
+    }
+
+    .workspaces {
+      grid-template-columns: 1fr;
+    }
+
+    .contour-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .contour-cell {
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .topbar-inner {
+      padding: 0 16px;
+      gap: 12px;
+    }
+
+    .top-nav {
+      display: none;
+    }
+
+    .container {
+      padding: 24px 16px 40px;
+    }
+
+    .card-list {
+      grid-template-columns: 1fr;
+    }
+
+    .contour-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .contour-cell {
+      border-right: none;
+    }
+
+    .quick-links {
+      margin-left: 0;
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="2" />
+          <rect x="13" y="3" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="2" opacity="0.55" />
+          <rect x="3" y="13" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="2" opacity="0.55" />
+          <rect x="13" y="13" width="8" height="8" rx="1.5" fill="currentColor" />
+        </svg>
+        <span>OneCoreAI-M</span>
+      </a>
+
+      <nav class="top-nav" aria-label="Основные разделы">
+        <a href="/ui/">Управление системой</a>
+        <a href="/studio/">OneCore Studio</a>
+        <a href="/diagnostics">Техническая диагностика</a>
+      </nav>
+
+      <div class="top-actions">
+        <button id="theme-toggle" class="btn-icon" type="button" title="Переключить тему" aria-label="Переключить тему">
+          <svg id="theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+        <a class="btn-primary" href="/ui/">Control Center</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <div class="hero-eyebrow">Платформа OneCoreAI-M · Портал среды</div>
+        <h1>Единая точка входа в управление системой и конструктор проектов</h1>
+        <p class="hero-lead">
+          Наблюдайте за серверными контурами, модулями, контрактами и событиями в Control Center или проектируйте структуру приложений, сущностей и панелей в OneCore Studio.
+        </p>
+      </div>
+
+      <div class="hero-meta" aria-label="Доступность рабочих сред">
+        <div class="meta-cell">
+          <div class="meta-label">Сервер Main</div>
+          <div class="meta-value">
+            <span id="main-dot" class="status-square"></span>
+            <span id="main-state" class="mono">Проверка…</span>
+          </div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">OneCore Studio</div>
+          <div class="meta-value">
+            <span id="studio-dot" class="status-square"></span>
+            <span id="studio-state" class="mono">Проверка…</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspaces" aria-label="Рабочие пространства">
+      <article class="workspace-card">
+        <div>
+          <div class="card-header">
+            <div>
+              <div class="card-index mono">01 · CONTROL CENTER</div>
+              <h2 class="card-title">Управление системой</h2>
+              <p class="card-desc">
+                Операционная оболочка наблюдаемости и управления инфраструктурой платформы: процессы, модули, направления, контракты и потоки событий.
+              </p>
+            </div>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="9" rx="1" />
+                <rect x="14" y="3" width="7" height="5" rx="1" />
+                <rect x="14" y="12" width="7" height="9" rx="1" />
+                <rect x="3" y="16" width="7" height="5" rx="1" />
+              </svg>
+            </div>
+          </div>
+
+          <ul class="card-list">
+            <li>5 серверных контуров и процессы</li>
+            <li>Модули и 7 направлений платформы</li>
+            <li>Реестр и вызов Capabilities</li>
+            <li>Карта архитектуры AS-IS / TO-BE</li>
+            <li>Поток EventBus / SSE и коммуникации</li>
+            <li>HUB-сессии, логи и журнал</li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <a class="btn-primary" href="/ui/">Перейти в управление системой</a>
+          <div class="quick-links">
+            <a href="/ui/?tab=processes">Процессы</a>
+            <a href="/ui/?tab=modules">Модули</a>
+            <a href="/ui/?tab=projects">Проекты</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="workspace-card">
+        <div>
+          <div class="card-header">
+            <div>
+              <div class="card-index mono">02 · BUILDER CONTOUR</div>
+              <h2 class="card-title">OneCore Studio</h2>
+              <p class="card-desc">
+                Визуальный конструктор проектов с пятипанельным рабочим пространством, деревом структуры, редактором сущностей, размещений и сохранением раскладки.
+              </p>
+            </div>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
+              </svg>
+            </div>
+          </div>
+
+          <ul class="card-list">
+            <li>Проекты в едином хранилище Main</li>
+            <li>Дерево элементов по 5 областям</li>
+            <li>Редактор сущностей и JSON-конфигов</li>
+            <li>Вложенность и переопределения размещений</li>
+            <li>Настраиваемые размеры панелей</li>
+            <li>Общая сессия с Control Center</li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <a class="btn-primary" href="/studio/">Открыть OneCore Studio</a>
+          <a id="direct-studio-link" class="btn-secondary mono" href="http://127.0.0.1:${builderPort}/" target="_blank" rel="noopener">Прямой порт :${builderPort}</a>
+        </div>
+      </article>
+    </section>
+
+    <section class="infra-panel" aria-label="Контуры платформы">
+      <div class="infra-head">
+        <div>
+          <h2>Архитектура контуров OneCoreAI-M</h2>
+          <p>Независимые сервисы взаимодействия и единая точка технической диагностики</p>
+        </div>
+        <a class="btn-secondary" href="/diagnostics">Открыть техническую диагностику</a>
+      </div>
+      <div class="contour-grid">
+        <div class="contour-cell">
+          <div class="contour-name">HUB</div>
+          <div class="contour-port mono">:${hubPort}</div>
+          <div class="contour-role">Связь, сессии агентов, recovery и контекст</div>
+        </div>
+        <div class="contour-cell">
+          <div class="contour-name">Main</div>
+          <div class="contour-port mono">:${mainPort}</div>
+          <div class="contour-role">Ядро, реестры, Control Center и проекты</div>
+        </div>
+        <div class="contour-cell">
+          <div class="contour-name">Builder (Studio)</div>
+          <div class="contour-port mono">:${builderPort}</div>
+          <div class="contour-role">OneCore Studio и раскладка панелей</div>
+        </div>
+        <div class="contour-cell">
+          <div class="contour-name">Runtime</div>
+          <div class="contour-port mono">:${runtimePort}</div>
+          <div class="contour-role">Выполнение модулей и целевых сервисов</div>
+        </div>
+        <div class="contour-cell">
+          <div class="contour-name">Preview Proxy</div>
+          <div class="contour-port mono">:3130</div>
+          <div class="contour-role">Локальный прокси-шлюз UI, Studio и SSE</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>OneCoreAI-M · Unified Infrastructure Portal</span>
+      <div class="footer-links">
+        <a href="/ui/">Control Center (/ui/)</a>
+        <a href="/studio/">OneCore Studio (/studio/)</a>
+        <a href="/diagnostics">Diagnostics (/diagnostics)</a>
+        <a class="mono" href="/health">/health</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const themeToggle = document.getElementById('theme-toggle');
+      const themeIcon = document.getElementById('theme-icon');
+      const directStudioLink = document.getElementById('direct-studio-link');
+      const mainDot = document.getElementById('main-dot');
+      const mainState = document.getElementById('main-state');
+      const studioDot = document.getElementById('studio-dot');
+      const studioState = document.getElementById('studio-state');
+
+      function applyTheme(theme) {
+        if (theme === 'dark') {
+          root.dataset.theme = 'dark';
+          themeIcon.innerHTML = '<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />';
+        } else {
+          delete root.dataset.theme;
+          themeIcon.innerHTML = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />';
+        }
+      }
+
+      try {
+        const saved = localStorage.getItem('onecore-theme');
+        if (saved === 'dark') applyTheme('dark');
+      } catch {}
+
+      themeToggle.addEventListener('click', () => {
+        const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        try { localStorage.setItem('onecore-theme', next); } catch {}
+      });
+
+      if (directStudioLink && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        directStudioLink.href = location.protocol + '//' + location.hostname + ':${builderPort}/';
+      } else if (directStudioLink && location.protocol === 'https:') {
+        directStudioLink.hidden = true;
+      }
+
+      async function checkHealth() {
+        try {
+          const started = performance.now();
+          const res = await fetch('/health', { cache: 'no-store' });
+          const latency = Math.round(performance.now() - started);
+          if (res.ok) {
+            mainDot.className = 'status-square ok';
+            mainState.textContent = 'Онлайн · ' + latency + ' мс';
+          } else {
+            mainDot.className = 'status-square err';
+            mainState.textContent = 'HTTP ' + res.status;
+          }
+        } catch {
+          mainDot.className = 'status-square err';
+          mainState.textContent = 'Недоступен';
+        }
+
+        try {
+          const res = await fetch('/studio/', { method: 'HEAD', cache: 'no-store' });
+          if (res.ok) {
+            studioDot.className = 'status-square ok';
+            studioState.textContent = 'Готов (:${builderPort})';
+          } else {
+            studioDot.className = 'status-square err';
+            studioState.textContent = 'Контур :${builderPort} отключён';
+          }
+        } catch {
+          studioDot.className = 'status-square err';
+          studioState.textContent = 'Недоступен';
+        }
+      }
+
+      void checkHealth();
+    })();
+  </script>
+</body>
+</html>`;
+}
