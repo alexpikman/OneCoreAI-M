@@ -24,12 +24,15 @@ function parsePortValue(rawValue: string, sourceName: string): number {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new RangeError(`Invalid ${sourceName}: ${rawValue}`);
   }
+  if (port === 3000) {
+    throw new RangeError(`${sourceName} cannot use port 3000; that port is reserved outside OneCoreAI-M`);
+  }
   return port;
 }
 
 /**
  * Resolves the listen port for the local Preview Proxy.
- * PREVIEW_PORT takes precedence over PORT; defaults to 3130.
+ * PREVIEW_PORT takes precedence; defaults to 3130. Generic PORT is ignored.
  */
 export function resolvePreviewPort(
   env: Readonly<{ PREVIEW_PORT?: string; PORT?: string }> = process.env,
@@ -39,13 +42,6 @@ export function resolvePreviewPort(
     return {
       port: parsePortValue(explicitPreviewPort, 'PREVIEW_PORT'),
       explicitPreviewPort: true,
-    };
-  }
-  const envPort = env.PORT;
-  if (envPort !== undefined && envPort.trim() !== '') {
-    return {
-      port: parsePortValue(envPort, 'PORT'),
-      explicitPreviewPort: false,
     };
   }
   return { port: DEFAULT_PREVIEW_PORT, explicitPreviewPort: false };
