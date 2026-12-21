@@ -535,8 +535,8 @@ export class MainProjectPlatform {
   private acquireLock(): void {
     try {
       const descriptor = openSync(this.lockPath, 'wx', 0o600);
-      writeFileSync(descriptor, String(process.pid), 'utf8');
-      closeSync(descriptor);
+      try { writeFileSync(descriptor, String(process.pid), 'utf8'); }
+      finally { closeSync(descriptor); }
       this.locked = true;
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
