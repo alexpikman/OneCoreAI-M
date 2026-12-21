@@ -4,44 +4,49 @@
 
 :root {
   color-scheme: light;
-  --bg: #f8fafc;
+  --bg: #f5f8fb;
   --surface: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --ok: #16a34a;
-  --ok-soft: #f0fdf4;
-  --warn: #d97706;
-  --warn-soft: #fffbeb;
-  --err: #dc2626;
-  --err-soft: #fef2f2;
+  --surface-subtle: #eff7f7;
+  --border: #dce8eb;
+  --border-strong: #c8d9df;
+  --text: #1d2b3a;
+  --text-secondary: #536b77;
+  --text-muted: #7a909a;
+  --accent: #7187e8;
+  --accent-hover: #5f73d2;
+  --accent-soft: #eef0ff;
+  --accent-teal: #68c9bd;
+  --accent-violet: #a78be8;
+  --brand-gradient: linear-gradient(118deg, #72cfc2 0%, #8298ed 52%, #ad8de8 100%);
+  --brand-gradient-soft: linear-gradient(118deg, rgba(114,207,194,.17), rgba(130,152,237,.14) 52%, rgba(173,141,232,.16));
+  --shadow-soft: 0 12px 34px rgba(72,105,132,.09);
+  --ok: #269f83;
+  --ok-soft: #eaf8f4;
+  --warn: #b87936;
+  --warn-soft: #fff7eb;
+  --err: #cf6477;
+  --err-soft: #fff0f2;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-subtle: #182235;
-  --border: #1e293b;
-  --border-strong: #334155;
-  --text: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-soft: #172554;
-  --ok: #22c55e;
-  --ok-soft: #052e16;
-  --warn: #f59e0b;
-  --warn-soft: #451a03;
-  --err: #ef4444;
-  --err-soft: #450a0a;
+  --bg: #111825;
+  --surface: #172232;
+  --surface-subtle: #1d2d3d;
+  --border: #2b3e50;
+  --border-strong: #40566b;
+  --text: #eaf0f8;
+  --text-secondary: #c2d0de;
+  --text-muted: #8da1b3;
+  --accent: #9eafff;
+  --accent-hover: #b6c1ff;
+  --accent-soft: rgba(143,151,240,.16);
+  --ok: #65d8bf;
+  --ok-soft: #123a36;
+  --warn: #e5bf7c;
+  --warn-soft: #3c3020;
+  --err: #f18a9a;
+  --err-soft: #40232e;
 }
 
 html,
@@ -52,7 +57,7 @@ body,
 
 body {
   margin: 0;
-  background-color: var(--bg);
+  background: radial-gradient(ellipse at 5% 0%, rgba(112,207,194,.13), transparent 34%), radial-gradient(ellipse at 95% 0%, rgba(167,139,232,.12), transparent 32%), var(--bg);
   color: var(--text);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -65,4 +70,10 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+button[class*="bg-[var(--accent)]"], a[class*="bg-[var(--accent)]"] {
+  background: var(--brand-gradient);
+  border-color: transparent;
+  box-shadow: 0 7px 18px rgba(117,143,218,.18);
 }
