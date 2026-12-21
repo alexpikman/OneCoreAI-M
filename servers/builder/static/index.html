@@ -28,8 +28,10 @@
             <label>Нижняя <input id="bottom-height" type="number" min="60" max="400" step="1" /> <span>px</span></label>
           </div>
           <div class="top-actions">
-            <label class="token-label" title="ONECORE_API_TOKEN"><input id="api-token" type="password" autocomplete="off" placeholder="API token" /></label>
-            <button id="save-token" type="button" class="quiet-button">Подключить</button>
+            <label class="token-label"><input id="login-username" type="text" autocomplete="username" placeholder="Пользователь" /></label>
+            <label class="token-label"><input id="login-password" type="password" autocomplete="current-password" placeholder="Пароль" /></label>
+            <button id="login-button" type="button" class="quiet-button">Войти</button>
+            <button id="logout-button" type="button" class="quiet-button">Выйти</button>
             <button id="reset-layout" type="button" class="quiet-button">Сбросить</button>
           </div>
         </div>
