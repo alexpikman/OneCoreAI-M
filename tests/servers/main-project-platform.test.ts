@@ -105,16 +105,17 @@ test('Main-to-Builder project scopes are signed, short-lived, and tamper resista
 test('Builder accepts a valid signed project scope only behind its service credential', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'onecore-builder-scope-'));
   const previousSecret = process.env.ONECORE_INTERNAL_SECRET;
-  process.env.ONECORE_INTERNAL_SECRET = 'builder-scope-test-secret-with-32-plus-characters';
+  const scopeSecret = 'builder-scope-test-secret-with-32-plus-characters';
+  process.env.ONECORE_INTERNAL_SECRET = scopeSecret;
   const server = await createBuilderServer({
     port: 0,
     apiToken: 'builder-service-test-token',
-    scopeSecret: process.env.ONECORE_INTERNAL_SECRET,
+    scopeSecret,
     layoutStoragePath: join(directory, 'layout.json'),
   });
   const base = 'http://127.0.0.1:' + server.port;
   try {
-    const scope = signProjectScope({ userId: 'user-1', projectId: 'project-1', role: 'owner' }, process.env.ONECORE_INTERNAL_SECRET);
+    const scope = signProjectScope({ userId: 'user-1', projectId: 'project-1', role: 'owner' }, scopeSecret);
     const denied = await fetch(base + '/internal/project-scope', {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-onecore-project-scope': scope },
       body: '{}',
