@@ -327,6 +327,98 @@ export function chatPageHtml(): string {
   .menu-item .chev { margin-left: auto; color: var(--text-muted); flex-shrink: 0; }
   .menu-item svg { flex-shrink: 0; opacity: 0.85; }
   .menu-sep { height: 1px; background: var(--border); margin: 4px 8px; }
+  .menu-group-toggle { font-weight: 600; color: var(--text); }
+  .menu-group-toggle .chev { transition: transform 140ms ease; }
+  .menu-group-toggle.collapsed .chev { transform: rotate(-90deg); }
+  .menu-children { display: flex; flex-direction: column; gap: 2px; }
+  .menu-children[hidden] { display: none; }
+  .menu-badge { margin-left: auto; font-size: 9.5px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }
+
+  /* Constructed Page Renderer inside /chat */
+  .page-view-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px 24px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .page-view-panel[hidden] { display: none; }
+  .cp-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .cp-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cp-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text); }
+  .cp-sub { font-size: 12px; color: var(--text-secondary); }
+  .cp-id-pill { font: 10.5px var(--font-mono, ui-monospace, monospace); color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 6px; border: 1px solid var(--accent-border); }
+  .cp-section {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .cp-section.hero {
+    background: linear-gradient(135deg, var(--accent-soft) 0%, var(--surface) 70%);
+    border-color: var(--accent-border);
+    padding: 26px 24px;
+  }
+  .cp-sec-grid { display: flex; flex-direction: column; gap: 12px; }
+  .cp-section.columns-2 .cp-sec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .cp-section.columns-3 .cp-sec-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .cp-sec-head { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+  .cp-block-heading { margin: 0; font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.25; }
+  .cp-block-text { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--text-secondary); white-space: pre-wrap; }
+  .cp-block-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    padding: 9px 15px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 0;
+  }
+  .cp-block-btn:hover { opacity: 0.92; }
+  .cp-block-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cp-block-card strong { font-size: 14px; color: var(--text); }
+  .cp-block-img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); display: block; }
+  .cp-block-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .cp-block-list { margin: 0; padding-left: 20px; color: var(--text-secondary); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+  .cp-block-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .cp-block-table td, .cp-block-table th { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+  .cp-block-table tr:first-child td { font-weight: 700; background: var(--surface-subtle); color: var(--text); }
+  .cp-block-form { display: flex; flex-direction: column; gap: 8px; max-width: 440px; }
+  .cp-block-form input { height: 34px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--text); }
+  .cp-meta-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .cp-mode-chip { font: 10px var(--font-mono, ui-monospace, monospace); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); }
+  .cp-mode-chip.live { border-color: color-mix(in srgb, var(--success, #16a34a) 45%, var(--border)); color: var(--success, #15803d); background: color-mix(in srgb, var(--success, #16a34a) 10%, var(--surface)); }
+  .cp-ind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .cp-ind-tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); font-size: 12px; color: var(--text); font-weight: 600; }
+  @media (max-width: 820px) {
+    .cp-section.columns-2 .cp-sec-grid, .cp-section.columns-3 .cp-sec-grid { grid-template-columns: 1fr; }
+  }
 
   .project-card {
     border: 1px solid var(--border);
@@ -1036,55 +1128,7 @@ export function chatPageHtml(): string {
       </button>
     </div>
 
-    <nav class="left-menu" aria-label="Разделы рабочей области">
-      <button class="menu-item" data-menu="context" data-drawer="context" type="button">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
-        <span>Контекст</span>
-        <span class="chev">›</span>
-      </button>
-      <button class="menu-item" data-menu="providers" data-drawer="providers" type="button">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v6M12 16v6M4.93 4.93l4.24 4.24M14.83 14.83l4.24 4.24M2 12h6M16 12h6"/></svg>
-        <span>Провайдеры</span>
-        <span class="chev">›</span>
-      </button>
-      <button class="menu-item" data-menu="models" data-drawer="models" type="button">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>
-        <span>Модели</span>
-        <span class="chev">›</span>
-      </button>
-      <button class="menu-item" data-menu="agents" data-drawer="agents" type="button">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="8" width="14" height="11" rx="2"/><circle cx="9.5" cy="13.5" r="1"/><circle cx="14.5" cy="13.5" r="1"/><path d="M12 8V5"/></svg>
-        <span>Агенты</span>
-        <span class="chev">›</span>
-      </button>
-      <div class="menu-sep"></div>
-      <a class="menu-item" data-menu="integrations" href="/ui/?tab=capabilities">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-        <span>Интеграции</span>
-        <span class="chev">›</span>
-      </a>
-      <button class="menu-item" data-menu="settings" data-drawer="settings" type="button">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>Настройки</span>
-        <span class="chev">›</span>
-      </button>
-      <div class="menu-sep"></div>
-      <a class="menu-item" data-menu="modules" href="/ui/?tab=modules">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>
-        <span>Модули</span>
-        <span class="chev">›</span>
-      </a>
-      <a class="menu-item" data-menu="system" href="/ui/">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
-        <span>Система</span>
-        <span class="chev">›</span>
-      </a>
-      <a class="menu-item" data-menu="journal" href="/journal">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
-        <span>Журналы</span>
-        <span class="chev">›</span>
-      </a>
-    </nav>
+    <nav id="left-menu-nav" class="left-menu" aria-label="Разделы рабочей области"></nav>
 
     <div id="project-card" class="project-card">
       <div class="project-card-head">
@@ -1157,9 +1201,10 @@ export function chatPageHtml(): string {
           <button id="empty-new-btn" class="send-btn" type="button">Начать диалог</button>
         </div>
       </div>
+      <div id="page-view-panel" class="page-view-panel" hidden></div>
     </div>
 
-    <div class="composer-outer">
+    <div id="composer-outer" class="composer-outer">
       <div id="chat-banner" class="composer-banner" hidden></div>
       <form id="chat-form" class="composer-box">
         <div class="composer-tools">
@@ -2035,12 +2080,437 @@ export function chatPageHtml(): string {
     }
   }
 
+  let structureEntities = [];
+  let structureRelations = [];
+  let activePageId = null;
+  const collapsedNodes = new Set();
+
+  function isSafeHref(raw) {
+    if (!raw || typeof raw !== 'string') return false;
+    const t = raw.trim();
+    return t.startsWith('/') || /^https?:\\/\\//i.test(t);
+  }
+
+  function resolvePageIdFor(entity) {
+    if (!entity) return null;
+    if (entity.type === 'page') return entity.id;
+    const childPage = structureEntities.find(e => e.parentId === entity.id && e.type === 'page' && e.visible !== false);
+    if (childPage) return childPage.id;
+    if (entity.targetId) {
+      const target = structureEntities.find(e => e.id === entity.targetId);
+      if (target) return resolvePageIdFor(target);
+    }
+    return null;
+  }
+
+  function openCustomPage(pageId) {
+    const page = structureEntities.find(e => e.id === pageId && e.type === 'page');
+    if (!page) return;
+    activePageId = pageId;
+    $('messages-list').hidden = true;
+    $('composer-outer').hidden = true;
+    const panel = $('page-view-panel');
+    panel.hidden = false;
+    renderCustomPage(page);
+    renderDynamicMenu();
+    $('rail-left').classList.remove('mobile-open');
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('pageId', pageId);
+      history.replaceState(null, '', u.toString());
+    } catch {}
+  }
+
+  function closeCustomPage() {
+    activePageId = null;
+    $('page-view-panel').hidden = true;
+    $('messages-list').hidden = false;
+    $('composer-outer').hidden = false;
+    renderDynamicMenu();
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('pageId');
+      history.replaceState(null, '', u.toString());
+    } catch {}
+  }
+
+  function appendBlockMeta(container, blk) {
+    const row = el('div', { className: 'cp-meta-row' });
+    row.append(el('span', { className: 'cp-mode-chip', textContent: blk.id }));
+    if (blk.blockKind) row.append(el('span', { className: 'cp-mode-chip', textContent: blk.blockKind }));
+    if (blk.displayMode) row.append(el('span', { className: 'cp-mode-chip', textContent: 'display:' + blk.displayMode }));
+    if (blk.updateMode) row.append(el('span', { className: 'cp-mode-chip' + (blk.updateMode === 'live' ? ' live' : ''), textContent: 'update:' + blk.updateMode }));
+    if (blk.blockRole && blk.blockRole !== 'standalone') row.append(el('span', { className: 'cp-mode-chip', textContent: blk.blockRole }));
+    container.append(row);
+  }
+
+  function renderBlock(blk) {
+    const kind = blk.blockKind || 'text';
+    const text = blk.content || '';
+    const desc = blk.description || '';
+    if (kind === 'heading') {
+      return el('h2', { className: 'cp-block-heading', textContent: text || blk.name });
+    }
+    if (kind === 'button') {
+      const label = blk.buttonLabel || blk.name || 'Открыть';
+      const href = isSafeHref(blk.url) ? blk.url.trim() : '#';
+      const a = el('a', { className: 'cp-block-btn', textContent: label });
+      a.setAttribute('href', href);
+      return a;
+    }
+    if (kind === 'image') {
+      const wrap = el('figure', { style: 'margin:0;display:flex;flex-direction:column;gap:6px;' });
+      if (isSafeHref(blk.url)) {
+        const img = el('img', { className: 'cp-block-img' });
+        img.setAttribute('src', blk.url.trim());
+        img.setAttribute('alt', blk.name || '');
+        wrap.append(img);
+      }
+      if (desc || text) wrap.append(el('figcaption', { className: 'cp-sub', textContent: desc || text }));
+      return wrap;
+    }
+    if (kind === 'video') {
+      const wrap = el('div', { className: 'cp-block-card' });
+      wrap.append(el('strong', { textContent: blk.name || 'Видео' }));
+      if (isSafeHref(blk.url)) {
+        const link = el('a', { className: 'cp-block-btn', textContent: 'Открыть видео' });
+        link.setAttribute('href', blk.url.trim());
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener');
+        wrap.append(link);
+      }
+      if (text) wrap.append(el('p', { className: 'cp-block-text', textContent: text }));
+      return wrap;
+    }
+    if (kind === 'card' || kind === 'info' || kind === 'auxiliary' || kind === 'list-header' || kind === 'control' || kind === 'chart') {
+      const card = el('div', { className: 'cp-block-card' });
+      card.append(el('strong', { textContent: blk.name }));
+      appendBlockMeta(card, blk);
+      if (desc) card.append(el('div', { className: 'cp-sub', textContent: desc }));
+      if (text) card.append(el('p', { className: 'cp-block-text', textContent: text }));
+      if (blk.buttonLabel && isSafeHref(blk.url)) {
+        const a = el('a', { className: 'cp-block-btn', textContent: blk.buttonLabel });
+        a.setAttribute('href', blk.url.trim());
+        card.append(a);
+      }
+      return card;
+    }
+    if (kind === 'indicator') {
+      const card = el('div', { className: 'cp-block-card' });
+      card.append(el('strong', { textContent: blk.name }));
+      appendBlockMeta(card, blk);
+      const grid = el('div', { className: 'cp-ind-grid' });
+      const items = Array.isArray(blk.items) && blk.items.length > 0 ? blk.items : [text || 'Онлайн'];
+      for (const it of items) grid.append(el('div', { className: 'cp-ind-tile', textContent: it }));
+      card.append(grid);
+      return card;
+    }
+    if (kind === 'event-log') {
+      const card = el('div', { className: 'cp-block-card' });
+      card.append(el('strong', { textContent: blk.name }));
+      appendBlockMeta(card, blk);
+      const ul = el('ul', { className: 'cp-block-list' });
+      const recent = eventsLog.slice(0, 5);
+      if (recent.length > 0) {
+        for (const ev of recent) ul.append(el('li', { textContent: (ev.name || ev.type || 'event') + ' · ' + (ev.timestamp || '') }));
+      } else {
+        ul.append(el('li', { textContent: text || 'Ожидание событий в реальном времени…' }));
+      }
+      card.append(ul);
+      return card;
+    }
+    if (kind === 'relation-tree') {
+      const card = el('div', { className: 'cp-block-card' });
+      card.append(el('strong', { textContent: blk.name }));
+      appendBlockMeta(card, blk);
+      if (desc) card.append(el('div', { className: 'cp-sub', textContent: desc }));
+      const outRels = structureRelations.filter(r => r.sourceId === blk.id);
+      const targetIds = new Set([blk.id, ...outRels.map(r => r.targetId)]);
+      const groupRels = structureRelations.filter(r => targetIds.has(r.targetId) || targetIds.has(r.sourceId));
+      const ul = el('ul', { className: 'cp-block-list' });
+      if (groupRels.length === 0) {
+        ul.append(el('li', { textContent: 'Явные связи не добавлены.' }));
+      } else {
+        for (const r of groupRels) ul.append(el('li', { textContent: r.sourceId + ' —[' + r.kind + ']→ ' + r.targetId + (r.label ? ' (' + r.label + ')' : '') }));
+      }
+      card.append(ul);
+      return card;
+    }
+    if (kind === 'gallery') {
+      const grid = el('div', { className: 'cp-block-gallery' });
+      const items = Array.isArray(blk.items) ? blk.items : [];
+      for (const item of items) {
+        if (isSafeHref(item)) {
+          const img = el('img', { className: 'cp-block-img' });
+          img.setAttribute('src', item.trim());
+          img.setAttribute('alt', blk.name || '');
+          grid.append(img);
+        } else {
+          grid.append(el('div', { className: 'cp-block-card', textContent: item }));
+        }
+      }
+      return grid;
+    }
+    if (kind === 'list') {
+      const card = el('div', { className: 'cp-block-card' });
+      card.append(el('strong', { textContent: blk.name }));
+      appendBlockMeta(card, blk);
+      if (desc) card.append(el('div', { className: 'cp-sub', textContent: desc }));
+      const ul = el('ul', { className: 'cp-block-list' });
+      const items = Array.isArray(blk.items) && blk.items.length > 0 ? blk.items : (text ? text.split('\\n') : []);
+      for (const item of items) {
+        if (item.trim()) ul.append(el('li', { textContent: item.trim() }));
+      }
+      card.append(ul);
+      return card;
+    }
+    if (kind === 'table') {
+      const table = el('table', { className: 'cp-block-table' });
+      const rows = Array.isArray(blk.items) && blk.items.length > 0 ? blk.items : (text ? text.split('\\n') : []);
+      for (const rowText of rows) {
+        const tr = el('tr');
+        for (const cell of rowText.split('|')) {
+          tr.append(el('td', { textContent: cell.trim() }));
+        }
+        table.append(tr);
+      }
+      return table;
+    }
+    if (kind === 'form') {
+      const form = el('form', { className: 'cp-block-form cp-block-card' });
+      form.append(el('strong', { textContent: blk.name }));
+      appendBlockMeta(form, blk);
+      if (desc) form.append(el('div', { className: 'cp-sub', textContent: desc }));
+      const fields = Array.isArray(blk.items) && blk.items.length > 0 ? blk.items : ['Сообщение'];
+      for (const f of fields) {
+        const input = el('input', { type: 'text' });
+        input.setAttribute('placeholder', f);
+        form.append(input);
+      }
+      const btn = el('button', { type: 'submit', className: 'cp-block-btn', textContent: blk.buttonLabel || 'Отправить' });
+      const note = el('span', { className: 'cp-sub' });
+      form.append(btn, note);
+      form.addEventListener('submit', (e) => { e.preventDefault(); note.textContent = 'Форма обработана локально (демо-блок).'; });
+      return form;
+    }
+    return el('p', { className: 'cp-block-text', textContent: text || desc || blk.name });
+  }
+
+  function renderCustomPage(page) {
+    const panel = $('page-view-panel');
+    panel.replaceChildren();
+    const top = el('div', { className: 'cp-topbar' });
+    const meta = el('div', { className: 'cp-meta' }, [
+      el('h1', { className: 'cp-title', textContent: page.name }),
+      page.description ? el('div', { className: 'cp-sub', textContent: page.description }) : null,
+    ]);
+    const controls = el('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' });
+    controls.append(el('span', { className: 'cp-id-pill', textContent: page.id + ' · v' + (page.version || 1) }));
+    const editLink = el('a', { className: 'compact-btn', textContent: 'Править в Studio' });
+    editLink.setAttribute('href', '/studio/?tab=chat-ui');
+    const backBtn = el('button', { type: 'button', className: 'send-btn', style: 'height:32px;padding:0 12px;', textContent: '← Вернуться к чату' });
+    backBtn.addEventListener('click', closeCustomPage);
+    controls.append(editLink, backBtn);
+    top.append(meta, controls);
+    panel.append(top);
+
+    const sections = structureEntities
+      .filter(e => e.parentId === page.id && e.type === 'page_section' && e.visible !== false)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+    const directBlocks = structureEntities
+      .filter(e => e.parentId === page.id && e.type === 'block' && e.visible !== false)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+    if (sections.length === 0 && directBlocks.length === 0) {
+      panel.append(el('div', { className: 'cp-section' }, [
+        el('p', { className: 'cp-block-text', textContent: page.content || 'На этой странице пока нет секций и блоков. Добавьте их в OneCore Studio → Меню и страницы.' }),
+      ]));
+      return;
+    }
+
+    for (const sec of sections) {
+      const layout = sec.layout || 'stack';
+      const secEl = el('section', { className: 'cp-section ' + layout });
+      if (sec.name) secEl.append(el('div', { className: 'cp-sec-head', textContent: sec.name }));
+      if (sec.description) secEl.append(el('div', { className: 'cp-sub', textContent: sec.description }));
+      const grid = el('div', { className: 'cp-sec-grid' });
+      const blocks = structureEntities
+        .filter(e => e.parentId === sec.id && e.type === 'block' && e.visible !== false)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      for (const blk of blocks) grid.append(renderBlock(blk));
+      secEl.append(grid);
+      panel.append(secEl);
+    }
+
+    if (directBlocks.length > 0) {
+      const wrap = el('section', { className: 'cp-section stack' });
+      const grid = el('div', { className: 'cp-sec-grid' });
+      for (const blk of directBlocks) grid.append(renderBlock(blk));
+      wrap.append(grid);
+      panel.append(wrap);
+    }
+  }
+
+  function renderDynamicMenu() {
+    const nav = $('left-menu-nav');
+    if (!nav) return;
+    nav.replaceChildren();
+    const ui = getChatUi();
+    const menuVis = ui.menuVisibility || {};
+
+    const roots = structureEntities
+      .filter(e => e.type === 'menu' && e.visible !== false)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const entryParents = roots.length > 0 ? roots : [{ id: null, type: 'menu', name: 'Меню' }];
+
+    const renderChildren = (parentId, depth, container) => {
+      const children = structureEntities
+        .filter(e => e.parentId === parentId && e.visible !== false && e.type !== 'page_section' && e.type !== 'block')
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+      for (const item of children) {
+        if (item.icon && item.icon in menuVis && !menuVis[item.icon]) continue;
+
+        if (item.type === 'section' || item.type === 'subsection') {
+          const subKids = structureEntities.filter(c => c.parentId === item.id && c.visible !== false && c.type !== 'page_section' && c.type !== 'block');
+          const hasStructuralKids = subKids.some(c => c.type === 'section' || c.type === 'subsection' || c.type === 'menu_item');
+          const ownPageId = resolvePageIdFor(item);
+
+          if (!hasStructuralKids && ownPageId) {
+            const btn = el('button', {
+              type: 'button',
+              className: 'menu-item' + (activePageId === ownPageId ? ' active' : ''),
+              style: 'padding-left:' + (10 + depth * 12) + 'px',
+            }, [
+              el('span', { textContent: item.name }),
+              el('span', { className: 'chev', textContent: '›' }),
+            ]);
+            btn.addEventListener('click', () => openCustomPage(ownPageId));
+            container.append(btn);
+            continue;
+          }
+
+          const collapsed = collapsedNodes.has(item.id);
+          const groupBtn = el('button', {
+            type: 'button',
+            className: 'menu-item menu-group-toggle' + (collapsed ? ' collapsed' : ''),
+            style: 'padding-left:' + (10 + depth * 12) + 'px',
+          }, [
+            el('span', { textContent: item.name }),
+            el('span', { className: 'chev', textContent: '▾' }),
+          ]);
+          const childWrap = el('div', { className: 'menu-children', hidden: collapsed });
+          groupBtn.addEventListener('click', () => {
+            if (collapsedNodes.has(item.id)) collapsedNodes.delete(item.id);
+            else collapsedNodes.add(item.id);
+            const nowCollapsed = collapsedNodes.has(item.id);
+            groupBtn.classList.toggle('collapsed', nowCollapsed);
+            childWrap.hidden = nowCollapsed;
+          });
+          container.append(groupBtn, childWrap);
+          renderChildren(item.id, depth + 1, childWrap);
+          continue;
+        }
+
+        if (item.type === 'page') {
+          const btn = el('button', {
+            type: 'button',
+            className: 'menu-item' + (activePageId === item.id ? ' active' : ''),
+            style: 'padding-left:' + (10 + depth * 12) + 'px',
+          }, [
+            el('span', { textContent: item.name }),
+            el('span', { className: 'menu-badge', textContent: 'стр' }),
+          ]);
+          btn.addEventListener('click', () => openCustomPage(item.id));
+          container.append(btn);
+          continue;
+        }
+
+        if (item.type === 'menu_item') {
+          const targetPage = item.targetId ? resolvePageIdFor(structureEntities.find(e => e.id === item.targetId)) : null;
+          if (targetPage) {
+            const btn = el('button', {
+              type: 'button',
+              className: 'menu-item' + (activePageId === targetPage ? ' active' : ''),
+              style: 'padding-left:' + (10 + depth * 12) + 'px',
+            }, [
+              el('span', { textContent: item.name }),
+              el('span', { className: 'chev', textContent: '›' }),
+            ]);
+            btn.addEventListener('click', () => openCustomPage(targetPage));
+            container.append(btn);
+          } else if (item.action && item.action.startsWith('drawer:')) {
+            const drawer = item.action.slice(7);
+            const btn = el('button', {
+              type: 'button',
+              className: 'menu-item' + (rightView === drawer ? ' active' : ''),
+              style: 'padding-left:' + (10 + depth * 12) + 'px',
+            }, [
+              el('span', { textContent: item.name }),
+              el('span', { className: 'chev', textContent: '›' }),
+            ]);
+            btn.addEventListener('click', () => {
+              rightView = drawer;
+              applyChatUi();
+              renderRightRail();
+              renderDynamicMenu();
+              $('rail-left').classList.remove('mobile-open');
+              if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open');
+            });
+            container.append(btn);
+          } else if (item.action && item.action.startsWith('href:') && isSafeHref(item.action.slice(5))) {
+            const a = el('a', {
+              className: 'menu-item',
+              style: 'padding-left:' + (10 + depth * 12) + 'px',
+            }, [
+              el('span', { textContent: item.name }),
+              el('span', { className: 'chev', textContent: '›' }),
+            ]);
+            a.setAttribute('href', item.action.slice(5).trim());
+            container.append(a);
+          } else {
+            const btn = el('button', {
+              type: 'button',
+              className: 'menu-item',
+              style: 'padding-left:' + (10 + depth * 12) + 'px',
+            }, [el('span', { textContent: item.name })]);
+            container.append(btn);
+          }
+        }
+      }
+    };
+
+    entryParents.forEach((rootNode, idx) => {
+      if (idx > 0) nav.append(el('div', { className: 'menu-sep' }));
+      renderChildren(rootNode.id, 0, nav);
+    });
+  }
+
+  async function refreshStructure() {
+    try {
+      const sRes = await api('/api/workspace/structure');
+      structureEntities = sRes?.structure?.entities || [];
+      structureRelations = sRes?.structure?.relations || [];
+      renderDynamicMenu();
+      if (activePageId) {
+        const page = structureEntities.find(e => e.id === activePageId && e.type === 'page');
+        if (page) renderCustomPage(page);
+        else closeCustomPage();
+      }
+    } catch {}
+  }
+
   async function refreshConfigOnly() {
     try {
-      const cfgRes = await api('/api/workspace/config');
+      const [cfgRes] = await Promise.all([
+        api('/api/workspace/config'),
+        refreshStructure(),
+      ]);
       workspaceConfig = cfgRes.config;
       providers = cfgRes.providers || [];
       applyChatUi();
+      renderDynamicMenu();
       renderMessages();
       if (rightView === 'monitor' || rightView === 'settings') renderRightRail();
     } catch {}
@@ -2067,39 +2537,38 @@ export function chatPageHtml(): string {
   }
 
   async function loadAll() {
-    const [cfgRes, sessRes, projRes] = await Promise.all([
+    const [cfgRes, sessRes, projRes, structRes] = await Promise.all([
       api('/api/workspace/config'),
       api('/api/hub/sessions').catch(() => ({ sessions: [] })),
       api('/api/projects').catch(() => ({ projects: [] })),
+      api('/api/workspace/structure').catch(() => ({ structure: { entities: [] } })),
     ]);
     workspaceConfig = cfgRes.config;
     providers = cfgRes.providers || [];
     sessions = (sessRes.sessions || []).slice().reverse();
     projects = projRes.projects || [];
+    structureEntities = structRes?.structure?.entities || [];
+    structureRelations = structRes?.structure?.relations || [];
     activeSession = sessions[0] || null;
     applyChatUi();
+    renderDynamicMenu();
     renderMessages();
     renderRightRail();
+    const initialPageId = new URLSearchParams(location.search).get('pageId');
+    if (initialPageId && structureEntities.some(e => e.id === initialPageId && e.type === 'page')) {
+      openCustomPage(initialPageId);
+    }
     void refreshTelemetry();
   }
 
   // Event wiring
-  document.querySelectorAll('.left-menu .menu-item[data-drawer]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      rightView = btn.dataset.drawer;
-      applyChatUi();
-      renderRightRail();
-      $('rail-left').classList.remove('mobile-open');
-      if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open');
-    });
-  });
-  $('rtab-monitor').addEventListener('click', () => { rightView = 'monitor'; applyChatUi(); renderRightRail(); });
-  $('rtab-history').addEventListener('click', () => { rightView = 'history'; applyChatUi(); renderRightRail(); });
-  $('btn-open-history').addEventListener('click', () => { rightView = 'history'; applyChatUi(); renderRightRail(); if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open'); });
-  $('btn-focus-chat').addEventListener('click', () => { $('chat-input').focus(); $('rail-left').classList.remove('mobile-open'); });
-  $('btn-new-chat').addEventListener('click', () => void createSession());
+  $('rtab-monitor').addEventListener('click', () => { rightView = 'monitor'; applyChatUi(); renderRightRail(); renderDynamicMenu(); });
+  $('rtab-history').addEventListener('click', () => { rightView = 'history'; applyChatUi(); renderRightRail(); renderDynamicMenu(); });
+  $('btn-open-history').addEventListener('click', () => { rightView = 'history'; applyChatUi(); renderRightRail(); renderDynamicMenu(); if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open'); });
+  $('btn-focus-chat').addEventListener('click', () => { if (activePageId) closeCustomPage(); $('chat-input').focus(); $('rail-left').classList.remove('mobile-open'); });
+  $('btn-new-chat').addEventListener('click', () => { if (activePageId) closeCustomPage(); void createSession(); });
   $('empty-new-btn').addEventListener('click', () => void createSession());
-  $('left-run-btn').addEventListener('click', () => { if (!activeSession) void createSession(); else $('chat-input').focus(); });
+  $('left-run-btn').addEventListener('click', () => { if (activePageId) closeCustomPage(); if (!activeSession) void createSession(); else $('chat-input').focus(); });
   $('open-settings-quick').addEventListener('click', () => { rightView = 'models'; applyChatUi(); renderRightRail(); if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open'); });
 
   document.querySelectorAll('#mode-bar .seg-btn').forEach(btn => {

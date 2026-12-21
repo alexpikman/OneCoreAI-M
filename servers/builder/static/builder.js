@@ -389,8 +389,790 @@
     tabChatUi?.classList.toggle('active', isChat);
     if (viewBuilder) viewBuilder.hidden = isChat;
     if (viewChatUi) viewChatUi.hidden = !isChat;
-    if (isChat) void loadChatUiConfig();
+    if (isChat) {
+      void loadChatUiConfig();
+      void loadStructure();
+      void loadRegistry();
+    }
   }
+
+  // ---- Sub-tabs inside /chat constructor ----
+  const subtabStructure = document.getElementById('chat-subtab-structure');
+  const subtabRegistry = document.getElementById('chat-subtab-registry');
+  const subtabAppearance = document.getElementById('chat-subtab-appearance');
+  const paneStructure = document.getElementById('cui-structure-pane');
+  const paneRegistry = document.getElementById('cui-registry-pane');
+  const paneAppearance = document.getElementById('cui-appearance-pane');
+
+  function switchChatSubtab(which) {
+    subtabStructure?.classList.toggle('active', which === 'structure');
+    subtabRegistry?.classList.toggle('active', which === 'registry');
+    subtabAppearance?.classList.toggle('active', which === 'appearance');
+    if (paneStructure) paneStructure.hidden = which !== 'structure';
+    if (paneRegistry) paneRegistry.hidden = which !== 'registry';
+    if (paneAppearance) paneAppearance.hidden = which !== 'appearance';
+    if (which === 'structure') void loadStructure();
+    if (which === 'registry') void loadRegistry();
+    if (which === 'appearance') void loadChatUiConfig();
+  }
+
+  subtabStructure?.addEventListener('click', () => switchChatSubtab('structure'));
+  subtabRegistry?.addEventListener('click', () => switchChatSubtab('registry'));
+  subtabAppearance?.addEventListener('click', () => switchChatSubtab('appearance'));
+
+  // ---- Modular-block Structure Constructor ----
+  const TYPE_LABELS = {
+    menu: 'Меню',
+    menu_item: 'Пункт меню',
+    section: 'Раздел',
+    subsection: 'Подраздел',
+    page: 'Страница',
+    page_section: 'Секция',
+    block: 'Блок',
+  };
+  const STATUS_LABELS = { active: 'Активен', hidden: 'Скрыт', archived: 'Архив' };
+
+  let structEntities = [];
+  let structRelations = [];
+  let structValidation = null;
+  let selectedStructId = null;
+  let pendingStructDelete = null; // { id, mode, timer }
+  let pendingStructReset = false;
+  let pendingStructResetTimer = null;
+
+  function makeEl(tag, props, children) {
+    const node = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (k === 'className') node.className = v;
+        else if (k === 'textContent') node.textContent = v;
+        else if (k === 'style') node.setAttribute('style', v);
+        else if (k === 'hidden') node.hidden = Boolean(v);
+        else if (k === 'title') node.title = String(v);
+        else if (k === 'href') node.setAttribute('href', String(v));
+        else if (k === 'target') node.setAttribute('target', String(v));
+        else if (k === 'rel') node.setAttribute('rel', String(v));
+        else if (k === 'type') node.setAttribute('type', String(v));
+        else if (k === 'value') node.value = String(v);
+        else if (k.startsWith('data-')) node.setAttribute(k, String(v));
+      }
+    }
+    if (children) {
+      for (const ch of children) {
+        if (ch !== null && ch !== undefined) node.append(ch);
+      }
+    }
+    return node;
+  }
+
+  function broadcastChatUpdate() {
+    if (chatBc) chatBc.postMessage({ type: 'chat-ui-updated' });
+  }
+
+  function getDescendantIds(rootId) {
+    const result = new Set([rootId]);
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const e of structEntities) {
+        if (e.parentId === cur && !result.has(e.id)) {
+          result.add(e.id);
+          queue.push(e.id);
+        }
+      }
+    }
+    return result;
+  }
+
+  function getLinkedPageId(entity) {
+    if (!entity) return null;
+    if (entity.type === 'page') return entity.id;
+    const childPage = structEntities.find(e => e.parentId === entity.id && e.type === 'page');
+    if (childPage) return childPage.id;
+    if (entity.targetId) {
+      const target = structEntities.find(e => e.id === entity.targetId);
+      if (target && target.type === 'page') return target.id;
+    }
+    return null;
+  }
+
+  function renderStructValidation() {
+    const bar = document.getElementById('struct-validation-bar');
+    if (!bar) return;
+    bar.replaceChildren();
+    if (!structValidation) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const issues = structValidation.issues || [];
+    if (issues.length === 0) {
+      bar.className = 'struct-validation ok';
+      bar.append(makeEl('div', { className: 'struct-val-row', textContent: 'Структура корректна: постоянные ID уникальны, все конечные разделы и подразделы имеют собственные страницы.' }));
+      return;
+    }
+    bar.className = 'struct-validation';
+    for (const issue of issues) {
+      const row = makeEl('div', { className: 'struct-val-row' });
+      const msg = makeEl('span', { textContent: (issue.severity === 'error' ? '⚠ ' : 'ℹ ') + issue.message });
+      row.append(msg);
+      if (issue.code === 'LEAF_REQUIRES_PAGE') {
+        const fixBtn = makeEl('button', { type: 'button', className: 'primary-button', textContent: 'Создать страницу' });
+        fixBtn.addEventListener('click', () => void ensurePageFor(issue.entityId));
+        row.append(fixBtn);
+      } else {
+        const jumpBtn = makeEl('button', { type: 'button', className: 'quiet-button', textContent: 'Выбрать' });
+        jumpBtn.addEventListener('click', () => { selectedStructId = issue.entityId; renderStructTree(); renderStructInspector(); });
+        row.append(jumpBtn);
+      }
+      bar.append(row);
+    }
+  }
+
+  function renderStructTree() {
+    const list = document.getElementById('struct-tree-list');
+    const statsLabel = document.getElementById('struct-stats-label');
+    if (!list) return;
+    list.replaceChildren();
+    if (statsLabel) {
+      const s = structValidation?.stats;
+      statsLabel.textContent = s
+        ? `${s.total} узлов · ${s.pages} стр. · ${s.blocks} блоков`
+        : `${structEntities.length} узлов`;
+    }
+    const issueMap = new Map();
+    for (const iss of structValidation?.issues || []) {
+      if (iss.severity === 'error') issueMap.set(iss.entityId, iss.message);
+    }
+    const childrenByParent = new Map();
+    const idSet = new Set(structEntities.map(e => e.id));
+    for (const e of structEntities) {
+      const key = (e.parentId !== null && idSet.has(e.parentId)) ? e.parentId : '__root__';
+      const arr = childrenByParent.get(key) || [];
+      arr.push(e);
+      childrenByParent.set(key, arr);
+    }
+    for (const arr of childrenByParent.values()) {
+      arr.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    }
+
+    const visited = new Set();
+    const walk = (parentKey, depth) => {
+      const items = childrenByParent.get(parentKey) || [];
+      for (const item of items) {
+        if (visited.has(item.id)) continue;
+        visited.add(item.id);
+        const btn = makeEl('button', {
+          type: 'button',
+          className: 'struct-node' + (item.id === selectedStructId ? ' selected' : '') + (item.visible ? '' : ' is-hidden'),
+          style: `padding-left:${8 + depth * 14}px`,
+          title: `${item.name} · ${item.id} · v${item.version || 1}`,
+        });
+        btn.append(makeEl('span', { className: `struct-type-tag t-${item.type}`, textContent: TYPE_LABELS[item.type] || item.type }));
+        btn.append(makeEl('span', { className: 'struct-node-name', textContent: item.name }));
+        if (issueMap.has(item.id)) {
+          btn.append(makeEl('span', { className: 'struct-warn-dot', textContent: '⚠', title: issueMap.get(item.id) }));
+        }
+        btn.addEventListener('click', () => {
+          selectedStructId = item.id;
+          clearPendingStructDelete();
+          renderStructTree();
+          renderStructInspector();
+        });
+        list.append(btn);
+        walk(item.id, depth + 1);
+      }
+    };
+    walk('__root__', 0);
+  }
+
+  function clearPendingStructDelete() {
+    if (pendingStructDelete?.timer) clearTimeout(pendingStructDelete.timer);
+    pendingStructDelete = null;
+    const repBtn = document.getElementById('si-del-reparent');
+    const casBtn = document.getElementById('si-del-cascade');
+    if (repBtn) repBtn.textContent = 'Удалить (сохранить детей)';
+    if (casBtn) casBtn.textContent = 'Удалить с вложенными';
+  }
+
+  function renderStructInspector() {
+    const empty = document.getElementById('struct-inspector-empty');
+    const form = document.getElementById('struct-inspector-form');
+    if (!empty || !form) return;
+    const entity = structEntities.find(e => e.id === selectedStructId);
+    if (!entity) {
+      empty.hidden = false;
+      form.hidden = true;
+      return;
+    }
+    empty.hidden = true;
+    form.hidden = false;
+
+    const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+    setText('si-type-kicker', (TYPE_LABELS[entity.type] || entity.type).toUpperCase());
+    setText('si-title', entity.name);
+    setText('si-id', entity.id);
+    setText('si-version', 'v' + (entity.version || 1));
+    setVal('si-name', entity.name);
+    setVal('si-type', entity.type);
+    setChk('si-visible', entity.visible !== false);
+    setVal('si-action', entity.action || '');
+    setVal('si-layout', entity.layout || 'stack');
+    setVal('si-block-kind', entity.blockKind || 'text');
+    setVal('si-display-mode', entity.displayMode || 'inline');
+    setVal('si-update-mode', entity.updateMode || 'static');
+    setVal('si-block-role', entity.blockRole || 'standalone');
+    setVal('si-button-label', entity.buttonLabel || '');
+    setVal('si-url', entity.url || '');
+    setVal('si-items', Array.isArray(entity.items) ? entity.items.join('\n') : '');
+    setVal('si-description', entity.description || '');
+    setVal('si-content', entity.content || '');
+
+    // Populate parent dropdown excluding self & descendants (prevents cycles)
+    const excluded = getDescendantIds(entity.id);
+    const parentSel = document.getElementById('si-parent');
+    if (parentSel) {
+      parentSel.replaceChildren(makeEl('option', { value: '', textContent: 'Корневой уровень' }));
+      for (const candidate of structEntities) {
+        if (excluded.has(candidate.id)) continue;
+        parentSel.append(makeEl('option', {
+          value: candidate.id,
+          textContent: `[${TYPE_LABELS[candidate.type] || candidate.type}] ${candidate.name} (${candidate.id})`,
+        }));
+      }
+      parentSel.value = entity.parentId || '';
+    }
+
+    // Populate targetId dropdown
+    const targetSel = document.getElementById('si-target');
+    if (targetSel) {
+      targetSel.replaceChildren(makeEl('option', { value: '', textContent: '— не задана —' }));
+      for (const candidate of structEntities) {
+        if (candidate.id === entity.id) continue;
+        targetSel.append(makeEl('option', {
+          value: candidate.id,
+          textContent: `[${TYPE_LABELS[candidate.type] || candidate.type}] ${candidate.name} (${candidate.id})`,
+        }));
+      }
+      targetSel.value = entity.targetId || '';
+    }
+
+    // Toggle type-specific sections
+    const linkFields = document.getElementById('si-link-fields');
+    const secFields = document.getElementById('si-section-fields');
+    const blkFields = document.getElementById('si-block-fields');
+    if (linkFields) linkFields.hidden = !['menu_item', 'section', 'subsection'].includes(entity.type);
+    if (secFields) secFields.hidden = entity.type !== 'page_section';
+    if (blkFields) blkFields.hidden = entity.type !== 'block';
+
+    // Leaf page rule shortcut
+    const ensureBtn = document.getElementById('si-ensure-page');
+    const hasLeafError = (structValidation?.issues || []).some(i => i.code === 'LEAF_REQUIRES_PAGE' && i.entityId === entity.id);
+    if (ensureBtn) ensureBtn.hidden = !hasLeafError;
+
+    // Open page in /chat link
+    const openPageLink = document.getElementById('si-open-page-link');
+    const pageId = getLinkedPageId(entity);
+    if (openPageLink) {
+      if (pageId) {
+        openPageLink.hidden = false;
+        openPageLink.setAttribute('href', mainBaseUrl + '/chat?pageId=' + encodeURIComponent(pageId));
+      } else {
+        openPageLink.hidden = true;
+      }
+    }
+
+    // Preserved data notice (from type conversions)
+    const preservedBox = document.getElementById('si-preserved-box');
+    if (preservedBox) {
+      const hasPreserved = entity.preservedData && Object.keys(entity.preservedData).length > 0;
+      if (hasPreserved) {
+        preservedBox.hidden = false;
+        preservedBox.textContent = 'Сохранённые данные после преобразования типа: ' + JSON.stringify(entity.preservedData);
+      } else {
+        preservedBox.hidden = true;
+      }
+    }
+
+    // Explicit Relation Manager links (§7 & §9)
+    const relTargetSel = document.getElementById('si-rel-target');
+    if (relTargetSel) {
+      relTargetSel.replaceChildren(makeEl('option', { value: '', textContent: '— выбрать целевой ID —' }));
+      for (const candidate of structEntities) {
+        if (candidate.id === entity.id) continue;
+        relTargetSel.append(makeEl('option', {
+          value: candidate.id,
+          textContent: `[${TYPE_LABELS[candidate.type] || candidate.type}] ${candidate.name} (${candidate.id})`,
+        }));
+      }
+    }
+    const relList = document.getElementById('si-relations-list');
+    if (relList) {
+      relList.replaceChildren();
+      const outgoing = structRelations.filter(r => r.sourceId === entity.id);
+      const incoming = structRelations.filter(r => r.targetId === entity.id);
+      if (outgoing.length === 0 && incoming.length === 0) {
+        relList.append(makeEl('div', { className: 'rel-empty', textContent: 'Явных связей пока нет. Связь сохраняется даже при перемещении блока по дереву.' }));
+      } else {
+        for (const r of [...outgoing.map(x => ({ ...x, dir: '→' })), ...incoming.map(x => ({ ...x, dir: '←' }))]) {
+          const otherId = r.dir === '→' ? r.targetId : r.sourceId;
+          const other = structEntities.find(e => e.id === otherId);
+          const row = makeEl('div', { className: 'rel-item' }, [
+            makeEl('span', { textContent: r.dir }),
+            makeEl('span', { className: 'rel-kind-badge', textContent: r.kind }),
+            makeEl('code', { className: 'struct-id-badge', textContent: otherId }),
+            makeEl('span', { textContent: other ? other.name : '' }),
+          ]);
+          if (r.label) row.append(makeEl('span', { className: 'rel-empty', textContent: '· ' + r.label }));
+          const delBtn = makeEl('button', { type: 'button', className: 'quiet-button', style: 'margin-left:auto;height:22px;padding:0 7px;', textContent: '×' });
+          delBtn.addEventListener('click', () => void removeEntityRelation(entity.id, r.id));
+          row.append(delBtn);
+          relList.append(row);
+        }
+      }
+    }
+  }
+
+  async function addEntityRelation() {
+    const entity = structEntities.find(e => e.id === selectedStructId);
+    if (!entity) return;
+    const targetId = document.getElementById('si-rel-target')?.value || '';
+    const kind = document.getElementById('si-rel-kind')?.value || 'linked-to';
+    const label = document.getElementById('si-rel-label')?.value?.trim() || '';
+    if (!targetId) {
+      setChatUiStatus('Выберите целевую сущность для связи', 'bad');
+      return;
+    }
+    try {
+      await mainApi(`/entities/${encodeURIComponent(entity.id)}/relations`, {
+        method: 'POST',
+        body: JSON.stringify({ targetId, kind, ...(label ? { label } : {}) }),
+      });
+      const labelEl = document.getElementById('si-rel-label');
+      if (labelEl) labelEl.value = '';
+      await loadStructure();
+      broadcastChatUpdate();
+      setChatUiStatus(`Связь ${entity.id} —[${kind}]→ ${targetId} создана`, 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка создания связи: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function removeEntityRelation(entityId, relId) {
+    try {
+      await mainApi(`/entities/${encodeURIComponent(entityId)}/relations/${encodeURIComponent(relId)}`, { method: 'DELETE' });
+      await loadStructure();
+      broadcastChatUpdate();
+      setChatUiStatus(`Связь ${relId} удалена`, 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка удаления связи: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function detachSelectedEntity() {
+    const entity = structEntities.find(e => e.id === selectedStructId);
+    if (!entity) return;
+    try {
+      const data = await mainApi(`/entities/${encodeURIComponent(entity.id)}/detach`, { method: 'POST' });
+      structEntities = data?.structure?.entities || structEntities;
+      structRelations = data?.structure?.relations || structRelations;
+      structValidation = data?.validation || structValidation;
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      setChatUiStatus(`Узел ${entity.id} убран из меню/родителя, но сохранён в Entity Registry`, 'good');
+      void loadRegistry();
+    } catch (error) {
+      setChatUiStatus('Ошибка открепления: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function loadStructure() {
+    try {
+      const data = await mainApi('/workspace/structure');
+      structEntities = data?.structure?.entities || [];
+      structRelations = data?.structure?.relations || [];
+      structValidation = data?.validation || null;
+      if (selectedStructId && !structEntities.some(e => e.id === selectedStructId)) {
+        selectedStructId = null;
+      }
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+    } catch (error) {
+      setChatUiStatus('Не удалось загрузить структуру /chat: ' + (error.message || 'ошибка'), 'bad');
+    }
+  }
+
+  function suggestParentFor(type) {
+    const sel = structEntities.find(e => e.id === selectedStructId);
+    if (type === 'menu') return null;
+    if (type === 'page_section') {
+      if (sel?.type === 'page') return sel.id;
+      const p = structEntities.find(e => e.type === 'page');
+      return p ? p.id : (sel?.id ?? 'menu-main');
+    }
+    if (type === 'block') {
+      if (sel?.type === 'page_section') return sel.id;
+      if (sel?.type === 'page') {
+        const s = structEntities.find(e => e.parentId === sel.id && e.type === 'page_section');
+        return s ? s.id : sel.id;
+      }
+      const s = structEntities.find(e => e.type === 'page_section');
+      return s ? s.id : (sel?.id ?? 'menu-main');
+    }
+    if (type === 'page') {
+      if (sel && ['section', 'subsection', 'menu'].includes(sel.type)) return sel.id;
+      return 'menu-main';
+    }
+    if (sel && ['menu', 'section', 'subsection'].includes(sel.type)) return sel.id;
+    return structEntities.some(e => e.id === 'menu-main') ? 'menu-main' : null;
+  }
+
+  async function createStructEntity(type) {
+    const parentId = suggestParentFor(type);
+    const defaultName = 'Новый: ' + (TYPE_LABELS[type] || type);
+    setChatUiStatus('Создание сущности…');
+    try {
+      const data = await mainApi('/workspace/structure/entities', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: defaultName,
+          type,
+          parentId,
+          autoCreatePage: type === 'section' || type === 'subsection',
+        }),
+      });
+      structEntities = data?.structure?.entities || structEntities;
+      structValidation = data?.validation || structValidation;
+      selectedStructId = data?.entity?.id || selectedStructId;
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      const pageNote = data?.createdPage ? ` (создана страница ${data.createdPage.id})` : '';
+      setChatUiStatus(`Создана сущность ${data.entity.id}${pageNote}`, 'good');
+      void loadRegistry();
+    } catch (error) {
+      setChatUiStatus('Ошибка создания: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function ensurePageFor(entityId) {
+    setChatUiStatus('Создание страницы для конечной ветви…');
+    try {
+      const data = await mainApi(`/workspace/structure/entities/${encodeURIComponent(entityId)}/ensure-page`, { method: 'POST' });
+      structEntities = data?.structure?.entities || structEntities;
+      structValidation = data?.validation || structValidation;
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      setChatUiStatus(`Страница ${data.page?.id || ''} привязана к ${entityId}`, 'good');
+      void loadRegistry();
+    } catch (error) {
+      setChatUiStatus('Ошибка создания страницы: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function saveSelectedEntity() {
+    const entity = structEntities.find(e => e.id === selectedStructId);
+    if (!entity) return;
+    const val = (id) => document.getElementById(id)?.value ?? '';
+    const chk = (id) => Boolean(document.getElementById(id)?.checked);
+    const itemsRaw = val('si-items');
+    const items = itemsRaw.split('\n').map(s => s.trim()).filter(Boolean);
+    const patch = {
+      expectedVersion: entity.version || 1,
+      name: val('si-name').trim() || entity.name,
+      type: val('si-type'),
+      parentId: val('si-parent') || null,
+      visible: chk('si-visible'),
+      targetId: val('si-target') || '',
+      action: val('si-action').trim(),
+      layout: val('si-layout'),
+      blockKind: val('si-block-kind'),
+      displayMode: val('si-display-mode'),
+      updateMode: val('si-update-mode'),
+      blockRole: val('si-block-role'),
+      buttonLabel: val('si-button-label'),
+      url: val('si-url').trim(),
+      description: val('si-description'),
+      content: val('si-content'),
+      items,
+    };
+    setChatUiStatus('Сохранение узла…');
+    try {
+      const data = await mainApi(`/entities/${encodeURIComponent(entity.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      structEntities = data?.structure?.entities || structEntities;
+      structRelations = data?.structure?.relations || structRelations;
+      structValidation = data?.validation || structValidation;
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      const ver = data?.entity?.version || 1;
+      setChatUiStatus(data?.warning || `Сохранено: ${entity.id} (v${ver})`, 'good');
+      void loadRegistry();
+    } catch (error) {
+      setChatUiStatus('Ошибка сохранения: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function moveSelectedSibling(delta) {
+    const entity = structEntities.find(e => e.id === selectedStructId);
+    if (!entity) return;
+    const siblings = structEntities
+      .filter(e => e.parentId === entity.parentId)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const idx = siblings.findIndex(e => e.id === entity.id);
+    if (idx === -1) return;
+    const nextPos = Math.max(0, Math.min(siblings.length - 1, idx + delta));
+    if (nextPos === idx) return;
+    try {
+      const data = await mainApi(`/workspace/structure/entities/${encodeURIComponent(entity.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ position: nextPos }),
+      });
+      structEntities = data?.structure?.entities || structEntities;
+      structValidation = data?.validation || structValidation;
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      setChatUiStatus(`Порядок обновлён: ${entity.id}`, 'good');
+    } catch (error) {
+      setChatUiStatus('Ошибка перемещения: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function handleDeleteClick(mode) {
+    const entity = structEntities.find(e => e.id === selectedStructId);
+    if (!entity) return;
+    const btn = document.getElementById(mode === 'cascade' ? 'si-del-cascade' : 'si-del-reparent');
+    if (!pendingStructDelete || pendingStructDelete.id !== entity.id || pendingStructDelete.mode !== mode) {
+      clearPendingStructDelete();
+      if (btn) btn.textContent = mode === 'cascade' ? 'Точно удалить со всеми?' : 'Точно удалить узел?';
+      pendingStructDelete = {
+        id: entity.id,
+        mode,
+        timer: setTimeout(clearPendingStructDelete, 4500),
+      };
+      return;
+    }
+    clearPendingStructDelete();
+    try {
+      const data = await mainApi(`/workspace/structure/entities/${encodeURIComponent(entity.id)}?mode=${mode}`, { method: 'DELETE' });
+      structEntities = data?.structure?.entities || [];
+      structValidation = data?.validation || null;
+      selectedStructId = null;
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      const cleared = Array.isArray(data?.clearedReferenceIds) && data.clearedReferenceIds.length > 0
+        ? `, очищено ссылок: ${data.clearedReferenceIds.length}`
+        : '';
+      setChatUiStatus(`Удалено узлов: ${(data?.deletedIds || []).length}${cleared}`, 'good');
+      void loadRegistry();
+    } catch (error) {
+      setChatUiStatus('Ошибка удаления: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  document.querySelectorAll('[data-struct-add]').forEach(btn => {
+    btn.addEventListener('click', () => void createStructEntity(btn.dataset.structAdd));
+  });
+  document.getElementById('si-save')?.addEventListener('click', () => void saveSelectedEntity());
+  document.getElementById('si-detach')?.addEventListener('click', () => void detachSelectedEntity());
+  document.getElementById('si-rel-add')?.addEventListener('click', () => void addEntityRelation());
+  document.getElementById('si-move-up')?.addEventListener('click', () => void moveSelectedSibling(-1));
+  document.getElementById('si-move-down')?.addEventListener('click', () => void moveSelectedSibling(1));
+  document.getElementById('si-ensure-page')?.addEventListener('click', () => {
+    if (selectedStructId) void ensurePageFor(selectedStructId);
+  });
+  document.getElementById('si-del-reparent')?.addEventListener('click', () => void handleDeleteClick('reparent'));
+  document.getElementById('si-del-cascade')?.addEventListener('click', () => void handleDeleteClick('cascade'));
+  document.getElementById('si-type')?.addEventListener('change', (e) => {
+    const t = e.target.value;
+    const lf = document.getElementById('si-link-fields');
+    const sf = document.getElementById('si-section-fields');
+    const bf = document.getElementById('si-block-fields');
+    if (lf) lf.hidden = !['menu_item', 'section', 'subsection'].includes(t);
+    if (sf) sf.hidden = t !== 'page_section';
+    if (bf) bf.hidden = t !== 'block';
+  });
+  document.getElementById('si-copy-id')?.addEventListener('click', async () => {
+    const idText = document.getElementById('si-id')?.textContent || '';
+    if (!idText) return;
+    try {
+      await navigator.clipboard.writeText(idText);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = idText;
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setChatUiStatus(`ID скопирован: ${idText}`, 'good');
+  });
+  document.getElementById('struct-reset-btn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('struct-reset-btn');
+    if (!pendingStructReset) {
+      pendingStructReset = true;
+      if (btn) btn.textContent = 'Подтвердить сброс?';
+      clearTimeout(pendingStructResetTimer);
+      pendingStructResetTimer = setTimeout(() => {
+        pendingStructReset = false;
+        if (btn) btn.textContent = 'Сбросить структуру';
+      }, 4500);
+      return;
+    }
+    pendingStructReset = false;
+    clearTimeout(pendingStructResetTimer);
+    if (btn) btn.textContent = 'Сбросить структуру';
+    try {
+      const data = await mainApi('/workspace/structure/reset', { method: 'POST' });
+      structEntities = data?.structure?.entities || [];
+      structValidation = data?.validation || null;
+      selectedStructId = null;
+      renderStructValidation();
+      renderStructTree();
+      renderStructInspector();
+      broadcastChatUpdate();
+      setChatUiStatus('Структура сброшена к базовой схеме', 'good');
+      void loadRegistry();
+    } catch (error) {
+      setChatUiStatus('Ошибка сброса: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  });
+
+  // ---- Entity Registry (§14) ----
+  let selectedRegistryId = null;
+
+  async function loadRegistry() {
+    const tbody = document.getElementById('reg-table-body');
+    const statsRow = document.getElementById('reg-stats-row');
+    const siteBadge = document.getElementById('reg-site-badge');
+    if (!tbody) return;
+    const q = document.getElementById('reg-search')?.value?.trim() || '';
+    const t = document.getElementById('reg-type-filter')?.value || '';
+    const st = document.getElementById('reg-status-filter')?.value || '';
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (t) params.set('type', t);
+    if (st) params.set('status', st);
+    try {
+      const [data, catData] = await Promise.all([
+        mainApi('/workspace/registry' + (params.toString() ? '?' + params.toString() : '')),
+        mainApi('/blocks/catalog').catch(() => null),
+      ]);
+      const catEl = document.getElementById('reg-catalog-chips');
+      if (catEl && Array.isArray(catData?.entries)) {
+        catEl.replaceChildren();
+        for (const entry of catData.entries) {
+          catEl.append(makeEl('span', {
+            className: 'reg-stat-chip',
+            textContent: `${entry.type} (${entry.defaultDisplayMode}/${entry.defaultUpdateMode})`,
+            title: entry.description || entry.label,
+          }));
+        }
+      }
+      if (siteBadge) siteBadge.textContent = data.siteId || 'chat-main';
+      if (statsRow && data.stats) {
+        statsRow.replaceChildren(
+          makeEl('span', { className: 'reg-stat-chip', textContent: `Всего записей: ${data.stats.total}` }),
+          makeEl('span', { className: 'reg-stat-chip', textContent: `Активные: ${data.stats.active}` }),
+          makeEl('span', { className: 'reg-stat-chip', textContent: `Скрытые: ${data.stats.hidden}` }),
+          makeEl('span', { className: 'reg-stat-chip', textContent: `Сайтов в верхнем реестре: ${data.stats.sitesCount}` }),
+        );
+      }
+      tbody.replaceChildren();
+      const records = data.records || [];
+      if (records.length === 0) {
+        const tr = makeEl('tr');
+        const td = makeEl('td', { textContent: 'Записей по текущему фильтру не найдено.' });
+        td.colSpan = 8;
+        tr.append(td);
+        tbody.append(tr);
+        return;
+      }
+      for (const rec of records) {
+        const tr = makeEl('tr');
+        tr.append(
+          makeEl('td', {}, [makeEl('code', { className: 'struct-id-badge', textContent: rec.id })]),
+          makeEl('td', {}, [makeEl('span', { className: `struct-type-tag t-${rec.type}`, textContent: TYPE_LABELS[rec.type] || rec.type })]),
+          makeEl('td', { textContent: rec.name }),
+          makeEl('td', { textContent: rec.parentId || '— корень —' }),
+          makeEl('td', {}, [makeEl('span', { className: `reg-status-pill s-${rec.status}`, textContent: STATUS_LABELS[rec.status] || rec.status })]),
+          makeEl('td', {}, [makeEl('span', { className: 'reg-version-pill', textContent: 'v' + rec.version })]),
+          makeEl('td', { textContent: rec.updatedAt ? new Date(rec.updatedAt).toLocaleString('ru-RU', { hour12: false }) : '—' }),
+        );
+        const actTd = makeEl('td');
+        const inspectBtn = makeEl('button', { type: 'button', className: 'quiet-button', textContent: 'API / Связи' });
+        inspectBtn.addEventListener('click', () => {
+          selectedRegistryId = rec.id;
+          void runRegistryAction(rec.id, 'get');
+        });
+        actTd.append(inspectBtn);
+        tr.append(actTd);
+        tbody.append(tr);
+      }
+    } catch (error) {
+      setChatUiStatus('Ошибка загрузки реестра: ' + (error.message || 'неизвестно'), 'bad');
+    }
+  }
+
+  async function runRegistryAction(entityId, action) {
+    const card = document.getElementById('reg-detail-card');
+    const title = document.getElementById('reg-detail-title');
+    const out = document.getElementById('reg-detail-output');
+    if (!card || !out) return;
+    card.hidden = false;
+    if (title) title.textContent = `entityId="${entityId}" · action="${action}"`;
+    out.textContent = 'Выполнение запроса через Entity Registry…';
+    try {
+      const result = await mainApi('/workspace/entities/action', {
+        method: 'POST',
+        body: JSON.stringify({ entityId, action }),
+      });
+      out.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      out.textContent = 'Ошибка: ' + (error.message || 'неизвестно');
+    }
+  }
+
+  document.getElementById('reg-refresh-btn')?.addEventListener('click', () => void loadRegistry());
+  document.getElementById('reg-search')?.addEventListener('input', () => void loadRegistry());
+  document.getElementById('reg-type-filter')?.addEventListener('change', () => void loadRegistry());
+  document.getElementById('reg-status-filter')?.addEventListener('change', () => void loadRegistry());
+  document.getElementById('reg-action-canonical')?.addEventListener('click', async () => {
+    if (!selectedRegistryId) return;
+    const card = document.getElementById('reg-detail-card');
+    const title = document.getElementById('reg-detail-title');
+    const out = document.getElementById('reg-detail-output');
+    if (!card || !out) return;
+    card.hidden = false;
+    if (title) title.textContent = `GET /api/entities/${selectedRegistryId}`;
+    try {
+      const bundle = await mainApi(`/entities/${encodeURIComponent(selectedRegistryId)}`);
+      out.textContent = JSON.stringify(bundle, null, 2);
+    } catch (error) {
+      out.textContent = 'Ошибка: ' + (error.message || 'неизвестно');
+    }
+  });
+  document.getElementById('reg-action-get')?.addEventListener('click', () => { if (selectedRegistryId) void runRegistryAction(selectedRegistryId, 'get'); });
+  document.getElementById('reg-action-relations')?.addEventListener('click', () => { if (selectedRegistryId) void runRegistryAction(selectedRegistryId, 'relations'); });
+  document.getElementById('reg-action-content')?.addEventListener('click', () => { if (selectedRegistryId) void runRegistryAction(selectedRegistryId, 'content'); });
+  document.getElementById('reg-open-in-constructor')?.addEventListener('click', () => {
+    if (!selectedRegistryId) return;
+    selectedStructId = selectedRegistryId;
+    switchChatSubtab('structure');
+  });
 
   function updateChatUiPreview() {
     const lw = chatUiDraft.leftWidth;
@@ -500,7 +1282,6 @@
         menuVisibility: { ...CHAT_UI_DEFAULTS.menuVisibility, ...(incoming?.menuVisibility || {}) },
       };
       writeChatUiControls();
-      setChatUiStatus('');
     } catch (error) {
       setChatUiStatus('Не удалось загрузить настройки /chat: ' + (error.message || 'ошибка'), 'bad');
     }
@@ -518,7 +1299,7 @@
         chatUiDraft = data.config.chatUi;
         writeChatUiControls();
       }
-      if (chatBc) chatBc.postMessage({ type: 'chat-ui-updated' });
+      broadcastChatUpdate();
       setChatUiStatus('Сохранено и применено к рабочей области /chat', 'good');
       status('Настройки /chat сохранены в Main', 'good');
     } catch (error) {
@@ -540,7 +1321,7 @@
     writeChatUiControls();
     setChatUiStatus('Ширина панелей скопирована из OneCore Studio (' + chatUiDraft.leftWidth + ' / ' + chatUiDraft.rightWidth + ' px)');
   });
-  viewChatUi?.querySelectorAll('input, select').forEach(el => {
+  paneAppearance?.querySelectorAll('input, select').forEach(el => {
     el.addEventListener('input', readChatUiControls);
     el.addEventListener('change', readChatUiControls);
   });

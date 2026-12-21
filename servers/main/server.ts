@@ -63,6 +63,16 @@ import {
   type ChatTurnMessage,
   type ProviderId,
 } from './workspace.js';
+import {
+  WorkspaceStructureStore,
+  ENTITY_TYPES,
+  type BlockDisplayMode,
+  type BlockRole,
+  type BlockUpdateMode,
+  type RelationKind,
+  type StructureEntityType,
+} from './structure-store.js';
+import type { EntityStatus } from './entity-registry.js';
 import { signProjectScope } from '../shared/project-scope.js';
 import type { ModuleService } from './topology.js';
 
@@ -486,6 +496,10 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     ? join(dirname(resolve(options.projectPlatformStoragePath)), 'workspace.json')
     : resolve(process.env.MAIN_WORKSPACE_STORAGE_PATH ?? '.onecoreai/main/workspace.json');
   const workspaceStore = new WorkspaceConfigStore(workspaceStoragePath);
+  const structureStoragePath = options.projectPlatformStoragePath !== undefined
+    ? join(dirname(resolve(options.projectPlatformStoragePath)), 'chat-builder.json')
+    : resolve(process.env.MAIN_STRUCTURE_STORAGE_PATH ?? '.onecoreai/main/chat-builder.json');
+  const structureStore = new WorkspaceStructureStore(structureStoragePath);
   const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins, options.builderPort);
   try { projectPlatform.initialize(); }
   catch (error) { projectPlatform.close(); throw error; }
@@ -1359,6 +1373,336 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         });
       } catch (error) {
         sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid workspace config'));
+      }
+      return;
+    }
+    // §7 & §8 Extensible Block Catalog
+    if (request.method === 'GET' && path === '/api/blocks/catalog') {
+      sendJson(response, 200, structureStore.getCatalog());
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/blocks/catalog') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const entry = structureStore.registerBlockType({
+          type: typeof rec.type === 'string' ? rec.type : '',
+          label: typeof rec.label === 'string' ? rec.label : '',
+          ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+          ...(typeof rec.defaultDisplayMode === 'string' ? { defaultDisplayMode: rec.defaultDisplayMode as BlockDisplayMode } : {}),
+          ...(typeof rec.defaultUpdateMode === 'string' ? { defaultUpdateMode: rec.defaultUpdateMode as BlockUpdateMode } : {}),
+          ...(typeof rec.supportsNesting === 'boolean' ? { supportsNesting: rec.supportsNesting } : {}),
+          ...(Array.isArray(rec.allowedRoles) ? { allowedRoles: rec.allowedRoles as BlockRole[] } : {}),
+        });
+        sendJson(response, 201, { entry, catalog: structureStore.getCatalog() });
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid block type'));
+      }
+      return;
+    }
+    // §7 Explicit ID-based Relation Manager
+    if (request.method === 'GET' && path === '/api/relations') {
+      sendJson(response, 200, { siteId: structureStore.siteId, relations: structureStore.listRelations() });
+      return;
+    }
+    // §11 Canonical ID-first Entity API
+    const entityDetachMatch = request.method === 'POST'
+      ? /^\/api\/entities\/([^/]+)\/detach$/.exec(path)
+      : null;
+    if (entityDetachMatch !== null) {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const entityId = decodeURIComponent(entityDetachMatch[1]!);
+        sendJson(response, 200, structureStore.detachEntity(entityId));
+      } catch (error) {
+        sendFailure(response, 'unknown', notFoundError(error instanceof Error ? error.message : path), 404);
+      }
+      return;
+    }
+    const entityRelDeleteMatch = request.method === 'DELETE'
+      ? /^\/api\/entities\/([^/]+)\/relations\/([^/]+)$/.exec(path)
+      : null;
+    if (entityRelDeleteMatch !== null) {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      const entityId = decodeURIComponent(entityRelDeleteMatch[1]!);
+      const relId = decodeURIComponent(entityRelDeleteMatch[2]!);
+      const removed = structureStore.removeRelation(relId);
+      sendJson(response, removed ? 200 : 404, {
+        ok: removed,
+        relationId: relId,
+        relations: structureStore.listRelations(entityId),
+      });
+      return;
+    }
+    const entityRelMatch = /^\/api\/entities\/([^/]+)\/relations$/.exec(path);
+    if (entityRelMatch !== null) {
+      const entityId = decodeURIComponent(entityRelMatch[1]!);
+      if (request.method === 'GET') {
+        const bundle = structureStore.getEntityBundle(entityId);
+        if (!bundle) {
+          sendFailure(response, 'unknown', notFoundError(`Entity "${entityId}" not found`), 404);
+          return;
+        }
+        sendJson(response, 200, {
+          siteId: structureStore.siteId,
+          entityId,
+          structuralRelations: bundle.structuralRelations,
+          explicitRelations: bundle.explicitRelations,
+        });
+        return;
+      }
+      if (request.method === 'POST') {
+        if (!projectPlatform.isTrustedBrowserRequest(request)) {
+          await readJsonBody(request).catch(() => undefined);
+          sendJson(response, 403, { error: 'Origin check failed' });
+          return;
+        }
+        try {
+          const body = await readJsonBody(request);
+          if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+            throw new TypeError('Request body must be an object');
+          }
+          const rec = body as Record<string, unknown>;
+          const relation = structureStore.addRelation({
+            sourceId: entityId,
+            targetId: typeof rec.targetId === 'string' ? rec.targetId : '',
+            kind: (typeof rec.kind === 'string' ? rec.kind : 'linked-to') as RelationKind,
+            ...(typeof rec.label === 'string' ? { label: rec.label } : {}),
+          });
+          sendJson(response, 201, { relation, relations: structureStore.listRelations(entityId) });
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : 'Failed to create relation';
+          sendFailure(response, 'unknown', invalidRequestError(msg), msg.includes('not found') ? 404 : 400);
+        }
+        return;
+      }
+    }
+    const canonicalEntityMatch = /^\/api\/entities\/([^/]+)$/.exec(path);
+    if (canonicalEntityMatch !== null && (request.method === 'GET' || request.method === 'PATCH')) {
+      const entityId = decodeURIComponent(canonicalEntityMatch[1]!);
+      if (request.method === 'GET') {
+        const bundle = structureStore.getEntityBundle(entityId);
+        if (!bundle) {
+          sendFailure(response, 'unknown', notFoundError(`Entity "${entityId}" not found`), 404);
+          return;
+        }
+        sendJson(response, 200, bundle);
+        return;
+      }
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        sendJson(response, 200, structureStore.updateEntity(entityId, body as Record<string, unknown>));
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Failed to update entity';
+        const status = msg.startsWith('VERSION_CONFLICT') ? 409 : (msg.includes('not found') ? 404 : 400);
+        sendFailure(response, 'unknown', invalidRequestError(msg), status);
+      }
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/workspace/sites') {
+      sendJson(response, 200, { sites: structureStore.getSites() });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/workspace/registry') {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const typeParam = url.searchParams.get('type');
+      const statusParam = url.searchParams.get('status');
+      const query = url.searchParams.get('q') ?? undefined;
+      const filter: { type?: StructureEntityType; status?: EntityStatus; query?: string } = {};
+      if (typeParam && ENTITY_TYPES.has(typeParam as StructureEntityType)) filter.type = typeParam as StructureEntityType;
+      if (statusParam === 'active' || statusParam === 'hidden' || statusParam === 'archived') filter.status = statusParam;
+      if (query !== undefined && query.trim().length > 0) filter.query = query.trim();
+      sendJson(response, 200, structureStore.getRegistry(filter));
+      return;
+    }
+    const registryRelationsMatch = request.method === 'GET'
+      ? /^\/api\/workspace\/registry\/([^/]+)\/relations$/.exec(path)
+      : null;
+    if (registryRelationsMatch !== null) {
+      const entityId = decodeURIComponent(registryRelationsMatch[1]!);
+      const relations = structureStore.getEntityRelations(entityId);
+      if (!relations) {
+        sendFailure(response, 'unknown', notFoundError(`Entity "${entityId}" not found in registry`), 404);
+        return;
+      }
+      sendJson(response, 200, { siteId: structureStore.siteId, relations });
+      return;
+    }
+    const registryItemMatch = request.method === 'GET'
+      ? /^\/api\/workspace\/registry\/([^/]+)$/.exec(path)
+      : null;
+    if (registryItemMatch !== null) {
+      const entityId = decodeURIComponent(registryItemMatch[1]!);
+      const entry = structureStore.getRegistryRecord(entityId);
+      if (!entry) {
+        sendFailure(response, 'unknown', notFoundError(`Entity "${entityId}" not found in registry`), 404);
+        return;
+      }
+      sendJson(response, 200, { siteId: structureStore.siteId, ...entry });
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/workspace/entities/action') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const entityId = typeof rec.entityId === 'string' ? rec.entityId.trim() : '';
+        const action = typeof rec.action === 'string' ? rec.action.trim() : '';
+        if (!entityId || !action) {
+          throw new TypeError('entityId and action are required');
+        }
+        const payload = typeof rec.payload === 'object' && rec.payload !== null && !Array.isArray(rec.payload)
+          ? (rec.payload as Record<string, unknown>)
+          : undefined;
+        sendJson(response, 200, structureStore.dispatchEntityAction(entityId, action, payload));
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Entity action failed';
+        sendFailure(response, 'unknown', invalidRequestError(msg), msg.includes('not found') ? 404 : 400);
+      }
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/workspace/structure') {
+      sendJson(response, 200, structureStore.get());
+      return;
+    }
+    if (request.method === 'PUT' && path === '/api/workspace/structure') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        sendJson(response, 200, structureStore.saveSnapshot(body));
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid structure snapshot'));
+      }
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/workspace/structure/reset') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      sendJson(response, 200, structureStore.reset());
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/workspace/structure/entities') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new TypeError('Request body must be an object');
+        }
+        const rec = body as Record<string, unknown>;
+        const result = structureStore.createEntity({
+          ...(typeof rec.id === 'string' ? { id: rec.id } : {}),
+          name: typeof rec.name === 'string' ? rec.name : 'Новый элемент',
+          type: rec.type as StructureEntityType,
+          parentId: typeof rec.parentId === 'string' || rec.parentId === null ? rec.parentId : null,
+          ...(typeof rec.position === 'number' ? { position: rec.position } : {}),
+          ...(typeof rec.visible === 'boolean' ? { visible: rec.visible } : {}),
+          ...(typeof rec.targetId === 'string' ? { targetId: rec.targetId } : {}),
+          ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
+          ...(typeof rec.icon === 'string' ? { icon: rec.icon } : {}),
+          ...(typeof rec.layout === 'string' ? { layout: rec.layout as never } : {}),
+          ...(typeof rec.blockKind === 'string' ? { blockKind: rec.blockKind } : {}),
+          ...(typeof rec.displayMode === 'string' ? { displayMode: rec.displayMode as BlockDisplayMode } : {}),
+          ...(typeof rec.updateMode === 'string' ? { updateMode: rec.updateMode as BlockUpdateMode } : {}),
+          ...(typeof rec.blockRole === 'string' ? { blockRole: rec.blockRole as BlockRole } : {}),
+          ...(typeof rec.content === 'string' ? { content: rec.content } : {}),
+          ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+          ...(typeof rec.url === 'string' ? { url: rec.url } : {}),
+          ...(typeof rec.buttonLabel === 'string' ? { buttonLabel: rec.buttonLabel } : {}),
+          ...(Array.isArray(rec.items) ? { items: rec.items as string[] } : {}),
+          ...(typeof rec.autoCreatePage === 'boolean' ? { autoCreatePage: rec.autoCreatePage } : {}),
+        });
+        sendJson(response, 201, result);
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Failed to create entity'));
+      }
+      return;
+    }
+    const ensurePageMatch = request.method === 'POST'
+      ? /^\/api\/workspace\/structure\/entities\/([^/]+)\/ensure-page$/.exec(path)
+      : null;
+    if (ensurePageMatch !== null) {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const entityId = decodeURIComponent(ensurePageMatch[1]!);
+        sendJson(response, 200, structureStore.ensurePageForNode(entityId));
+      } catch (error) {
+        sendFailure(response, 'unknown', notFoundError(error instanceof Error ? error.message : path), 404);
+      }
+      return;
+    }
+    const structEntityMatch = /^\/api\/workspace\/structure\/entities\/([^/]+)$/.exec(path);
+    if (structEntityMatch !== null && (request.method === 'PATCH' || request.method === 'DELETE')) {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      const entityId = decodeURIComponent(structEntityMatch[1]!);
+      if (request.method === 'PATCH') {
+        try {
+          const body = await readJsonBody(request);
+          if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+            throw new TypeError('Request body must be an object');
+          }
+          sendJson(response, 200, structureStore.updateEntity(entityId, body as Record<string, unknown>));
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : 'Failed to update entity';
+          sendFailure(response, 'unknown', invalidRequestError(msg), msg.includes('not found') ? 404 : 400);
+        }
+        return;
+      }
+      try {
+        const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+        const modeParam = url.searchParams.get('mode');
+        const mode = modeParam === 'cascade' ? 'cascade' : 'reparent';
+        sendJson(response, 200, structureStore.deleteEntity(entityId, mode));
+      } catch (error) {
+        sendFailure(response, 'unknown', notFoundError(error instanceof Error ? error.message : path), 404);
       }
       return;
     }
