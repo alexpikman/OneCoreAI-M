@@ -15,10 +15,11 @@ test('Preview Proxy defaults to 3130 and gives PREVIEW_PORT precedence over PORT
   assert.equal(DEFAULT_PREVIEW_PORT, 3130);
   assert.deepEqual(resolvePreviewPort({}), { port: 3130, explicitPreviewPort: false });
   assert.deepEqual(resolvePreviewPort({ PREVIEW_PORT: '', PORT: '' }), { port: 3130, explicitPreviewPort: false });
-  assert.deepEqual(resolvePreviewPort({ PORT: '3000' }), { port: 3000, explicitPreviewPort: false });
+  assert.deepEqual(resolvePreviewPort({ PORT: '3000' }), { port: 3130, explicitPreviewPort: false });
   assert.deepEqual(resolvePreviewPort({ PREVIEW_PORT: '3130', PORT: '3000' }), { port: 3130, explicitPreviewPort: true });
   assert.deepEqual(resolvePreviewPort({ PREVIEW_PORT: '3199', PORT: '3000' }), { port: 3199, explicitPreviewPort: true });
   assert.throws(() => resolvePreviewPort({ PREVIEW_PORT: 'abc', PORT: '3000' }), /Invalid PREVIEW_PORT/);
+  assert.throws(() => resolvePreviewPort({ PREVIEW_PORT: '3000' }), /cannot use port 3000/);
 });
 
 test('Preview Proxy defaults to 127.0.0.1', async () => {
