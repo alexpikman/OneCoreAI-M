@@ -16,6 +16,10 @@ import type {
   SyncApiRequest,
   SyncApiResponse,
 } from '../contracts/types.js';
+import { CircuitBreaker, runWithBoundary } from '../isolation/error-boundary.js';
+import type { CircuitBreakerOptions } from '../isolation/error-boundary.js';
+import type { HealthAggregator } from '../observability/health-aggregator.js';
+import type { PolicyGate } from '../policy/contract.js';
 import type {
   SyncApiContext,
   SyncApiHandler,
@@ -31,17 +35,24 @@ export class SyncApiRegistrationError extends Error {
   }
 }
 
-class SyncApiTimeoutError extends Error {
-  readonly code = 'TIMEOUT';
-
-  constructor(timeoutMs: number) {
-    super(`Sync API handler timed out after ${timeoutMs}ms`);
-    this.name = 'SyncApiTimeoutError';
-  }
+export interface SyncApiOptions {
+  policyGate?: PolicyGate;
+  healthAggregator?: HealthAggregator;
+  breakerOptions?: CircuitBreakerOptions;
 }
 
 export class SyncApi {
   private readonly handlers = new Map<string, Map<string, SyncApiRegistration>>();
+  private readonly breakers = new Map<string, CircuitBreaker>();
+  private readonly policyGate: PolicyGate | undefined;
+  private readonly healthAggregator: HealthAggregator | undefined;
+  private readonly breakerOptions: CircuitBreakerOptions | undefined;
+
+  constructor(options: SyncApiOptions = {}) {
+    this.policyGate = options.policyGate;
+    this.healthAggregator = options.healthAggregator;
+    this.breakerOptions = options.breakerOptions;
+  }
 
   register<TPayload, TResult>(
     handler: SyncApiHandler<TPayload, TResult>,
@@ -75,6 +86,12 @@ export class SyncApi {
       ) => unknown | Promise<unknown>,
     };
     actions.set(handler.action, registration);
+    if (this.breakerOptions !== undefined) {
+      this.breakers.set(
+        `${handler.contractName}#${handler.action}`,
+        new CircuitBreaker(this.breakerOptions),
+      );
+    }
   }
 
   async execute(request: unknown): Promise<SyncApiResponse> {
@@ -93,6 +110,30 @@ export class SyncApi {
     }
 
     const validRequest: SyncApiRequest = request;
+    const target = `${validRequest.contractName}#${validRequest.action}`;
+
+    if (this.policyGate !== undefined) {
+      const correlationId = typeof validRequest.trace?.correlationId === 'string'
+        ? validRequest.trace.correlationId
+        : undefined;
+      const decision = await this.policyGate.check({
+        principal: { id: validRequest.callerId ?? 'anonymous', kind: 'caller' },
+        action: validRequest.action,
+        resource: validRequest.contractName,
+        ...(correlationId !== undefined ? { correlationId } : {}),
+      });
+      if (!decision.allowed) {
+        return this.failure(
+          validRequest.requestId,
+          createContractError('FORBIDDEN', decision.reason, {
+            retryable: false,
+            target,
+            details: { requestId: validRequest.requestId },
+          }),
+        );
+      }
+    }
+
     const actions = this.handlers.get(validRequest.contractName);
     if (actions === undefined) {
       return this.failure(
@@ -114,7 +155,7 @@ export class SyncApi {
         validRequest.requestId,
         createContractError(
           'NOT_FOUND',
-          `Unknown Sync API action: ${validRequest.contractName}#${validRequest.action}`,
+          `Unknown Sync API action: ${target}`,
           {
             target: validRequest.contractName,
             details: {
@@ -156,32 +197,47 @@ export class SyncApi {
       ...(validRequest.trace !== undefined ? { trace: validRequest.trace } : {}),
     };
 
-    try {
-      const invocation = Promise.resolve().then(() =>
-        registration.handle(validRequest.payload, context),
-      );
-      const data = validRequest.timeoutMs === undefined
-        ? await invocation
-        : await this.runWithTimeout(invocation, validRequest.timeoutMs);
+    const breaker = this.breakers.get(target);
+    const result = await runWithBoundary(
+      () => registration.handle(validRequest.payload, context),
+      {
+        target,
+        ...(validRequest.timeoutMs !== undefined ? { timeoutMs: validRequest.timeoutMs } : {}),
+        ...(breaker !== undefined ? { breaker } : {}),
+      },
+    );
 
+    const correlationId = typeof validRequest.trace?.correlationId === 'string'
+      ? validRequest.trace.correlationId
+      : undefined;
+    this.healthAggregator?.recordCall(
+      validRequest.contractName,
+      result.latencyMs,
+      result.ok,
+      target,
+      correlationId,
+    );
+
+    if (result.ok) {
       const response: SyncApiResponse = {
         requestId: validRequest.requestId,
         ok: true,
-        data,
+        data: result.value,
       };
       assertSyncApiResponse(response);
       return response;
-    } catch (error) {
-      const normalized = normalizeContractError(error, {
-        target: `${validRequest.contractName}#${validRequest.action}`,
-        details: {
-          requestId: validRequest.requestId,
-          contractName: validRequest.contractName,
-          action: validRequest.action,
-        },
-      });
-      return this.failure(validRequest.requestId, normalized);
     }
+
+    const normalized = normalizeContractError(result.error, {
+      target,
+      details: {
+        requestId: validRequest.requestId,
+        contractName: validRequest.contractName,
+        action: validRequest.action,
+        ...(result.error.code === 'TIMEOUT' ? { sourceErrorName: 'SyncApiTimeoutError' } : {}),
+      },
+    });
+    return this.failure(validRequest.requestId, normalized);
   }
 
   private failure(requestId: string, error: ContractError): SyncApiFailure {
@@ -192,20 +248,6 @@ export class SyncApi {
     };
     assertSyncApiResponse(response);
     return response;
-  }
-
-  private async runWithTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        operation,
-        new Promise<T>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new SyncApiTimeoutError(timeoutMs)), timeoutMs);
-        }),
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
   }
 }
 

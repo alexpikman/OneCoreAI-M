@@ -1,4 +1,8 @@
+import type { CapabilityRegistry } from '../capabilities/capability-registry.js';
 import { DependencyError } from '../errors.js';
+import type { EventBus } from '../event-bus/event-bus.js';
+import type { PolicyGate } from '../policy/contract.js';
+import type { ScopedStateStore } from '../storage/isolated-stores.js';
 import type { ModuleManifest } from '../types.js';
 import { satisfiesVersion } from './dependency-order.js';
 
@@ -21,6 +25,11 @@ export interface LifecycleResult {
 export interface LifecycleContext {
   moduleId: string;
   correlationId?: string;
+  config?: Readonly<Record<string, unknown>>;
+  state?: ScopedStateStore;
+  capabilities?: CapabilityRegistry;
+  events?: EventBus;
+  policy?: PolicyGate;
 }
 
 export interface LifecycleAdapter {

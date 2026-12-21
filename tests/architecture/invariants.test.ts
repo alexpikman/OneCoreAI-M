@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  BootstrapHost,
   CapabilityRegistry,
   CapabilityUnavailableError,
   HealthAggregator,
   planModuleLaunch,
-  runWithBoundary,
 } from '../../core/index.js';
+import type { LifecycleAdapter } from '../../core/lifecycle/dependency-plan.js';
 import type { ModuleManifest } from '../../core/types.js';
 
 const FORBIDDEN_DOMAIN_WORDS = /\b(agent|tool|model|project|playbook|memory|voice|god)\b/i;
@@ -57,6 +59,16 @@ async function findRepoRoot(): Promise<string> {
   return resolve(join(current, '..'));
 }
 
+function findCrossModuleImports(ownerModule: string, allModules: string[], source: string): string[] {
+  const hits: string[] = [];
+  for (const other of allModules) {
+    if (other === ownerModule) continue;
+    const pattern = new RegExp(`from\\s+['"][^'"]*/${other}(?:/|['"])`);
+    if (pattern.test(source)) hits.push(other);
+  }
+  return hits;
+}
+
 function makeManifest(overrides: Partial<ModuleManifest> & Pick<ModuleManifest, 'id'>): ModuleManifest {
   return {
     version: '1.0.0',
@@ -71,6 +83,30 @@ function makeManifest(overrides: Partial<ModuleManifest> & Pick<ModuleManifest, 
     permissions: [],
     resources: { memoryMb: 32, worker: false, isolation: 'shared' },
     ...overrides,
+  };
+}
+
+function makeExecutableAdapter(
+  capabilityAddress: string,
+  handler: (payload: unknown) => Promise<unknown> | unknown,
+): LifecycleAdapter {
+  return {
+    init(ctx) {
+      ctx.capabilities?.registerHandler(capabilityAddress, ctx.moduleId, handler, {
+        failureThreshold: 1,
+        resetTimeoutMs: 50,
+      });
+      return { ok: true };
+    },
+    start() {
+      return { ok: true };
+    },
+    stop() {
+      return { ok: true };
+    },
+    health() {
+      return { state: 'healthy', checkedAt: new Date().toISOString() };
+    },
   };
 }
 
@@ -93,7 +129,15 @@ test('CI-1: Core contains zero forbidden domain words', async () => {
   assert.deepEqual(violations, [], `Core must remain domain-agnostic:\n${violations.join('\n')}`);
 });
 
-test('CI-2: Modules do not import other modules directly', async () => {
+test('CI-2: Modules do not import other modules directly (verified against detector rule)', async () => {
+  // Verify the detector itself catches cross-module imports even when modules/ is empty.
+  const fixtureHits = findCrossModuleImports(
+    'mod-alpha',
+    ['mod-alpha', 'mod-beta'],
+    `import { x } from '../mod-beta/index.js';`,
+  );
+  assert.deepEqual(fixtureHits, ['mod-beta']);
+
   const modulesDir = join(await findRepoRoot(), 'modules');
   const entries = await listDirSafe(modulesDir);
   if (entries === null) return;
@@ -109,12 +153,8 @@ test('CI-2: Modules do not import other modules directly', async () => {
   for (const name of moduleNames) {
     for (const file of await collectTsFiles(join(modulesDir, name))) {
       const content = await readFile(file, 'utf8');
-      for (const other of moduleNames) {
-        if (other === name) continue;
-        const pattern = new RegExp(`from\\s+['"][^'"]*/${other}(?:/|['"])`);
-        if (pattern.test(content)) {
-          violations.push(`${file} imports module "${other}" directly`);
-        }
+      for (const hit of findCrossModuleImports(name, moduleNames, content)) {
+        violations.push(`${file} imports module "${hit}" directly`);
       }
     }
   }
@@ -202,39 +242,53 @@ test('CI-5: Disabling a module degrades only its capabilities and leaves platfor
   assert.equal(snap.capabilities.unavailable[0]?.reason, 'disabled by operator');
 });
 
-test('CI-6: Every active capability passes boundary invocation contract check', async () => {
-  const capabilities = new CapabilityRegistry();
-  const providers = new Map<string, () => Promise<string>>();
+test('CI-6: Real integrated path BootstrapHost -> CapabilityRegistry -> ErrorBoundary -> HealthAggregator', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-ci6-'));
+  try {
+    await writeFile(join(dir, 'primary.json'), JSON.stringify(makeManifest({
+      id: 'provider.a',
+      provides: [{ name: 'sample.alpha', version: '1.0.0' }],
+    })));
+    await writeFile(join(dir, 'no-adapter.json'), JSON.stringify(makeManifest({
+      id: 'provider.ghost',
+      provides: [{ name: 'sample.ghost', version: '1.0.0' }],
+    })));
 
-  capabilities.register({ address: 'sample.alpha@1', contract: 'contracts/sample.alpha@1', providerModule: 'mod.a' });
-  providers.set('sample.alpha@1', async () => 'ok-alpha');
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir, autoStart: true, ports: { mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'provider.a': makeExecutableAdapter('sample.alpha@1', payload => ({ echo: payload })) },
+    );
+    await host.run();
 
-  capabilities.register({ address: 'sample.beta@1', contract: 'contracts/sample.beta@1', providerModule: 'mod.b' });
-  providers.set('sample.beta@1', async () => 'ok-beta');
-
-  for (const entry of capabilities.list({ status: 'active' })) {
-    const resolved = capabilities.resolve(entry.address);
-    const handler = providers.get(resolved.address);
-    if (handler === undefined) {
-      throw new Error(`missing handler for ${resolved.address}`);
-    }
-    const result = await runWithBoundary(handler, { target: resolved.address, timeoutMs: 100 });
+    // Executable module is running and invocable through the full boundary contour.
+    const result = await host.invokeCapability('sample.alpha@1', { ping: true }, { correlationId: 'ci6-corr' });
     assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.value, { echo: { ping: true } });
+    assert.equal(host.healthAggregator.getMetrics('provider.a').invocations, 1);
+
+    // Module without an adapter MUST NOT be marked active.
+    assert.equal(host.registry.get('provider.ghost')?.status, 'registered');
+    assert.throws(() => host.capabilities.resolve('sample.ghost@1'), CapabilityUnavailableError);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-test('CI-7: Upgrading a module preserves v1 capability addresses alongside new addresses', () => {
+test('CI-7: Multi-provider failover, v1/v2 coexistence, and JSON Schema parity', async () => {
   const capabilities = new CapabilityRegistry();
+  capabilities.register({ address: 'sample.compute@1', contract: 'contracts/sample.compute@1.0.0', providerModule: 'provider.primary', priority: 10 });
+  capabilities.register({ address: 'sample.compute@1', contract: 'contracts/sample.compute@1.0.0', providerModule: 'provider.backup', priority: 1 });
+  capabilities.registerHandler('sample.compute@1', 'provider.primary', () => new Promise(resolve => setTimeout(resolve, 60)), { failureThreshold: 1, resetTimeoutMs: 500 });
+  capabilities.registerHandler('sample.compute@1', 'provider.backup', () => 'from-backup');
 
-  capabilities.registerFromManifest(makeManifest({
-    id: 'provider.compute',
-    version: '1.0.0',
-    provides: [{ name: 'sample.compute', version: '1.0.0' }],
-  }));
-  assert.equal(capabilities.resolve('sample.compute@1').providerModule, 'provider.compute');
+  // Primary times out -> automatic failover to backup provider for the same address!
+  const failover = await capabilities.invoke('sample.compute@1', null, { timeoutMs: 10 });
+  assert.equal(failover.ok, true);
+  if (failover.ok) assert.equal(failover.value, 'from-backup');
 
+  // Upgrading provider preserves @1 alongside @2 and batch@1.
   capabilities.registerFromManifest(makeManifest({
-    id: 'provider.compute',
+    id: 'provider.primary',
     version: '2.0.0',
     provides: [
       { name: 'sample.compute', version: '1.0.0' },
@@ -242,8 +296,14 @@ test('CI-7: Upgrading a module preserves v1 capability addresses alongside new a
       { name: 'sample.batch', version: '1.0.0' },
     ],
   }));
-
   assert.equal(capabilities.resolve('sample.compute@1').status, 'active');
   assert.equal(capabilities.resolve('sample.compute@2').status, 'active');
   assert.equal(capabilities.resolve('sample.batch@1').status, 'active');
+
+  // JSON Schema matches TS validator for dependencies[].optional.
+  const schemaPath = join(await findRepoRoot(), 'schemas', 'module-manifest.schema.json');
+  const schema = JSON.parse(await readFile(schemaPath, 'utf8')) as {
+    properties: { dependencies: { items: { properties: Record<string, unknown> } } };
+  };
+  assert.deepEqual(schema.properties.dependencies.items.properties.optional, { type: 'boolean' });
 });

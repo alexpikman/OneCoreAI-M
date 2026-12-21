@@ -1,10 +1,36 @@
 import { loadBootstrapConfig } from '../core/bootstrap/config.js';
 import { BootstrapHost } from '../core/bootstrap/host.js';
 import { EventBus } from '../core/event-bus/event-bus.js';
+import type { LifecycleAdapter, LifecycleContext } from '../core/lifecycle/dependency-plan.js';
 import { createBuilderServer } from './builder/server.js';
 import { createMainServer } from './main/server.js';
 import { createRuntimeServer } from './runtime/server.js';
 import { createServiceSyncApi } from './shared/sync-api.js';
+
+function createDiagnosticsAdapter(): LifecycleAdapter {
+  let ctx: LifecycleContext | undefined;
+  return {
+    init(context) {
+      ctx = context;
+      context.capabilities?.registerHandler('system.diagnostics@1', context.moduleId, () => ({
+        service: 'main',
+        module: context.moduleId,
+        status: 'online',
+      }));
+      return { ok: true };
+    },
+    start() {
+      ctx?.state?.set('startedAt', new Date().toISOString());
+      return { ok: true };
+    },
+    stop() {
+      return { ok: true };
+    },
+    health() {
+      return { state: 'healthy', checkedAt: new Date().toISOString() };
+    },
+  };
+}
 
 function resolveMainPort(): number {
   const raw = process.env.PORT ?? process.env.MAIN_SERVER_PORT ?? '3000';
@@ -32,7 +58,9 @@ async function start(): Promise<void> {
     syncApi: createServiceSyncApi('runtime'),
   });
 
-  const host = new BootstrapHost(config);
+  const host = new BootstrapHost(config, {
+    'system.diagnostics': createDiagnosticsAdapter(),
+  });
   await host.run();
 
   const main = await createMainServer({
@@ -43,6 +71,7 @@ async function start(): Promise<void> {
     registry: host.registry,
     capabilities: host.capabilities,
     healthAggregator: host.healthAggregator,
+    policyGate: host.policyGate,
     syncApi: createServiceSyncApi('main'),
     eventBus: new EventBus(),
   });

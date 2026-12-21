@@ -1,6 +1,8 @@
 import { CapabilityRegistry } from '../../core/capabilities/capability-registry.js';
 import type { CapabilityStatus } from '../../core/capabilities/capability-registry.js';
+import { CircuitBreaker, runWithBoundary } from '../../core/isolation/error-boundary.js';
 import { HealthAggregator } from '../../core/observability/health-aggregator.js';
+import type { PolicyGate } from '../../core/policy/contract.js';
 import type { EventBus } from '../../core/event-bus/event-bus.js';
 import type { EventEnvelope, SyncApiRequest, SyncApiResponse } from '../../core/contracts/types.js';
 import { createContractError, normalizeContractError } from '../../core/contracts/errors.js';
@@ -21,6 +23,7 @@ export interface MainServerOptions {
   registry: ModuleRegistry;
   capabilities?: CapabilityRegistry;
   healthAggregator?: HealthAggregator;
+  policyGate?: PolicyGate;
   syncApi?: SyncApi;
   eventBus: EventBus;
   statusTimeoutMs?: number;
@@ -142,55 +145,54 @@ async function dispatchRemoteSync(
   port: number,
   request: SyncApiRequest,
   defaultTimeoutMs: number,
+  breaker: CircuitBreaker,
+  healthAggregator: HealthAggregator,
 ): Promise<SyncApiResponse> {
   const timeoutMs = request.timeoutMs ?? defaultTimeoutMs;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/sync`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw createContractError('INTERNAL_ERROR', `${service} Sync API returned HTTP ${response.status}`, {
-        retryable: response.status >= 500,
-        target: service,
-        details: { requestId: request.requestId, httpStatus: response.status },
+  const correlationId = typeof request.trace?.correlationId === 'string'
+    ? request.trace.correlationId
+    : undefined;
+  const result = await runWithBoundary<SyncApiResponse>(
+    async (signal) => {
+      const response = await fetch(`http://127.0.0.1:${port}/api/sync`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(request),
+        signal,
       });
-    }
-    let body: unknown;
-    try { body = await response.json() as unknown; }
-    catch { throw new TypeError(`${service} returned invalid JSON`); }
-    return safeRemoteResponse(body, request.requestId);
-  } catch (error) {
-    if (controller.signal.aborted || (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))) {
-      return {
-        requestId: request.requestId,
-        ok: false,
-        error: createContractError('TIMEOUT', `${service} Sync API timed out after ${timeoutMs}ms`, {
-          retryable: true, target: service, details: { requestId: request.requestId },
+      if (!response.ok) {
+        throw createContractError('INTERNAL_ERROR', `${service} Sync API returned HTTP ${response.status}`, {
+          retryable: response.status >= 500,
+          target: service,
+          details: { requestId: request.requestId, httpStatus: response.status },
+        });
+      }
+      let body: unknown;
+      try { body = await response.json() as unknown; }
+      catch { throw new TypeError(`${service} returned invalid JSON`); }
+      return safeRemoteResponse(body, request.requestId);
+    },
+    { target: service, timeoutMs, breaker },
+  );
+
+  healthAggregator.recordCall(service, result.latencyMs, result.ok, `${service}/api/sync`, correlationId);
+
+  if (result.ok) return result.value;
+
+  const normalized = normalizeContractError(result.error, {
+    target: service,
+    details: { requestId: request.requestId },
+  });
+  return {
+    requestId: request.requestId,
+    ok: false,
+    error: STANDARD_ERROR_CODES.has(normalized.code) || normalized.code === 'CAPABILITY_UNAVAILABLE'
+      ? normalized
+      : createContractError('INTERNAL_ERROR', normalized.message, {
+          retryable: normalized.retryable, target: service,
+          details: { requestId: request.requestId, remoteCode: normalized.code },
         }),
-      };
-    }
-    const normalized = normalizeContractError(error, {
-      target: service,
-      details: { requestId: request.requestId },
-    });
-    return {
-      requestId: request.requestId,
-      ok: false,
-      error: STANDARD_ERROR_CODES.has(normalized.code)
-        ? normalized
-        : createContractError('INTERNAL_ERROR', normalized.message, {
-            retryable: normalized.retryable, target: service,
-            details: { requestId: request.requestId, remoteCode: normalized.code },
-          }),
-    };
-  } finally {
-    clearTimeout(timer);
-  }
+  };
 }
 
 export async function createMainServer(options: MainServerOptions): Promise<RunningHttpServer> {
@@ -212,6 +214,10 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     return fallback;
   })();
   const healthAggregator = options.healthAggregator ?? new HealthAggregator(capabilities);
+  const contourBreakers: Record<'builder' | 'runtime', CircuitBreaker> = {
+    builder: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
+    runtime: new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 5_000 }),
+  };
 
   let mainPort = options.port;
   const server = await startHttpServer(async (request, response) => {
@@ -288,6 +294,44 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       sendJson(response, 200, { capabilities: entries, count: entries.length });
       return;
     }
+    if (request.method === 'POST' && path === '/api/capabilities/invoke') {
+      let body: unknown;
+      try { body = await readJsonBody(request); }
+      catch (error) {
+        const normalized = invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body');
+        recordError(normalized, 'capability-invoke');
+        sendFailure(response, 'unknown', normalized);
+        return;
+      }
+      const record = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+      const address = typeof record.address === 'string' ? record.address : '';
+      const requestId = requestIdFrom(body);
+      if (address.trim().length === 0) {
+        sendFailure(response, requestId, invalidRequestError('address is required'));
+        return;
+      }
+      const correlationId = typeof record.correlationId === 'string' ? record.correlationId : undefined;
+      const timeoutMs = typeof record.timeoutMs === 'number' && Number.isInteger(record.timeoutMs) && record.timeoutMs > 0
+        ? record.timeoutMs
+        : undefined;
+      const invokeResult = await capabilities.invoke(address, record.payload ?? null, {
+        ...(correlationId !== undefined ? { correlationId } : {}),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        ...(options.policyGate !== undefined && typeof record.callerId === 'string'
+          ? { policyGate: options.policyGate, principal: { id: record.callerId, kind: 'caller' } }
+          : {}),
+        onOutcome: (moduleId, latencyMs, ok, capAddress, corrId) => {
+          healthAggregator.recordCall(moduleId, latencyMs, ok, capAddress, corrId);
+        },
+      });
+      if (!invokeResult.ok) {
+        recordError(invokeResult.error, 'capability-invoke', { address, requestId });
+        sendJson(response, 200, { requestId, ok: false, error: invokeResult.error });
+        return;
+      }
+      sendJson(response, 200, { requestId, ok: true, data: invokeResult.value, latencyMs: invokeResult.latencyMs });
+      return;
+    }
     if (request.method === 'GET' && path === '/api/diagnostics/health') {
       sendJson(response, 200, healthAggregator.snapshot());
       return;
@@ -325,7 +369,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           return;
         }
         const port = target === 'builder' ? options.builderPort : options.runtimePort;
-        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs);
+        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator);
       } else {
         try { result = await syncApi.execute(syncRequest); }
         catch (error) {

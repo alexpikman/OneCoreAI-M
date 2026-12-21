@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  BootstrapHost,
   CapabilityRegistry,
   CapabilityUnavailableError,
   CircuitBreaker,
@@ -14,6 +18,7 @@ import {
   planModuleLaunch,
   runWithBoundary,
 } from '../core/index.js';
+import type { LifecycleAdapter } from '../core/lifecycle/dependency-plan.js';
 import type { ModuleManifest } from '../core/types.js';
 import { createMainServer } from '../servers/main/server.js';
 
@@ -34,7 +39,7 @@ function manifest(overrides: Partial<ModuleManifest> & Pick<ModuleManifest, 'id'
   };
 }
 
-test('CapabilityRegistry enforces address format and explicit unavailable errors', () => {
+test('CapabilityRegistry enforces address format, multi-provider priority, and unavailable errors', () => {
   const registry = new CapabilityRegistry();
   assert.throws(() => registry.register({
     address: 'bad_address',
@@ -43,19 +48,19 @@ test('CapabilityRegistry enforces address format and explicit unavailable errors
   }), /Invalid capability address/);
 
   assert.throws(() => registry.resolve('sample.missing@1'), CapabilityUnavailableError);
-  registry.register({ address: 'sample.op@1', contract: 'contracts/sample.op@1', providerModule: 'mod.one' });
-  registry.markDegraded('sample.op@1', 'high latency');
-  assert.equal(registry.resolve('sample.op@1').status, 'degraded');
-  registry.markUnavailable('sample.op@1', 'maintenance');
-  assert.throws(() => registry.resolve('sample.op@1'), /maintenance/);
+  registry.register({ address: 'sample.op@1', contract: 'contracts/sample.op@1', providerModule: 'mod.low', priority: 1 });
+  registry.register({ address: 'sample.op@1', contract: 'contracts/sample.op@1', providerModule: 'mod.high', priority: 10 });
+  assert.equal(registry.resolve('sample.op@1').providerModule, 'mod.high');
+
+  registry.markUnavailable('sample.op@1', 'maintenance', 'mod.high');
+  assert.equal(registry.resolve('sample.op@1').providerModule, 'mod.low');
+  registry.markUnavailable('sample.op@1', 'offline', 'mod.low');
+  assert.throws(() => registry.resolve('sample.op@1'), CapabilityUnavailableError);
 });
 
 test('planModuleLaunch marks missing required dependencies as failed and optional as degraded', () => {
   const plan = planModuleLaunch([
-    manifest({
-      id: 'mod.base',
-      dependencies: [],
-    }),
+    manifest({ id: 'mod.base', dependencies: [] }),
     manifest({
       id: 'mod.optional-user',
       dependencies: [
@@ -80,25 +85,78 @@ test('planModuleLaunch marks missing required dependencies as failed and optiona
   assert.deepEqual(plan.order.map(m => m.id), ['mod.base', 'mod.optional-user']);
 });
 
-test('CircuitBreaker and runWithBoundary isolate failures and timeouts', async () => {
-  const breaker = new CircuitBreaker({ failureThreshold: 2, resetTimeoutMs: 50 });
+test('CircuitBreaker limits half-open concurrency and runWithBoundary aborts timed-out operations', async () => {
+  const breaker = new CircuitBreaker({ failureThreshold: 2, resetTimeoutMs: 20, halfOpenMaxInFlight: 1 });
+  let aborted = false;
 
   const fail1 = await runWithBoundary(() => { throw new Error('boom'); }, { target: 'svc.a', breaker });
   assert.equal(fail1.ok, false);
   assert.equal(breaker.getState(), 'closed');
 
-  const fail2 = await runWithBoundary(() => new Promise(resolve => setTimeout(resolve, 60)), {
-    target: 'svc.a',
-    timeoutMs: 10,
-    breaker,
-  });
+  const fail2 = await runWithBoundary(signal => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); });
+  }), { target: 'svc.a', timeoutMs: 10, breaker });
   assert.equal(fail2.ok, false);
   if (!fail2.ok) assert.equal(fail2.error.code, 'TIMEOUT');
+  assert.equal(aborted, true);
   assert.equal(breaker.getState(), 'open');
 
-  const blocked = await runWithBoundary(() => 'should-not-run', { target: 'svc.a', breaker });
-  assert.equal(blocked.ok, false);
-  if (!blocked.ok) assert.equal(blocked.error.code, 'CAPABILITY_UNAVAILABLE');
+  // Wait for half-open transition and confirm only one probe is admitted at a time.
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(breaker.acquire(), true);
+  assert.equal(breaker.acquire(), false);
+  breaker.recordSuccess();
+  assert.equal(breaker.getState(), 'closed');
+});
+
+test('BootstrapHost uses planModuleLaunch, rolls back failed startups, and supports recover()', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-host-'));
+  let alphaStopped = 0;
+  let recoveredWith: unknown;
+
+  try {
+    await writeFile(join(dir, 'a.json'), JSON.stringify(manifest({
+      id: 'mod.alpha',
+      provides: [{ name: 'sample.alpha', version: '1.0.0' }],
+    })));
+    await writeFile(join(dir, 'b.json'), JSON.stringify(manifest({
+      id: 'mod.beta',
+      dependencies: [{ id: 'mod.alpha', version: '^1.0.0' }],
+    })));
+
+    const alphaAdapter: LifecycleAdapter = {
+      init: ctx => { ctx.state?.set('checkpoint', 7); return { ok: true }; },
+      start: () => ({ ok: true }),
+      stop: () => { alphaStopped += 1; return { ok: true }; },
+      health: () => ({ state: 'healthy', checkedAt: new Date().toISOString() }),
+      recover: state => { recoveredWith = state; return { ok: true }; },
+    };
+
+    const failingBeta: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: false, error: 'beta crashed' }),
+      stop: () => ({ ok: true }),
+      health: () => ({ state: 'unhealthy', checkedAt: new Date().toISOString() }),
+    };
+
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir, autoStart: true, ports: { mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.alpha': alphaAdapter, 'mod.beta': failingBeta },
+    );
+
+    await assert.rejects(() => host.run(), /mod\.beta/);
+    assert.equal(alphaStopped, 1);
+    assert.equal(host.registry.get('mod.alpha')?.status, 'stopped');
+    assert.equal(host.registry.get('mod.beta')?.status, 'failed');
+    assert.throws(() => host.capabilities.resolve('sample.alpha@1'), CapabilityUnavailableError);
+
+    const recovered = await host.recover('mod.alpha');
+    assert.equal(recovered, true);
+    assert.deepEqual(recoveredWith, { checkpoint: 7 });
+    assert.equal(host.registry.get('mod.alpha')?.status, 'running');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('ConfigProvider and StateStore isolate namespaces and separate secrets', () => {
@@ -122,32 +180,31 @@ test('ConfigProvider and StateStore isolate namespaces and separate secrets', ()
   assert.equal(alpha.get('cursor'), 42);
 });
 
-test('PolicyGate denies by default and delegates to registered evaluator', async () => {
-  const gate = new PolicyGate();
-  const denied = await gate.check({
-    principal: { id: 'u1', kind: 'user' },
-    action: 'execute',
-    resource: 'sample.op@1',
+test('SyncApi enforces PolicyGate and records metrics in HealthAggregator', async () => {
+  const capabilities = new CapabilityRegistry();
+  const healthAggregator = new HealthAggregator(capabilities);
+  const policyGate = new PolicyGate({
+    check: request => ({ allowed: request.principal.id === 'allowed-user', reason: 'policy checked' }),
   });
-  assert.equal(denied.allowed, false);
+  const api = new SyncApi({ policyGate, healthAggregator });
+  api.register({ contractName: 'sample.secure', action: 'run', apiVersion: '1.0.0', handle: () => 'done' });
 
-  gate.setEvaluator({
-    check: request => ({
-      allowed: request.principal.grants?.includes(request.resource) ?? false,
-      reason: 'evaluated',
-      policyId: 'allow-list',
-    }),
+  const denied = await api.execute({
+    requestId: 'p-1', contractName: 'sample.secure', apiVersion: '1.0.0', action: 'run',
+    callerId: 'blocked-user', payload: null,
   });
-  const allowed = await gate.check({
-    principal: { id: 'u1', kind: 'user', grants: ['sample.op@1'] },
-    action: 'execute',
-    resource: 'sample.op@1',
+  assert.equal(denied.ok, false);
+  if (!denied.ok) assert.equal(denied.error.code, 'FORBIDDEN');
+
+  const allowed = await api.execute({
+    requestId: 'p-2', contractName: 'sample.secure', apiVersion: '1.0.0', action: 'run',
+    callerId: 'allowed-user', payload: null,
   });
-  assert.equal(allowed.allowed, true);
-  assert.equal(allowed.policyId, 'allow-list');
+  assert.equal(allowed.ok, true);
+  assert.equal(healthAggregator.getMetrics('sample.secure').invocations, 1);
 });
 
-test('Main exposes /api/capabilities and /api/diagnostics/health endpoints', async () => {
+test('Main exposes /api/capabilities, /api/capabilities/invoke, and /api/diagnostics/health', async () => {
   const registry = new ModuleRegistry();
   const capabilities = new CapabilityRegistry();
   const healthAggregator = new HealthAggregator(capabilities);
@@ -158,7 +215,7 @@ test('Main exposes /api/capabilities and /api/diagnostics/health endpoints', asy
   registry.register(sample);
   registry.updateStatus('sample.worker', 'running');
   capabilities.registerFromManifest(sample, 'active');
-  healthAggregator.recordCall('sample.worker', 12, true, 'sample.task@1', 'corr-1');
+  capabilities.registerHandler('sample.task@1', 'sample.worker', payload => ({ handled: payload }));
 
   const main = await createMainServer({
     port: 0,
@@ -178,6 +235,15 @@ test('Main exposes /api/capabilities and /api/diagnostics/health endpoints', asy
     assert.equal(capsRes.status, 200);
     assert.equal(capsJson.count, 1);
     assert.equal(capsJson.capabilities[0]?.address, 'sample.task@1');
+
+    const invokeRes = await fetch(`http://127.0.0.1:${main.port}/api/capabilities/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: 'inv-1', address: 'sample.task@1', payload: { x: 42 }, correlationId: 'corr-1' }),
+    });
+    const invokeJson = await invokeRes.json() as { ok: boolean; data: { handled: { x: number } } };
+    assert.equal(invokeJson.ok, true);
+    assert.deepEqual(invokeJson.data, { handled: { x: 42 } });
 
     const healthRes = await fetch(`http://127.0.0.1:${main.port}/api/diagnostics/health`);
     const healthJson = await healthRes.json() as { capabilities: { active: unknown[] }; modules: Array<{ metrics: { invocations: number } }> };
