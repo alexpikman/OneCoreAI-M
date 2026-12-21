@@ -59,8 +59,9 @@ Project access is owner-only in this first implementation. A project ID supplied
 - `GET /api/projects/:projectId/placements`
 - `POST /api/projects/:projectId/placements` with `entityId`, optional `parentId`, `region`, `position`, and `overrides`
 - `PATCH /api/projects/:projectId/placements/:placementId`
+- `PATCH /api/projects/:projectId/placements` with `placementIds` and optional shared `region`, `parentId`, and `positionStart` for an atomic group move
 
-Entity IDs and placement IDs are independent. A project can place one entity more than once. Moving a placement changes its region, parent, or position without changing the entity ID. Every referenced entity and parent placement is checked inside the same project boundary.
+Entity IDs and placement IDs are independent. A project can place one entity more than once. Moving one placement or a group changes its region, parent, or position without changing entity or placement IDs. Parent relationships are checked for cycles. Every referenced entity and parent placement is checked inside the same project boundary.
 
 ### Main-to-Builder scope
 
