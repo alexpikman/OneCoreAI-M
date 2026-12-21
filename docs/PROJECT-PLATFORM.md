@@ -47,6 +47,7 @@ Sessions use random opaque tokens, store only token hashes, expire after 12 hour
 - `GET /api/projects`
 - `POST /api/projects` with `name` and optional `description`
 - `GET /api/projects/:projectId`
+- `PATCH /api/projects/:projectId` with optional `name` and `description`
 - `DELETE /api/projects/:projectId`
 
 Project access is owner-only in this first implementation. A project ID supplied by a client never grants access by itself.
@@ -56,9 +57,11 @@ Project access is owner-only in this first implementation. A project ID supplied
 - `GET /api/projects/:projectId/entities`
 - `POST /api/projects/:projectId/entities` with `type`, optional `data`, and optional `configuration`
 - `PATCH /api/projects/:projectId/entities/:entityId`
+- `DELETE /api/projects/:projectId/entities/:entityId` (only when no placement references it)
 - `GET /api/projects/:projectId/placements`
 - `POST /api/projects/:projectId/placements` with `entityId`, optional `parentId`, `region`, `position`, and `overrides`
 - `PATCH /api/projects/:projectId/placements/:placementId`
+- `DELETE /api/projects/:projectId/placements/:placementId` (only when no child placements reference it)
 - `PATCH /api/projects/:projectId/placements` with `placementIds` and optional shared `region`, `parentId`, and `positionStart` for an atomic group move
 
 Entity IDs and placement IDs are independent. A project can place one entity more than once. Moving one placement or a group changes its region, parent, or position without changing entity or placement IDs. Parent relationships are checked for cycles. Every referenced entity and parent placement is checked inside the same project boundary.
