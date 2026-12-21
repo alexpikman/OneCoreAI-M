@@ -18,6 +18,8 @@ function run(args) {
 test('service manager exposes machine-readable process status', () => {
   const result = JSON.parse(run(['status', '--json']));
   assert.ok(Array.isArray(result.services));
+  assert.ok(Array.isArray(result.auxiliary));
+  assert.equal(result.auxiliary.find((service) => service.service === 'previewProxy')?.port, 3130);
   assert.deepEqual(
     result.services.map((service) => service.service).sort(),
     ['builder', 'hub', 'main', 'runtime'],
@@ -33,10 +35,12 @@ test('service manager exposes machine-readable logs', () => {
   const result = JSON.parse(run(['logs', '--json']));
   assert.ok(result.logs && typeof result.logs === 'object');
   assert.deepEqual(Object.keys(result.logs).sort(), ['builder', 'hub', 'main', 'runtime']);
+  assert.deepEqual(result.auxiliary.map((service) => service.service), ['previewProxy']);
 });
 
 test('service manager help remains available without starting processes', () => {
   const output = run(['help']);
   assert.match(output, /start \[service\]/);
   assert.match(output, /verify/);
+  assert.match(output, /previewProxy/);
 });
