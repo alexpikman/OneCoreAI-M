@@ -391,7 +391,7 @@ export class MainProjectPlatform {
     this.database.sessions = this.database.sessions.filter(item => item.userId !== user.id && item.expiresAt > Date.now());
     this.database.sessions.push({ tokenHash: hashToken(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS });
     this.persist();
-    const secure = request.socket.encrypted ? '; Secure' : '';
+    const secure = (request.socket as { encrypted?: boolean }).encrypted === true ? '; Secure' : '';
     response.setHeader('set-cookie', 'onecore_session=' + encodeURIComponent(token) + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
   }
 
