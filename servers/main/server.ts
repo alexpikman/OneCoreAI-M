@@ -467,7 +467,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const apiToken = resolveApiToken(options.apiToken);
   const uiStaticDir = resolveUiStaticDir(options.uiStaticDir);
   const sseHub = createSseHub(options.eventBus);
-  const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath);
+  const trustedBuilderOrigins = [`http://127.0.0.1:${options.builderPort}`, `http://localhost:${options.builderPort}`];
+  const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins);
   projectPlatform.initialize();
   const unsubscribeComms = options.eventBus.observe((envelope) => {
     const payloadObj = typeof envelope.payload === 'object' && envelope.payload !== null
@@ -507,6 +508,53 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     }
     if (request.method === 'GET' && path === '/health') {
       sendJson(response, 200, { service: 'main', status: 'online' });
+      return;
+    }
+    const requestOrigin = request.headers.origin;
+    const allowedBuilderOrigin = typeof requestOrigin === 'string' && trustedBuilderOrigins.includes(requestOrigin);
+    if (allowedBuilderOrigin) {
+      response.setHeader('access-control-allow-origin', requestOrigin);
+      response.setHeader('access-control-allow-credentials', 'true');
+      response.setHeader('vary', 'Origin');
+    }
+    if (request.method === 'OPTIONS' && path.startsWith('/api/')) {
+      if (!allowedBuilderOrigin) {
+        sendJson(response, 403, { error: 'Origin is not allowed' });
+        return;
+      }
+      response.statusCode = 204;
+      response.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      response.setHeader('access-control-allow-headers', 'content-type');
+      response.setHeader('access-control-max-age', '600');
+      response.end();
+      return;
+    }
+    if (path === '/api/builder/layout' && (request.method === 'GET' || request.method === 'PUT')) {
+      if (!projectPlatform.getAuthenticatedUser(request)) {
+        sendJson(response, 401, { error: 'Authentication required' });
+        return;
+      }
+      if (!apiToken) {
+        sendJson(response, 503, { error: 'Main-to-Builder service credentials are not configured' });
+        return;
+      }
+      try {
+        let body: unknown;
+        if (request.method === 'PUT') body = await readJsonBody(request);
+        const remote = await fetch('http://127.0.0.1:' + options.builderPort + '/api/layout', {
+          method: request.method,
+          headers: {
+            authorization: 'Bearer ' + apiToken,
+            ...(request.method === 'PUT' ? { 'content-type': 'application/json' } : {}),
+          },
+          ...(request.method === 'PUT' ? { body: JSON.stringify(body) } : {}),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const remoteBody: unknown = await remote.json().catch(() => null);
+        sendJson(response, remote.status, remoteBody);
+      } catch (error) {
+        sendJson(response, 503, { error: 'Builder layout service unavailable', detail: error instanceof Error ? error.message : 'unknown error' });
+      }
       return;
     }
     const builderScopeMatch = request.method === 'GET'
