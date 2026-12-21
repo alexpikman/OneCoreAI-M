@@ -45,6 +45,8 @@ export class BootstrapHost {
   private readonly adapters = new Map<string, AnyModuleAdapter>();
   private readonly config: BootstrapConfig;
   private readonly enforcePolicyOnInvoke: boolean;
+  private healthTimer: ReturnType<typeof setInterval> | undefined;
+  private healthCheckInFlight = false;
 
   constructor(
     config: BootstrapConfig,
@@ -215,6 +217,7 @@ export class BootstrapHost {
   }
 
   async stop(): Promise<void> {
+    this.stopHealthMonitor();
     const order = this.plan?.order ?? [];
     for (const manifest of [...order].reverse()) {
       const current = this.registry.get(manifest.id);
@@ -273,6 +276,40 @@ export class BootstrapHost {
       );
     }
     return results;
+  }
+
+  startHealthMonitor(intervalMs: number): void {
+    if (!Number.isInteger(intervalMs) || intervalMs <= 0) {
+      throw new RangeError('intervalMs must be a positive integer');
+    }
+    this.stopHealthMonitor();
+    const timer = setInterval(() => {
+      if (this.healthCheckInFlight) return;
+      this.healthCheckInFlight = true;
+      void this.checkHealth()
+        .catch(error => {
+          this.healthAggregator.log({
+            level: 'error',
+            moduleId: 'core.bootstrap',
+            message: 'health.monitor.failed',
+            data: { detail: error instanceof Error ? error.message : 'unknown error' },
+          });
+        })
+        .finally(() => {
+          this.healthCheckInFlight = false;
+        });
+    }, intervalMs);
+    if (typeof timer === 'object' && timer !== null && 'unref' in timer && typeof (timer as { unref?: () => void }).unref === 'function') {
+      (timer as { unref: () => void }).unref();
+    }
+    this.healthTimer = timer;
+  }
+
+  stopHealthMonitor(): void {
+    if (this.healthTimer !== undefined) {
+      clearInterval(this.healthTimer);
+      this.healthTimer = undefined;
+    }
   }
 
   async recover(moduleId: string, state?: unknown): Promise<boolean> {

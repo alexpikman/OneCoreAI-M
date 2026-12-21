@@ -254,3 +254,48 @@ test('Main exposes /api/capabilities, /api/capabilities/invoke, and /api/diagnos
     await main.close();
   }
 });
+
+test('BootstrapHost periodic health monitor updates status and stops cleanly', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-monitor-'));
+  let checks = 0;
+  let state: 'healthy' | 'degraded' = 'healthy';
+
+  try {
+    await writeFile(join(dir, 'a.json'), JSON.stringify(manifest({
+      id: 'mod.watched',
+      provides: [{ name: 'sample.watch', version: '1.0.0' }],
+    })));
+
+    const adapter: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: true }),
+      stop: () => ({ ok: true }),
+      health: () => {
+        checks += 1;
+        return { state, checkedAt: new Date().toISOString() };
+      },
+    };
+
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir, autoStart: true, ports: { mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.watched': adapter },
+    );
+
+    await host.run();
+    assert.equal(host.registry.get('mod.watched')?.status, 'running');
+
+    state = 'degraded';
+    host.startHealthMonitor(15);
+    await new Promise(resolve => setTimeout(resolve, 60));
+
+    assert.equal(host.registry.get('mod.watched')?.status, 'degraded');
+    const checksBeforeStop = checks;
+    assert.ok(checksBeforeStop >= 2);
+
+    await host.stop();
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(checks, checksBeforeStop);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

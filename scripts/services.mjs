@@ -11,8 +11,9 @@ const LOG_DIR = join(STATE_DIR, 'logs');
 const STATE_FILE = join(STATE_DIR, 'services.json');
 const LOCK_FILE = join(STATE_DIR, 'services.lock');
 const CONFIG_FILE = resolve(ROOT, process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json');
-const ORDER = ['builder', 'runtime', 'main'];
+const ORDER = ['hub', 'builder', 'runtime', 'main'];
 const SERVICES = {
+  hub: { entry: 'dist/servers/hub/index.js', env: 'HUB_PORT', fallbackPort: 3100 },
   main: { entry: 'dist/servers/main/index.js', env: 'MAIN_SERVER_PORT', fallbackPort: 3101 },
   builder: { entry: 'dist/servers/builder/index.js', env: 'BUILDER_PORT', fallbackPort: 3102 },
   runtime: { entry: 'dist/servers/runtime/index.js', env: 'RUNTIME_PORT', fallbackPort: 3103 },
@@ -34,8 +35,8 @@ function printHelp() {
     '  build                       Build all server entry points\n' +
     '  verify                      Run typecheck, tests, and build\n' +
     '  help                        Show this help\n\n' +
-    'Services: main, builder, runtime\n' +
-    'Ports: Main 3101, Builder 3102, Runtime 3103 (configurable)\n');
+    'Services: hub, main, builder, runtime\n' +
+    'Ports: HUB 3100, Main 3101, Builder 3102, Runtime 3103 (configurable)\n');
 }
 
 function runNpm(script) {
@@ -359,7 +360,7 @@ function showLogs(requested, jsonOutput = false) {
 
 function parseService(value) {
   if (value === undefined) return null;
-  if (!Object.hasOwn(SERVICES, value)) throw new Error('Unknown service "' + value + '". Use main, builder, or runtime.');
+  if (!Object.hasOwn(SERVICES, value)) throw new Error('Unknown service "' + value + '". Use hub, main, builder, or runtime.');
   return value;
 }
 

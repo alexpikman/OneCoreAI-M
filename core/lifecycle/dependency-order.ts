@@ -11,6 +11,11 @@ export function satisfiesVersion(version: string, range: string): boolean {
  if (op === '~') return cmp >= 0 && actual.major === expected.major && actual.minor === expected.minor;
  if (op === '>=') return cmp >= 0; if (op === '<=') return cmp <= 0; if (op === '>') return cmp > 0; if (op === '<') return cmp < 0; return cmp === 0; }); });
 }
+/**
+ * @deprecated Use `planModuleLaunch` from `./dependency-plan.js` for new launch planning
+ * (it supports optional dependencies, degradation states, and failure propagation).
+ * `satisfiesVersion` remains the shared version-range helper.
+ */
 export function resolveDependencyOrder(manifests: ModuleManifest[]): ModuleManifest[] {
  const byId = new Map<string, ModuleManifest>(); for (const manifest of manifests) { if (byId.has(manifest.id)) throw new DependencyError(`Duplicate module id: ${manifest.id}`); byId.set(manifest.id, manifest); }
  const indegree = new Map<string, number>(); const dependents = new Map<string, string[]>();
