@@ -204,21 +204,20 @@ export class MainProjectPlatform {
   }
 
   initialize(): void {
+    if (this.database.users.length > 0) return;
     const username = process.env.ONECORE_ADMIN_USERNAME?.trim();
     const password = process.env.ONECORE_ADMIN_PASSWORD;
     if (!username && !password) return;
-    if (!username || !password || password.length < 12 || password.length > 256) {
-      throw new Error('ONECORE_ADMIN_USERNAME and ONECORE_ADMIN_PASSWORD (at least 12 characters) must both be configured');
+    if (!username || username.length > 80 || !password || password.length < 12 || password.length > 256) {
+      throw new Error('ONECORE_ADMIN_USERNAME and ONECORE_ADMIN_PASSWORD (username up to 80 characters, password 12-256 characters) must both be configured');
     }
-    if (this.database.users.length === 0) {
-      const salt = randomBytes(16).toString('hex');
-      this.database.users.push({
-        id: randomUUID(), username, passwordSalt: salt,
-        passwordHash: scryptSync(password, salt, PASSWORD_BYTES).toString('hex'),
-        roles: ['admin'], createdAt: new Date().toISOString(),
-      });
-      this.persist();
-    }
+    const salt = randomBytes(16).toString('hex');
+    this.database.users.push({
+      id: randomUUID(), username, passwordSalt: salt,
+      passwordHash: scryptSync(password, salt, PASSWORD_BYTES).toString('hex'),
+      roles: ['admin'], createdAt: new Date().toISOString(),
+    });
+    this.persist();
   }
 
   close(): void {
