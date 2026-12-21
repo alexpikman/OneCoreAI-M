@@ -87,6 +87,7 @@ async function start(): Promise<void> {
     directionRegistry,
     ...(watcher !== undefined ? { watcher } : {}),
     pluginsDirectory: pluginsDir ?? resolve('modules'),
+    projectPlatformStoragePath: resolve(process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json'),
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 

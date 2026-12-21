@@ -174,32 +174,34 @@ function isSafeOrigin(request: IncomingMessage, trustedOrigins: ReadonlySet<stri
 /** Main-owned identity, project data, and placement store. Builder never receives browser credentials. */
 export class MainProjectPlatform {
   private database: PlatformDatabase = { ...EMPTY_DATABASE, users: [], sessions: [], projects: [] };
-  private readonly lockPath: string;
+  private readonly lockPath: string | undefined;
   private locked = false;
   private readonly loginFailures = new Map<string, { count: number; resetAt: number }>();
   private readonly trustedOrigins: ReadonlySet<string>;
 
   constructor(
-    private readonly storagePath = process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json',
+    private readonly storagePath?: string,
     trustedOrigins: readonly string[] = [],
     private readonly trustedBuilderPort?: number,
   ) {
     this.trustedOrigins = new Set(trustedOrigins);
-    this.lockPath = storagePath + '.lock';
-    mkdirSync(dirname(storagePath), { recursive: true });
-    this.acquireLock();
-    try {
-      if (existsSync(storagePath)) {
-        const parsed = JSON.parse(readFileSync(storagePath, 'utf8')) as PlatformDatabase;
-        if (parsed?.version !== 1 || !Array.isArray(parsed.users) || !Array.isArray(parsed.sessions) || !Array.isArray(parsed.projects)) {
-          throw new Error('Unsupported or invalid Main project platform database');
+    this.lockPath = storagePath === undefined ? undefined : storagePath + '.lock';
+    if (storagePath !== undefined) {
+      mkdirSync(dirname(storagePath), { recursive: true });
+      this.acquireLock();
+      try {
+        if (existsSync(storagePath)) {
+          const parsed = JSON.parse(readFileSync(storagePath, 'utf8')) as PlatformDatabase;
+          if (parsed?.version !== 1 || !Array.isArray(parsed.users) || !Array.isArray(parsed.sessions) || !Array.isArray(parsed.projects)) {
+            throw new Error('Unsupported or invalid Main project platform database');
+          }
+          this.database = parsed;
         }
-        this.database = parsed;
+        this.pruneSessions();
+      } catch (error) {
+        this.close();
+        throw error;
       }
-      this.pruneSessions();
-    } catch (error) {
-      this.close();
-      throw error;
     }
   }
 
@@ -221,7 +223,7 @@ export class MainProjectPlatform {
   }
 
   close(): void {
-    if (!this.locked) return;
+    if (!this.locked || this.lockPath === undefined) return;
     this.locked = false;
     try { unlinkSync(this.lockPath); } catch {}
   }
@@ -525,6 +527,7 @@ export class MainProjectPlatform {
   }
 
   private persist(): void {
+    if (this.storagePath === undefined) return;
     const temporary = this.storagePath + '.' + process.pid + '.' + randomUUID() + '.tmp';
     const descriptor = openSync(temporary, 'wx', 0o600);
     try { writeFileSync(descriptor, JSON.stringify(this.database, null, 2) + '\n', 'utf8'); }
@@ -533,6 +536,7 @@ export class MainProjectPlatform {
   }
 
   private acquireLock(): void {
+    if (this.lockPath === undefined) return;
     try {
       const descriptor = openSync(this.lockPath, 'wx', 0o600);
       try { writeFileSync(descriptor, String(process.pid), 'utf8'); }

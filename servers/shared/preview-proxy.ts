@@ -99,6 +99,8 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
       if (typeof tokenHeader === 'string') forwardHeaders['x-onecore-token'] = tokenHeader;
       const relayHeader = request.headers?.['x-onecore-event-relay'];
       if (typeof relayHeader === 'string') forwardHeaders['x-onecore-event-relay'] = relayHeader;
+      const cookieHeader = request.headers?.cookie;
+      if (typeof cookieHeader === 'string') forwardHeaders.cookie = cookieHeader;
       const remote = await fetch(`http://127.0.0.1:${targetPort}${request.url ?? '/'}`, {
         method,
         headers: forwardHeaders,
@@ -109,10 +111,12 @@ export async function startPreviewProxy(options: PreviewProxyOptions): Promise<R
       const contentType = remote.headers.get('content-type');
       const cacheControl = remote.headers.get('cache-control');
       const location = remote.headers.get('location');
+      const setCookie = remote.headers.get('set-cookie');
       response.statusCode = remote.status;
       if (contentType !== null) response.setHeader('content-type', contentType);
       if (cacheControl !== null) response.setHeader('cache-control', cacheControl);
       if (location !== null) response.setHeader('location', location);
+      if (setCookie !== null) response.setHeader('set-cookie', setCookie);
 
       if (contentType !== null && contentType.includes('text/event-stream') && remote.body !== null) {
         const reader = remote.body.getReader();
