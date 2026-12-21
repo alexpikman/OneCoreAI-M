@@ -830,14 +830,14 @@ export function homeHtml(options: HomePageOptions): string {
       }
 
       try {
-        const saved = localStorage.getItem('onecore-theme');
+        const saved = localStorage.getItem('onecore-theme-v2');
         if (saved === 'dark') applyTheme('dark');
       } catch {}
 
       themeToggle.addEventListener('click', () => {
         const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
         applyTheme(next);
-        try { localStorage.setItem('onecore-theme', next); } catch {}
+        try { localStorage.setItem('onecore-theme-v2', next); } catch {}
       });
 
       if (directStudioLink && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
