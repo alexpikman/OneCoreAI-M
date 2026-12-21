@@ -72,6 +72,20 @@ Entity IDs and placement IDs are independent. A project can place one entity mor
 
 Main authenticates the session, checks project ownership, signs a 60-second `ProjectScope`, and sends it to Builder with the internal service credential. Builder verifies both credentials before accepting the scope. The signed scope is never returned to the browser.
 
+## Builder and Control Center
+
+OneCore Studio at the Builder service root uses the Main session cookie and the project APIs above. It can:
+
+- List and create projects.
+- Load the selected project's entities and placements.
+- Create entities and place them in one of the five workspace regions.
+- Nest placements under another placement.
+- Edit entity type, JSON data, configuration, placement region, parent, and overrides.
+- Delete a placement; an entity is deleted only when no other placement references it.
+- Save the five-panel workspace dimensions through the existing Main-to-Builder layout proxy.
+
+The Control Center's Projects section reads the same Main-owned project, entity, and placement records. It is a read-only structure view; editing remains in OneCore Studio. Both interfaces use the same Main session and the same project graph. No Builder-owned project or entity database is created.
+
 ## Current boundaries
 
-This establishes the identity, project ownership, entity/placement persistence, and signed Main-to-Builder trust boundary. It does not yet implement project invitations or shared roles, cross-project entity sharing, project version history/rollback, or Builder editing/rendering of the project entity graph. Those capabilities must build on this single store rather than introducing parallel registries.
+Project access is owner-only. Project invitations/shared roles, cross-project entity sharing, project version history/rollback, drag-and-drop tree editing, a complete system block renderer, centralized theme/palette inheritance, and a scoped agent-facing Builder editing API are not implemented yet. These must extend the existing project store and authorization boundary, not introduce parallel registries. The Builder UI is a helper, not a prerequisite: future agents and other authorized clients must be able to use the same project/structure capabilities without opening the visual editor.
