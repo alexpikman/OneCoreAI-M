@@ -182,7 +182,7 @@ export class MainProjectPlatform {
     const username = process.env.ONECORE_ADMIN_USERNAME?.trim();
     const password = process.env.ONECORE_ADMIN_PASSWORD;
     if (!username && !password) return;
-    if (!username || !password || password.length < 12) {
+    if (!username || !password || password.length < 12 || password.length > 256) {
       throw new Error('ONECORE_ADMIN_USERNAME and ONECORE_ADMIN_PASSWORD (at least 12 characters) must both be configured');
     }
     if (this.database.users.length === 0) {
@@ -260,6 +260,7 @@ export class MainProjectPlatform {
         const body = await readBody(request);
         const username = validName(body.username, 'username', 80);
         const password = typeof body.password === 'string' ? body.password : '';
+        if (password.length > 256) throw new TypeError('password must be at most 256 characters');
         const user = this.database.users.find(item => item.username.toLowerCase() === username.toLowerCase());
         const passwordValid = user
           ? verifyPassword(password, user.passwordSalt, user.passwordHash)
@@ -322,6 +323,16 @@ export class MainProjectPlatform {
       const collection = match[2];
       const recordId = match[3];
       if (!collection && method === 'GET') { send(response, 200, { project: projectData.project }); return true; }
+      if (!collection && method === 'PATCH') {
+        const body = await readBody(request);
+        if (body.name !== undefined) projectData.project.name = validName(body.name, 'name');
+        if (body.description !== undefined) {
+          if (typeof body.description !== 'string') throw new TypeError('description must be a string');
+          projectData.project.description = body.description.slice(0, 2000);
+        }
+        projectData.project.updatedAt = new Date().toISOString();
+        this.persist(); send(response, 200, { project: projectData.project }); return true;
+      }
       if (!collection && method === 'DELETE') {
         this.database.projects = this.database.projects.filter(item => item !== projectData);
         this.persist(); send(response, 200, { deleted: true }); return true;
@@ -339,6 +350,16 @@ export class MainProjectPlatform {
         };
         projectData.entities.push(entity); projectData.project.updatedAt = now;
         this.persist(); send(response, 201, { entity }); return true;
+      }
+      if (collection === 'entities' && method === 'DELETE' && recordId) {
+        if (projectData.placements.some(item => item.entityId === recordId)) {
+          send(response, 409, { error: 'Entity is still referenced by placements' }); return true;
+        }
+        const count = projectData.entities.length;
+        projectData.entities = projectData.entities.filter(item => item.id !== recordId);
+        if (projectData.entities.length === count) { send(response, 404, { error: 'Entity not found' }); return true; }
+        projectData.project.updatedAt = new Date().toISOString();
+        this.persist(); send(response, 200, { deleted: true }); return true;
       }
       if (collection === 'entities' && method === 'PATCH' && recordId) {
         const entity = projectData.entities.find(item => item.id === recordId);
@@ -399,6 +420,16 @@ export class MainProjectPlatform {
         };
         projectData.placements.push(placement); projectData.project.updatedAt = now;
         this.persist(); send(response, 201, { placement }); return true;
+      }
+      if (collection === 'placements' && method === 'DELETE' && recordId) {
+        if (projectData.placements.some(item => item.parentId === recordId)) {
+          send(response, 409, { error: 'Placement still contains child placements' }); return true;
+        }
+        const count = projectData.placements.length;
+        projectData.placements = projectData.placements.filter(item => item.id !== recordId);
+        if (projectData.placements.length === count) { send(response, 404, { error: 'Placement not found' }); return true; }
+        projectData.project.updatedAt = new Date().toISOString();
+        this.persist(); send(response, 200, { deleted: true }); return true;
       }
       if (collection === 'placements' && method === 'PATCH' && recordId) {
         const placement = projectData.placements.find(item => item.id === recordId);
