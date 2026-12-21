@@ -58,6 +58,18 @@ test('Main authentication, project isolation, entities, and movable placements p
     assert.equal(createEntity.status, 201);
     const entity = (await createEntity.json() as { entity: { id: string } }).entity;
 
+    const secondProjectResponse = await fetch(base + '/api/projects', {
+      method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Isolated Project' }),
+    });
+    assert.equal(secondProjectResponse.status, 201);
+    const secondProject = (await secondProjectResponse.json() as { project: { id: string } }).project;
+    const crossProjectPlacement = await fetch(base + '/api/projects/' + secondProject.id + '/placements', {
+      method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
+      body: JSON.stringify({ entityId: entity.id }),
+    });
+    assert.equal(crossProjectPlacement.status, 400);
+
     const firstPlacementResponse = await fetch(base + '/api/projects/' + project.id + '/placements', {
       method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
       body: JSON.stringify({ entityId: entity.id, region: 'left', position: 0 }),
