@@ -98,7 +98,7 @@ async function openControlPanel() {
     await invoke("open_control_panel");
     toast("Control panel opened in browser.");
   } catch (error) {
-    byId("task-output").textContent = "ERROR\\n" + String(error);
+    byId("task-output").textContent = "ERROR\n" + String(error);
     toast(String(error));
   }
 }
