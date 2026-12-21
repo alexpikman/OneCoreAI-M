@@ -4,28 +4,32 @@
     leftWidth: [160, 640], rightWidth: [160, 640],
     topHeight: [60, 400], bottomHeight: [60, 400],
   };
-  const TOKEN_KEY = 'onecore-api-token';
+  const MAIN_API = location.protocol + '//' + location.hostname + ':3101/api';
   const state = { ...DEFAULTS };
   let saveTimer = 0;
   let dragging = null;
+  let authenticated = false;
 
   const workspace = document.getElementById('workspace');
   const centerColumn = document.querySelector('.center-column');
   const statusText = document.getElementById('save-status');
   const statusDot = document.getElementById('save-indicator');
-  const tokenInput = document.getElementById('api-token');
-  tokenInput.value = localStorage.getItem(TOKEN_KEY) || '';
+  const usernameInput = document.getElementById('login-username');
+  const passwordInput = document.getElementById('login-password');
 
-  function tokenHeaders(json = false) {
-    const headers = {};
-    const token = localStorage.getItem(TOKEN_KEY) || '';
-    if (token) headers.authorization = 'Bearer ' + token;
-    if (json) headers['content-type'] = 'application/json';
-    return headers;
-  }
   function status(message, kind = '') {
     statusText.textContent = message;
     statusDot.className = 'status-dot' + (kind ? ' ' + kind : '');
+  }
+  async function mainApi(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body !== undefined) headers['content-type'] = 'application/json';
+    return fetch(MAIN_API + path, {
+      ...options,
+      headers,
+      credentials: 'include',
+      cache: 'no-store',
+    });
   }
   function applyLayout() {
     workspace.style.setProperty('--left-width', state.leftWidth + 'px');
@@ -43,12 +47,60 @@
     applyLayout();
     if (persist) queueSave();
   }
+  async function loadAuth() {
+    try {
+      const response = await mainApi('/auth/status');
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      authenticated = data.session === true;
+      if (!data.configured) {
+        status('Администратор ещё не настроен. Задайте ONECORE_ADMIN_USERNAME и ONECORE_ADMIN_PASSWORD.', 'bad');
+        return;
+      }
+      if (!authenticated) {
+        status('Войдите в Main, чтобы работать с Builder.');
+        return;
+      }
+      status('Сессия Main активна', 'good');
+      await loadLayout();
+    } catch (error) {
+      authenticated = false;
+      status((error && error.message) || 'Main недоступен', 'bad');
+    }
+  }
+  async function login() {
+    status('Проверка учётных данных…');
+    try {
+      const response = await mainApi('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username: usernameInput.value, password: passwordInput.value }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Не удалось войти');
+      passwordInput.value = '';
+      authenticated = true;
+      status('Вход выполнен', 'good');
+      await loadLayout();
+    } catch (error) {
+      authenticated = false;
+      status((error && error.message) || 'Ошибка входа', 'bad');
+    }
+  }
+  async function logout() {
+    try {
+      await mainApi('/auth/logout', { method: 'POST' });
+    } finally {
+      authenticated = false;
+      status('Сессия завершена');
+    }
+  }
   async function loadLayout() {
+    if (!authenticated) return;
     status('Загрузка раскладки…');
     try {
-      const response = await fetch('/api/layout', { headers: tokenHeaders(), cache: 'no-store' });
-      if (response.status === 401) throw new Error('Нужен токен ONECORE_API_TOKEN');
-      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const response = await mainApi('/builder/layout');
+      if (response.status === 401) throw new Error('Сессия завершена. Войдите снова.');
+      if (!response.ok) throw new Error('Builder недоступен: HTTP ' + response.status);
       const data = await response.json();
       Object.assign(state, data.layout);
       applyLayout();
@@ -59,19 +111,20 @@
     }
   }
   function queueSave() {
+    if (!authenticated) return;
     status('Есть несохранённые изменения');
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(saveLayout, 300);
   }
   async function saveLayout() {
+    if (!authenticated) return;
     status('Сохранение раскладки…');
     try {
-      const response = await fetch('/api/layout', {
+      const response = await mainApi('/builder/layout', {
         method: 'PUT',
-        headers: tokenHeaders(true),
         body: JSON.stringify({ layout: state }),
       });
-      if (response.status === 401) throw new Error('Нужен токен ONECORE_API_TOKEN');
+      if (response.status === 401) throw new Error('Сессия завершена. Войдите снова.');
       if (!response.ok) throw new Error('HTTP ' + response.status);
       status('Все изменения сохранены', 'good');
     } catch (error) {
@@ -99,12 +152,10 @@
     applyLayout();
     queueSave();
   });
-  document.getElementById('save-token').addEventListener('click', () => {
-    const value = tokenInput.value.trim();
-    if (value) localStorage.setItem(TOKEN_KEY, value);
-    else localStorage.removeItem(TOKEN_KEY);
-    loadLayout();
-  });
+  document.getElementById('login-button').addEventListener('click', login);
+  passwordInput.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
+  usernameInput.addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
+  document.getElementById('logout-button').addEventListener('click', logout);
 
   function beginResize(event, key) {
     event.preventDefault();
@@ -147,5 +198,5 @@
   });
 
   applyLayout();
-  loadLayout();
+  loadAuth();
 })();
