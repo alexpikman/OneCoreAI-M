@@ -141,6 +141,7 @@ export class MainProjectPlatform {
   private database: PlatformDatabase = { ...EMPTY_DATABASE, users: [], sessions: [], projects: [] };
   private readonly lockPath: string;
   private locked = false;
+  private readonly loginFailures = new Map<string, { count: number; resetAt: number }>();
   private readonly trustedOrigins: ReadonlySet<string>;
 
   constructor(
@@ -237,22 +238,37 @@ export class MainProjectPlatform {
       return true;
     }
     if (pathname === '/api/auth/login' && method === 'POST') {
-      if (!isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      const clientKey = request.socket.remoteAddress ?? 'unknown';
+      const attempts = this.loginFailures.get(clientKey);
+      if (attempts && attempts.resetAt > Date.now() && attempts.count >= 8) {
+        send(response, 429, { error: 'Too many login attempts. Try again later.' });
+        return true;
+      }
       try {
         const body = await readBody(request);
         const username = validName(body.username, 'username', 80);
         const password = typeof body.password === 'string' ? body.password : '';
         const user = this.database.users.find(item => item.username.toLowerCase() === username.toLowerCase());
-        if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
+        const passwordValid = user
+          ? verifyPassword(password, user.passwordSalt, user.passwordHash)
+          : verifyPassword(password, '00000000000000000000000000000000', '00'.repeat(PASSWORD_BYTES));
+        if (!user || !passwordValid) {
+          const current = this.loginFailures.get(clientKey);
+          const next = !current || current.resetAt <= Date.now()
+            ? { count: 1, resetAt: Date.now() + 15 * 60 * 1000 }
+            : { count: current.count + 1, resetAt: current.resetAt };
+          this.loginFailures.set(clientKey, next);
           send(response, 401, { error: 'Invalid username or password' }); return true;
         }
+        this.loginFailures.delete(clientKey);
         this.createSession(user, request, response);
         send(response, 200, { user: this.publicUser(user) });
       } catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'Invalid login request' }); }
       return true;
     }
     if (pathname === '/api/auth/logout' && method === 'POST') {
-      if (!isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+      if (!isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
       const token = readCookie(request, 'onecore_session');
       if (token) this.database.sessions = this.database.sessions.filter(session => session.tokenHash !== hashToken(token));
       this.persist();
@@ -270,7 +286,7 @@ export class MainProjectPlatform {
 
     const user = this.authenticate(request);
     if (!user) { send(response, 401, { error: 'Authentication required' }); return true; }
-    if (method !== 'GET' && !isSafeOrigin(request)) { send(response, 403, { error: 'Origin check failed' }); return true; }
+    if (method !== 'GET' && !isSafeOrigin(request, this.trustedOrigins)) { send(response, 403, { error: 'Origin check failed' }); return true; }
     try {
       if (pathname === '/api/projects' && method === 'GET') {
         const projects = this.database.projects.filter(item => item.project.ownerId === user.id).map(item => item.project);
