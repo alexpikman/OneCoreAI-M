@@ -1,10 +1,12 @@
 import { loadBootstrapConfig } from '../../core/bootstrap/config.js';
+import { resolveBindHost } from '../shared/http-server.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { createRuntimeServer } from './server.js';
 
 async function start(): Promise<void> {
   const config = await loadBootstrapConfig(process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json');
-  const server = await createRuntimeServer({ port: config.ports.runtime, syncApi: createServiceSyncApi('runtime') });
+  const host = resolveBindHost();
+  const server = await createRuntimeServer({ port: config.ports.runtime, host, syncApi: createServiceSyncApi('runtime') });
   let stopping = false;
   const shutdown: () => Promise<void> = async () => {
     if (stopping) return;

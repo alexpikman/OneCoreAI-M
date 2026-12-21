@@ -5,6 +5,8 @@ import type {
   EventBusOptions,
   EventDeliveryError,
   EventHandler,
+  EventTransport,
+  PublishOptions,
   PublishResult,
   SubscriptionOptions,
   Unsubscribe,
@@ -23,10 +25,16 @@ export class EventBus {
   private readonly subscriptions = new Map<string, Map<number, SubscriptionRecord>>();
   private nextSubscriptionId = 1;
   private readonly handlerTimeoutMs: number;
+  private transport: EventTransport | undefined;
 
   constructor(options: EventBusOptions = {}) {
     this.handlerTimeoutMs = options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
+    this.transport = options.transport;
     assertPositiveTimeout(this.handlerTimeoutMs, 'handlerTimeoutMs');
+  }
+
+  setTransport(transport: EventTransport | undefined): void {
+    this.transport = transport;
   }
 
   subscribe<TPayload = unknown>(
@@ -53,7 +61,7 @@ export class EventBus {
     return this.addSubscription(eventName, handler, true, options);
   }
 
-  async publish(event: EventEnvelope): Promise<PublishResult> {
+  async publish(event: EventEnvelope, options: PublishOptions = {}): Promise<PublishResult> {
     assertEventEnvelope(event);
 
     const eventSubscriptions = this.subscriptions.get(event.eventName);
@@ -96,6 +104,21 @@ export class EventBus {
           subscriptionId: result.subscriptionId,
           eventName: event.eventName,
           error: result.error,
+        });
+      }
+    }
+
+    if (this.transport !== undefined && options.skipTransport !== true) {
+      try {
+        await Promise.resolve(this.transport.publish(event));
+      } catch (error) {
+        errors.push({
+          subscriptionId: 0,
+          eventName: event.eventName,
+          error: normalizeContractError(error, {
+            target: 'event-transport',
+            details: { eventId: event.eventId },
+          }),
         });
       }
     }

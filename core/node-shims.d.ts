@@ -1,12 +1,44 @@
 declare module 'node:fs/promises' { export function readFile(path: string | URL, encoding: string): Promise<string>; export function readdir(path: string): Promise<string[]>; export function mkdtemp(prefix: string): Promise<string>; export function mkdir(path: string, options?: unknown): Promise<void>; export function writeFile(path: string, data: string): Promise<void>; export function rm(path: string, options?: unknown): Promise<void>; }
-declare module 'node:fs' { export function existsSync(path: string): boolean; export function mkdirSync(path: string, options?: unknown): void; export function readFileSync(path: string, encoding: string): string; export function renameSync(oldPath: string, newPath: string): void; export function writeFileSync(path: string, data: string, encoding: string): void; }
+declare module 'node:fs' { export function closeSync(fd: number): void; export function existsSync(path: string): boolean; export function mkdirSync(path: string, options?: unknown): void; export function openSync(path: string, flags: string): number; export function readFileSync(path: string, encoding: string): string; export function renameSync(oldPath: string, newPath: string): void; export function unlinkSync(path: string): void; export function writeFileSync(path: string | number, data: string, encoding?: string): void; }
 declare module 'node:crypto' { export function randomUUID(): string; }
 declare module 'node:path' { export function dirname(path: string): string; export function join(...parts: string[]): string; export function resolve(path: string): string; }
 declare module 'node:os' { export function tmpdir(): string; }
+declare module 'node:worker_threads' {
+  export interface WorkerResourceLimits {
+    maxOldGenerationSizeMb?: number;
+    maxYoungGenerationSizeMb?: number;
+  }
+  export interface WorkerOptions {
+    eval?: boolean;
+    workerData?: unknown;
+    resourceLimits?: WorkerResourceLimits;
+  }
+  export class Worker {
+    constructor(filename: string | URL, options?: WorkerOptions);
+    readonly threadId: number;
+    postMessage(value: unknown): void;
+    terminate(): Promise<number>;
+    on(event: 'message', listener: (value: unknown) => void): this;
+    on(event: 'error', listener: (error: Error) => void): this;
+    on(event: 'exit', listener: (code: number) => void): this;
+  }
+}
+declare module 'node:child_process' {
+  export interface ChildProcess {
+    readonly pid?: number;
+    send(message: unknown): boolean;
+    kill(signal?: number | string): boolean;
+    on(event: 'message', listener: (message: unknown) => void): this;
+    on(event: 'error', listener: (error: Error) => void): this;
+    on(event: 'exit', listener: (code: number | null, signal: string | null) => void): this;
+  }
+  export function fork(modulePath: string, args?: readonly string[], options?: { execArgv?: string[]; silent?: boolean }): ChildProcess;
+}
 declare module 'node:http' {
   export interface IncomingMessage {
     method?: string;
     url?: string;
+    headers?: Record<string, string | string[] | undefined>;
     on(event: 'data', listener: (chunk: { toString(): string }) => void): this;
     on(event: 'end', listener: () => void): this;
     on(event: 'error', listener: (error: Error) => void): this;
@@ -31,8 +63,10 @@ declare module 'node:http' {
 declare module 'node:test' { const test: (name: string, fn: () => void | Promise<void>) => void; export default test; }
 declare module 'node:assert/strict' { const assert: any; export default assert; }
 declare const process: {
+  pid: number;
   env: Record<string, string | undefined>;
   exitCode?: number;
+  kill(pid: number, signal?: number | string): boolean;
   once(event: 'SIGINT' | 'SIGTERM', listener: () => void): void;
 };
 interface ImportMeta { url: string }

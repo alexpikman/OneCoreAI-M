@@ -110,6 +110,12 @@ npm run control-center:build:windows
 
 Подробности о назначении портов и настройке см. в [PORTS.md](PORTS.md).
 
+## Безопасность и сеть
+
+По умолчанию все четыре сервиса слушают только `127.0.0.1`. Для доступа из сети необходимо явно задать **обе** переменные: `ONECORE_HOST=0.0.0.0` и `ONECORE_API_TOKEN=<секрет>`. Без токена серверы отказываются запускаться на `0.0.0.0`.
+
+При заданном `ONECORE_API_TOKEN` все маршруты кроме `GET /health` требуют заголовок `Authorization: Bearer <секрет>` (или `x-onecore-token`). Для обязательной проверки `PolicyGate` на `POST /api/capabilities/invoke` задайте `ENFORCE_POLICY=true`. Подробности см. в [docs/SECURITY.md](docs/SECURITY.md).
+
 ## Конфигурация
 
 Конфигурация по умолчанию находится в `config/bootstrap.example.json`. Чтобы использовать другой файл, задайте переменную `BOOTSTRAP_CONFIG`. Переменные окружения `HUB_PORT`, `MAIN_SERVER_PORT`, `BUILDER_PORT` и `RUNTIME_PORT` имеют приоритет над значениями JSON. Для HUB также поддерживаются `HUB_HOST` (по умолчанию `127.0.0.1`) и `HUB_STORAGE_PATH` (по умолчанию `.onecoreai/hub/sessions.json`).

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type {
   HubCheckpoint,
@@ -49,16 +49,35 @@ export interface CompleteRequestInput {
   error?: string;
 }
 
+/**
+ * Persistent session/checkpoint store for HUB.
+ * Uses synchronous disk I/O with unique temporary files and atomic rename;
+ * suitable for the current single-process scale (migrate to async I/O when volume grows).
+ * Acquires an exclusive lockfile per storagePath and refuses a second live instance.
+ */
 export class HubSessionStore {
   private readonly sessions = new Map<string, HubSession>();
   private readonly storagePath: string | undefined;
+  private readonly lockPath: string | undefined;
+  private lockAcquired = false;
   private checkpointSeq = 0;
 
   constructor(storagePath?: string) {
     this.storagePath = storagePath;
+    this.lockPath = storagePath !== undefined ? `${storagePath}.lock` : undefined;
     if (this.storagePath !== undefined) {
-      this.loadFromDisk(this.storagePath);
+      this.acquireLock(this.storagePath);
+      try {
+        this.loadFromDisk(this.storagePath);
+      } catch (error) {
+        this.releaseLock();
+        throw error;
+      }
     }
+  }
+
+  close(): void {
+    this.releaseLock();
   }
 
   getStoragePath(): string | undefined {
@@ -373,6 +392,42 @@ export class HubSessionStore {
     if (migrated) this.persist();
   }
 
+  private acquireLock(storagePath: string): void {
+    const lockPath = this.lockPath;
+    if (lockPath === undefined) return;
+    mkdirSync(dirname(storagePath), { recursive: true });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let descriptor: number | undefined;
+      try {
+        descriptor = openSync(lockPath, 'wx');
+        writeFileSync(descriptor, String(process.pid), 'utf8');
+        this.lockAcquired = true;
+        return;
+      } catch (error) {
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code !== 'EEXIST') throw error;
+        let lockPid = 'unknown';
+        try { lockPid = readFileSync(lockPath, 'utf8').trim() || 'unknown'; } catch {}
+        if (/^\d+$/.test(lockPid) && !isPidAlive(Number(lockPid))) {
+          try { unlinkSync(lockPath); } catch {}
+          continue;
+        }
+        throw new Error(`HUB storage is already locked by PID ${lockPid}: ${storagePath}`);
+      } finally {
+        if (descriptor !== undefined) {
+          try { closeSync(descriptor); } catch {}
+        }
+      }
+    }
+    throw new Error(`Unable to acquire HUB storage lock: ${lockPath}`);
+  }
+
+  private releaseLock(): void {
+    if (!this.lockAcquired || this.lockPath === undefined) return;
+    this.lockAcquired = false;
+    try { unlinkSync(this.lockPath); } catch {}
+  }
+
   private persist(): void {
     if (this.storagePath === undefined) return;
     mkdirSync(dirname(this.storagePath), { recursive: true });
@@ -381,8 +436,18 @@ export class HubSessionStore {
       savedAt: new Date().toISOString(),
       sessions: [...this.sessions.values()],
     };
-    const temporary = `${this.storagePath}.tmp`;
+    const temporary = `${this.storagePath}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(temporary, JSON.stringify(payload, null, 2) + '\n', 'utf8');
     renameSync(temporary, this.storagePath);
+  }
+}
+
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    return code !== 'ESRCH';
   }
 }

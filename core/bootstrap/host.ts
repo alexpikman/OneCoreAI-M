@@ -1,9 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CapabilityRegistry } from '../capabilities/capability-registry.js';
+import { CapabilityRegistry, formatCapabilityAddress } from '../capabilities/capability-registry.js';
 import type { CapabilityInvokeOptions } from '../capabilities/capability-registry.js';
 import { EventBus } from '../event-bus/event-bus.js';
 import type { BoundaryResult } from '../isolation/error-boundary.js';
+import { ProcessIsolatedAdapter } from '../isolation/process-runner.js';
+import { WorkerIsolatedAdapter } from '../isolation/worker-runner.js';
 import { planModuleLaunch } from '../lifecycle/dependency-plan.js';
 import type { DependencyPlan, HealthStatus, LifecycleAdapter, LifecycleContext } from '../lifecycle/dependency-plan.js';
 import { validateManifest } from '../manifest/validate.js';
@@ -16,6 +18,12 @@ import { BootstrapError } from '../errors.js';
 
 export type AnyModuleAdapter = ModuleAdapter | LifecycleAdapter;
 
+export interface IsolatedModuleEntry {
+  readonly entryPath: string;
+  readonly evalSource?: boolean;
+  readonly requestTimeoutMs?: number;
+}
+
 export interface BootstrapHostOptions {
   configProvider?: ConfigProvider;
   stateStore?: StateStore;
@@ -24,6 +32,7 @@ export interface BootstrapHostOptions {
   capabilities?: CapabilityRegistry;
   healthAggregator?: HealthAggregator;
   enforcePolicyOnInvoke?: boolean;
+  isolatedEntries?: Readonly<Record<string, IsolatedModuleEntry>>;
 }
 
 function isLifecycleAdapter(adapter: AnyModuleAdapter): adapter is LifecycleAdapter {
@@ -43,6 +52,7 @@ export class BootstrapHost {
   private plan: DependencyPlan | undefined;
   private allManifests: ModuleManifest[] = [];
   private readonly adapters = new Map<string, AnyModuleAdapter>();
+  private readonly isolatedEntries: Readonly<Record<string, IsolatedModuleEntry>>;
   private readonly config: BootstrapConfig;
   private readonly enforcePolicyOnInvoke: boolean;
   private healthTimer: ReturnType<typeof setInterval> | undefined;
@@ -61,9 +71,14 @@ export class BootstrapHost {
     this.events = options.events ?? new EventBus();
     this.policyGate = options.policyGate ?? new PolicyGate();
     this.enforcePolicyOnInvoke = options.enforcePolicyOnInvoke ?? false;
+    this.isolatedEntries = options.isolatedEntries ?? {};
     for (const [id, adapter] of Object.entries(adapters)) {
       this.adapters.set(id, adapter);
     }
+  }
+
+  getAdapter(moduleId: string): AnyModuleAdapter | undefined {
+    return this.adapters.get(moduleId);
   }
 
   getLaunchPlan(): DependencyPlan | undefined {
@@ -100,6 +115,7 @@ export class BootstrapHost {
     const scheduledIds = new Set(plan.order.map(manifest => manifest.id));
     for (const manifest of manifests) {
       this.registry.register(manifest);
+      this.attachIsolatedAdapterIfConfigured(manifest);
       const state = plan.statuses.get(manifest.id) ?? 'ready';
       const reasons = plan.reasons.get(manifest.id) ?? [];
       if (state === 'failed') {
@@ -121,6 +137,50 @@ export class BootstrapHost {
     }
 
     return [...plan.order];
+  }
+
+  private attachIsolatedAdapterIfConfigured(manifest: ModuleManifest): void {
+    if (this.adapters.has(manifest.id)) return;
+    const entry = this.isolatedEntries[manifest.id];
+    if (entry === undefined) return;
+    const isolation = manifest.resources.isolation;
+    if (isolation !== 'worker' && isolation !== 'process') return;
+
+    const onCrash = (moduleId: string, error: string): void => {
+      this.registry.updateStatus(moduleId, 'failed');
+      this.healthAggregator.recordHealth(moduleId, {
+        state: 'unhealthy',
+        checkedAt: new Date().toISOString(),
+        detail: error,
+      });
+    };
+
+    const isolated = isolation === 'worker'
+      ? new WorkerIsolatedAdapter({
+          entryPath: entry.entryPath,
+          memoryMb: manifest.resources.memoryMb,
+          ...(entry.evalSource !== undefined ? { evalSource: entry.evalSource } : {}),
+          ...(entry.requestTimeoutMs !== undefined ? { requestTimeoutMs: entry.requestTimeoutMs } : {}),
+          onCrash,
+        })
+      : new ProcessIsolatedAdapter({
+          entryPath: entry.entryPath,
+          ...(entry.requestTimeoutMs !== undefined ? { requestTimeoutMs: entry.requestTimeoutMs } : {}),
+          onCrash,
+        });
+
+    this.adapters.set(manifest.id, isolated);
+    for (const contract of manifest.provides) {
+      const address = formatCapabilityAddress(contract.name, contract.version);
+      if (this.capabilities.hasHandler(address, manifest.id)) continue;
+      this.capabilities.registerHandler(address, manifest.id, async (payload) => {
+        const res = await isolated.invoke(address, payload);
+        if (!res.ok) {
+          throw new Error(res.error ?? `Isolated capability call failed: ${address}`);
+        }
+        return res.value;
+      });
+    }
   }
 
   async start(): Promise<void> {
@@ -166,11 +226,11 @@ export class BootstrapHost {
           if (!initResult.ok) {
             throw new Error(initResult.error ?? 'lifecycle init failed');
           }
+          startedNow.push(manifest);
           const startResult = await adapter.start();
           if (!startResult.ok) {
             throw new Error(startResult.error ?? 'lifecycle start failed');
           }
-          startedNow.push(manifest);
 
           const health = await adapter.health();
           const effectiveHealth: HealthStatus = plannedState === 'degraded' && health.state === 'healthy'
@@ -210,7 +270,7 @@ export class BootstrapHost {
           checkedAt: new Date().toISOString(),
           detail: message,
         });
-        await this.rollbackStarted(startedNow);
+        await this.rollbackStarted(startedNow, manifest.id);
         throw new BootstrapError(`Failed to start module ${manifest.id}`, { cause: error });
       }
     }
@@ -219,6 +279,7 @@ export class BootstrapHost {
   async stop(): Promise<void> {
     this.stopHealthMonitor();
     const order = this.plan?.order ?? [];
+    const errors: Array<{ moduleId: string; error: unknown }> = [];
     for (const manifest of [...order].reverse()) {
       const current = this.registry.get(manifest.id);
       if (!current || current.status === 'stopped' || current.status === 'registered') continue;
@@ -245,8 +306,12 @@ export class BootstrapHost {
           checkedAt: new Date().toISOString(),
           detail: error instanceof Error ? error.message : 'stop failed',
         });
-        throw new BootstrapError(`Failed to stop module ${manifest.id}`, { cause: error });
+        errors.push({ moduleId: manifest.id, error });
       }
+    }
+    if (errors.length > 0) {
+      const summary = errors.map(entry => entry.moduleId).join(', ');
+      throw new BootstrapError(`Failed to stop module(s): ${summary}`, { cause: errors[0]!.error });
     }
   }
 
@@ -269,6 +334,14 @@ export class BootstrapHost {
         };
       }
       results.set(manifest.id, status);
+      if (status.state === 'unhealthy' && typeof adapter.recover === 'function') {
+        const recovered = await this.recover(manifest.id);
+        if (recovered) {
+          const refreshed = await Promise.resolve(adapter.health()).catch(() => status);
+          results.set(manifest.id, refreshed);
+          continue;
+        }
+      }
       this.healthAggregator.recordHealth(manifest.id, status);
       this.registry.updateStatus(
         manifest.id,
@@ -353,17 +426,20 @@ export class BootstrapHost {
     if (this.config.autoStart) await this.start();
   }
 
-  private async rollbackStarted(startedNow: ModuleManifest[]): Promise<void> {
+  private async rollbackStarted(startedNow: ModuleManifest[], failedModuleId?: string): Promise<void> {
     for (const manifest of [...startedNow].reverse()) {
       const adapter = this.adapters.get(manifest.id);
+      const isFailedModule = manifest.id === failedModuleId;
       try {
         if (adapter !== undefined) await adapter.stop();
-        this.registry.updateStatus(manifest.id, 'stopped');
-        this.healthAggregator.recordHealth(manifest.id, {
-          state: 'unavailable',
-          checkedAt: new Date().toISOString(),
-          detail: 'rolled back after startup failure',
-        });
+        if (!isFailedModule) {
+          this.registry.updateStatus(manifest.id, 'stopped');
+          this.healthAggregator.recordHealth(manifest.id, {
+            state: 'unavailable',
+            checkedAt: new Date().toISOString(),
+            detail: 'rolled back after startup failure',
+          });
+        }
       } catch {
         this.registry.updateStatus(manifest.id, 'failed');
       }

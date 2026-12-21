@@ -35,6 +35,7 @@ export interface LifecycleContext {
 export interface LifecycleAdapter {
   init(ctx: LifecycleContext): Promise<LifecycleResult> | LifecycleResult;
   start(): Promise<LifecycleResult> | LifecycleResult;
+  /** Must safely release resources initialized by init() even if start() failed. */
   stop(): Promise<LifecycleResult> | LifecycleResult;
   health(): Promise<HealthStatus> | HealthStatus;
   recover?(state: unknown): Promise<LifecycleResult> | LifecycleResult;

@@ -2,6 +2,7 @@ import { CapabilityRegistry } from '../../core/capabilities/capability-registry.
 import type { CapabilityStatus } from '../../core/capabilities/capability-registry.js';
 import { CircuitBreaker, runWithBoundary } from '../../core/isolation/error-boundary.js';
 import { HealthAggregator } from '../../core/observability/health-aggregator.js';
+import { ANONYMOUS_PRINCIPAL } from '../../core/policy/contract.js';
 import type { PolicyGate } from '../../core/policy/contract.js';
 import type { EventBus } from '../../core/event-bus/event-bus.js';
 import type { EventEnvelope, SyncApiRequest, SyncApiResponse } from '../../core/contracts/types.js';
@@ -10,8 +11,9 @@ import { assertEventEnvelope, assertSyncApiRequest, assertSyncApiResponse } from
 import type { ModuleRegistry } from '../../core/registry/module-registry.js';
 import type { SyncApi } from '../../core/sync-api/sync-api.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
-import { invalidRequestError, notFoundError, readJsonBody, requestIdFrom, sendFailure, sendJson, startHttpServer } from '../shared/http-server.js';
+import { buildAuthHeaders, invalidRequestError, isAuthorizedRequest, notFoundError, readJsonBody, requestIdFrom, resolveApiToken, sendFailure, sendJson, startHttpServer, unauthorizedError } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
+import { isRelayedEvent } from '../shared/event-relay.js';
 import { diagnosticsHtml } from './diagnostics.js';
 import { buildDiagnosticsTopology } from './topology.js';
 import type { ModuleService } from './topology.js';
@@ -26,6 +28,8 @@ export interface MainServerOptions {
   capabilities?: CapabilityRegistry;
   healthAggregator?: HealthAggregator;
   policyGate?: PolicyGate;
+  enforcePolicyOnInvoke?: boolean;
+  apiToken?: string;
   syncApi?: SyncApi;
   eventBus: EventBus;
   statusTimeoutMs?: number;
@@ -166,6 +170,7 @@ async function dispatchRemoteSync(
   breaker: CircuitBreaker,
   healthAggregator: HealthAggregator,
   host = '127.0.0.1',
+  apiToken?: string,
 ): Promise<SyncApiResponse> {
   const timeoutMs = request.timeoutMs ?? defaultTimeoutMs;
   const correlationId = typeof request.trace?.correlationId === 'string'
@@ -175,7 +180,7 @@ async function dispatchRemoteSync(
     async (signal) => {
       const response = await fetch(`http://${host}:${port}/api/sync`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: buildAuthHeaders(apiToken, { 'content-type': 'application/json' }),
         body: JSON.stringify(request),
         signal,
       });
@@ -240,6 +245,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   };
 
   const hubHost = normalizeClientHost(options.hubHost);
+  const apiToken = resolveApiToken(options.apiToken);
+  const shouldEnforcePolicy = options.policyGate !== undefined && options.enforcePolicyOnInvoke !== false;
   let mainPort = options.port;
   const server = await startHttpServer(async (request, response) => {
     const path = request.url?.split('?')[0] ?? '/';
@@ -252,6 +259,10 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     }
     if (request.method === 'GET' && path === '/health') {
       sendJson(response, 200, { service: 'main', status: 'online' });
+      return;
+    }
+    if (!isAuthorizedRequest(request, apiToken)) {
+      sendFailure(response, 'unknown', unauthorizedError(path), 401);
       return;
     }
     if (request.method === 'GET' && path === '/status') {
@@ -340,12 +351,23 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       const timeoutMs = typeof record.timeoutMs === 'number' && Number.isInteger(record.timeoutMs) && record.timeoutMs > 0
         ? record.timeoutMs
         : undefined;
+      const authenticatedByToken = apiToken !== undefined && isAuthorizedRequest(request, apiToken);
+      const principal = authenticatedByToken
+        ? {
+            id: typeof record.callerId === 'string' && record.callerId.trim().length > 0
+              ? record.callerId.trim()
+              : 'service:main',
+            kind: 'service',
+            roles: ['service'],
+            authenticated: true,
+          }
+        : typeof record.callerId === 'string' && record.callerId.trim().length > 0
+          ? { id: record.callerId.trim(), kind: 'caller', authenticated: false }
+          : ANONYMOUS_PRINCIPAL;
       const invokeResult = await capabilities.invoke(address, record.payload ?? null, {
         ...(correlationId !== undefined ? { correlationId } : {}),
         ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-        ...(options.policyGate !== undefined && typeof record.callerId === 'string'
-          ? { policyGate: options.policyGate, principal: { id: record.callerId, kind: 'caller' } }
-          : {}),
+        ...(shouldEnforcePolicy ? { policyGate: options.policyGate, principal } : {}),
         onOutcome: (moduleId, latencyMs, ok, capAddress, corrId) => {
           healthAggregator.recordCall(moduleId, latencyMs, ok, capAddress, corrId);
         },
@@ -390,7 +412,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         async (signal) => {
           const remote = await fetch(targetUrl, {
             method,
-            headers: rawBody !== undefined ? { 'content-type': 'application/json' } : {},
+            headers: buildAuthHeaders(apiToken, rawBody !== undefined ? { 'content-type': 'application/json' } : {}),
             ...(rawBody !== undefined ? { body: rawBody } : {}),
             signal,
           });
@@ -446,7 +468,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         }
         const port = target === 'builder' ? options.builderPort : target === 'runtime' ? options.runtimePort : options.hubPort!;
         const targetHost = target === 'hub' ? hubHost : '127.0.0.1';
-        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator, targetHost);
+        result = await dispatchRemoteSync(target, port, syncRequest, syncTimeoutMs, contourBreakers[target], healthAggregator, targetHost, apiToken);
       } else {
         try { result = await syncApi.execute(syncRequest); }
         catch (error) {
@@ -469,7 +491,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       try {
         assertEventEnvelope(body);
         const event = body as EventEnvelope;
-        const result = await options.eventBus.publish(event);
+        const result = await options.eventBus.publish(event, { skipTransport: isRelayedEvent(request) });
         recordDiagnostic('event', event.eventName, { event, delivery: result });
         for (const deliveryError of result.errors) {
           recordError(deliveryError.error, 'event-delivery', {

@@ -1,6 +1,51 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { OneCoreError } from '../errors.js';
 
 export type ConfigValidator<T> = (value: unknown) => T;
+
+export interface StatePersistenceBackend {
+  load(): Record<string, Record<string, unknown>>;
+  save(data: Record<string, Record<string, unknown>>): void;
+}
+
+/**
+ * File-backed persistence backend for operational core module state.
+ * Intentionally separate from any external session store; uses unique
+ * temporary filenames and atomic rename on write.
+ */
+export class FileStatePersistence implements StatePersistenceBackend {
+  private readonly filePath: string;
+
+  constructor(filePath: string) {
+    if (filePath.trim().length === 0) {
+      throw new OneCoreError('State persistence path must not be blank', 'STATE_PATH_INVALID');
+    }
+    this.filePath = filePath;
+  }
+
+  load(): Record<string, Record<string, unknown>> {
+    if (!existsSync(this.filePath)) return {};
+    const raw = readFileSync(this.filePath, 'utf8');
+    const parsed = JSON.parse(raw) as { version?: unknown; namespaces?: unknown };
+    if (!parsed || parsed.version !== 1 || typeof parsed.namespaces !== 'object' || parsed.namespaces === null) {
+      throw new OneCoreError(`Unsupported state persistence format at ${this.filePath}`, 'STATE_FORMAT_INVALID');
+    }
+    return parsed.namespaces as Record<string, Record<string, unknown>>;
+  }
+
+  save(data: Record<string, Record<string, unknown>>): void {
+    mkdirSync(dirname(this.filePath), { recursive: true });
+    const temp = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
+    writeFileSync(temp, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), namespaces: data }, null, 2) + '\n', 'utf8');
+    renameSync(temp, this.filePath);
+  }
+}
+
+export interface StateStoreOptions {
+  persistence?: StatePersistenceBackend;
+}
 
 export interface ScopedStateStore {
   readonly namespace: string;
@@ -13,6 +58,19 @@ export interface ScopedStateStore {
 
 export class StateStore {
   private readonly namespaces = new Map<string, Map<string, unknown>>();
+  private readonly persistence: StatePersistenceBackend | undefined;
+
+  constructor(options: StateStoreOptions = {}) {
+    this.persistence = options.persistence;
+    if (this.persistence !== undefined) {
+      const loaded = this.persistence.load();
+      for (const [namespace, entries] of Object.entries(loaded)) {
+        if (entries !== null && typeof entries === 'object') {
+          this.namespaces.set(namespace, new Map(Object.entries(entries)));
+        }
+      }
+    }
+  }
 
   forModule(moduleId: string): ScopedStateStore {
     const namespace = assertNamespace(moduleId);
@@ -20,10 +78,20 @@ export class StateStore {
     return {
       namespace,
       get: <T = unknown>(key: string): T | undefined => bucket.get(key) as T | undefined,
-      set: <T = unknown>(key: string, value: T): void => { bucket.set(key, value); },
-      delete: (key: string): boolean => bucket.delete(key),
+      set: <T = unknown>(key: string, value: T): void => {
+        bucket.set(key, value);
+        this.flush();
+      },
+      delete: (key: string): boolean => {
+        const deleted = bucket.delete(key);
+        if (deleted) this.flush();
+        return deleted;
+      },
       keys: (): string[] => [...bucket.keys()],
-      clear: (): void => { bucket.clear(); },
+      clear: (): void => {
+        bucket.clear();
+        this.flush();
+      },
     };
   }
 
@@ -33,6 +101,7 @@ export class StateStore {
 
   set<T = unknown>(moduleId: string, key: string, value: T): void {
     this.ensureBucket(assertNamespace(moduleId)).set(key, value);
+    this.flush();
   }
 
   listNamespaces(): string[] {
@@ -43,6 +112,15 @@ export class StateStore {
     const bucket = this.namespaces.get(assertNamespace(moduleId));
     if (bucket === undefined) return {};
     return Object.fromEntries(bucket.entries());
+  }
+
+  private flush(): void {
+    if (this.persistence === undefined) return;
+    const data: Record<string, Record<string, unknown>> = {};
+    for (const [namespace, bucket] of this.namespaces.entries()) {
+      data[namespace] = Object.fromEntries(bucket.entries());
+    }
+    this.persistence.save(data);
   }
 
   private ensureBucket(namespace: string): Map<string, unknown> {

@@ -1,8 +1,20 @@
 export interface PolicyPrincipal {
   readonly id: string;
   readonly kind: string;
+  readonly authenticated: boolean;
+  readonly roles?: readonly string[];
   readonly grants?: readonly string[];
 }
+
+/**
+ * Default unauthenticated principal supplied when no caller identity is present.
+ * Policy evaluators must explicitly allow anonymous access; deny-by-default applies.
+ */
+export const ANONYMOUS_PRINCIPAL: PolicyPrincipal = Object.freeze({
+  id: 'anonymous',
+  kind: 'anonymous',
+  authenticated: false,
+});
 
 export interface PolicyRequest {
   readonly principal: PolicyPrincipal;

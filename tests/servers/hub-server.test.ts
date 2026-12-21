@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventBus } from '../../core/event-bus/event-bus.js';
@@ -137,6 +137,85 @@ test('Main reports HUB contour status, proxies /api/hub/*, and degrades graceful
     assert.equal(statusAfterStop.data.contours.hub.status, 'offline');
   } finally {
     await main.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('HubSessionStore prevents concurrent open on the same file and releases lock on close', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-hub-lock-'));
+  const storagePath = join(dir, 'sessions.json');
+  const first = await createHubServer({ port: 0, storagePath });
+  try {
+    await assert.rejects(
+      () => createHubServer({ port: 0, storagePath }),
+      /already locked/,
+    );
+  } finally {
+    await first.close();
+  }
+
+  // Reopening after clean close succeeds immediately.
+  const second = await createHubServer({ port: 0, storagePath });
+  try {
+    const health = await jsonRequest(second.port, 'GET', '/health');
+    assert.equal(health.status, 200);
+  } finally {
+    await second.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('API token protects Main and HUB routes while /health remains open and Main forwards token', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-auth-'));
+  const apiToken = 'test-secret-token-123';
+  const hub = await createHubServer({ port: 0, storagePath: join(dir, 'sessions.json'), apiToken });
+  const main = await createMainServer({
+    port: 0,
+    hubPort: hub.port,
+    builderPort: 1,
+    runtimePort: 1,
+    apiToken,
+    registry: new ModuleRegistry(),
+    syncApi: new SyncApi(),
+    eventBus: new EventBus(),
+  });
+  try {
+    // Health stays accessible without token.
+    assert.equal((await jsonRequest(main.port, 'GET', '/health')).status, 200);
+    assert.equal((await jsonRequest(hub.port, 'GET', '/health')).status, 200);
+
+    // Protected endpoints reject missing token.
+    assert.equal((await jsonRequest(main.port, 'GET', '/status')).status, 401);
+    assert.equal((await jsonRequest(hub.port, 'GET', '/api/hub/sessions')).status, 401);
+
+    // Authenticated request to Main proxies through to authenticated HUB seamlessly.
+    const res = await fetch(`http://127.0.0.1:${main.port}/api/hub/sessions`, {
+      headers: { authorization: `Bearer ${apiToken}` },
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json() as { count: number };
+    assert.equal(data.count, 0);
+  } finally {
+    await main.close();
+    await hub.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('HubSessionStore takes over stale lockfile from dead PID and leaves no stray temp files', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-hub-stale-'));
+  const storagePath = join(dir, 'sessions.json');
+  await writeFile(`${storagePath}.lock`, '999999');
+
+  const hub = await createHubServer({ port: 0, storagePath });
+  try {
+    hub.store.createSession({ agentId: 'a1', modelId: 'm1' });
+    hub.store.createSession({ agentId: 'a2', modelId: 'm2' });
+    const files = await readdir(dir);
+    assert.equal(files.some(name => name.endsWith('.tmp')), false);
+    assert.equal(hub.store.listSessions().length, 2);
+  } finally {
+    await hub.close();
     await rm(dir, { recursive: true, force: true });
   }
 });

@@ -47,11 +47,14 @@
 1. **HUB как независимый контур:** `HUB` (`3100`) входит в `scripts/services.mjs` наряду с `Builder` (`3102`), `Runtime` (`3103`) и `Main` (`3101`). Порядок запуска: `hub → builder → runtime → main`; порядок остановки обратный.
 2. **Владелец Capability Registry:** единый `CapabilityRegistry` централизован в `Main`. Остальные контуры используют его через Sync API; дублирующие реестры возможностей не создаются.
 3. **Роль HUB:** HUB — **хранилище контекста и слой восстановления, а не исполнитель**. Выполнение запросов к моделям и Model Router относятся к `Runtime`.
-4. **Два режима запуска:** `npm run services -- start` запускает четыре независимых процесса (production-топология с изоляцией сбоев); `npm start` / `npm run dev` (`servers/all.ts`) запускает все четыре контура в одном процессе для разработки.
-5. **PolicyGate:** до реализации полноценного Policy Engine флаг `enforcePolicyOnInvoke` в `BootstrapHost` остаётся `false`. Включение обязательно перед подключением первого модуля, выполняющего действия.
+4. **Два режима запуска:** `npm run services -- start` запускает четыре независимых процесса (production-топология с изоляцией сбоев); `npm start` / `npm run dev` (`servers/all.ts`) запускает все четыре контура в одном процессе для разработки. Оба режима используют общий набор системных адаптеров (`servers/main/diagnostics-adapter.ts`).
+5. **PolicyGate и граница доверия HTTP:** `ANONYMOUS_PRINCIPAL` (`authenticated: false`) подставляется автоматически, если `principal`/`callerId` не переданы — `PolicyGate` невозможно обойти. Все HTTP-контуры по умолчанию слушают `127.0.0.1`; bind на wildcard (`0.0.0.0`/`::`) без `ONECORE_API_TOKEN` запрещён при старте. Подробнее — `docs/SECURITY.md`.
 6. **Планирование зависимостей:** каноническим планировщиком запуска является `planModuleLaunch` (`core/lifecycle/dependency-plan.ts`). Функция `resolveDependencyOrder` (`core/lifecycle/dependency-order.ts`) помечена `@deprecated`; общий helper `satisfiesVersion` переиспользуется без дублирования.
-7. **Мониторинг здоровья:** `BootstrapHost` предоставляет периодический планировщик `startHealthMonitor(intervalMs)` / `stopHealthMonitor()` с защитой от наложения проверок и автоматической остановкой в `host.stop()`. `Main` (`servers/main/index.ts` и `servers/all.ts`) запускает его автоматически (интервал задаётся через `HEALTH_CHECK_INTERVAL_MS`, по умолчанию `30000` мс; `0` отключает).
+7. **Мониторинг здоровья и автовосстановление:** `BootstrapHost` предоставляет периодический планировщик `startHealthMonitor(intervalMs)` / `stopHealthMonitor()` с защитой от наложения проверок и автоматической остановкой в `host.stop()`. При `health() -> unhealthy` и наличии `adapter.recover` вызывается `recover(moduleId)`; при сбое старта `rollbackStarted` освобождает ресурсы уже инициализированных модулей (сохраняя статус `failed` у упавшего); `stop()` не блокируется ошибкой одного модуля.
 8. **Единая конфигурация HUB:** `ports.hub` (по умолчанию `3100`, env `HUB_PORT`) включён в `ServicePorts` и `loadBootstrapConfig` наравне с `mainServer`, `builder` и `runtime`. `Main` и `scripts/services.mjs` используют `HUB_HOST` (нормализуя wildcard-адреса `0.0.0.0`/`::` к `127.0.0.1` для клиентских запросов).
+9. **Изоляция модулей (Волна 3):** `BootstrapHost` поддерживает `isolatedEntries` для манифестов с `resources.isolation = 'worker'` (`WorkerIsolatedAdapter` на `node:worker_threads` с `resourceLimits` по `memoryMb`) и `'process'` (`ProcessIsolatedAdapter` на `node:child_process#fork` IPC). Вызовы контрактов проксируются через IPC, сбой воркера/процесса не роняет хост, переводит модуль в `failed` и capabilities в `unavailable`, а `recover()` перезапускает воркер/процесс.
+10. **Межпроцессная шина событий (Волна 3):** `EventBus` поддерживает подключаемый `EventTransport`; в `servers/shared/event-relay.ts` реализован `createHttpEventRelayTransport` поверх `POST /api/events` (с сохранением `correlationId`/`causationId`, заголовком `x-onecore-event-relay: 1` для защиты от echo-циклов, передачей `ONECORE_API_TOKEN` и изоляцией ошибок недоступного получателя).
+11. **Разделение персистентности (Волна 3):** оперативное состояние модулей ядра (`StateStore`) поддерживает опциональный `FileStatePersistence` (атомарная запись через `.pid.uuid.tmp`), строго отделённый от `HubSessionStore` (файл сессий/чекпоинтов HUB с эксклюзивным lockfile и захватом stale lock от мёртвых PID) и будущей долговременной памяти (`Memory`).
 
 ## 7. Карта источников истины
 
@@ -60,9 +63,18 @@
 | Реестр модулей и их статусы | `ModuleRegistry` в `Main` | In-memory (восстанавливается из манифестов) |
 | Реестр возможностей | `CapabilityRegistry` в `Main` | In-memory (обновляется из манифестов и адаптеров) |
 | Порядок запуска и lifecycle | `BootstrapHost` + `planModuleLaunch` | Runtime-состояние процесса |
-| Незавершённые сессии, чекпоинты, восстановление | `HubSessionStore` в `HUB` (`3100`) | Персистентный JSON (атомарная запись на диск) |
-| Оперативное состояние модулей ядра | `StateStore` в `core/storage/` | In-memory (изолировано по `moduleId`) |
+| Незавершённые сессии, чекпоинты, восстановление | `HubSessionStore` в `HUB` (`3100`) | Персистентный JSON (атомарная запись, `.lock` от второго процесса) |
+| Оперативное состояние модулей ядра | `StateStore` в `core/storage/` | In-memory или отдельный `FileStatePersistence` (изолировано по `moduleId`) |
 | Конфигурация и секреты модулей | `ConfigProvider` в `core/storage/` | In-memory (разделено от state) |
-| События и ошибки границы | `EventBus` (`core/event-bus/`) | In-process (межпроцессная шина пока не реализована) |
-| Долговременная память (Memory) | Внешний доменный модуль (будущий) | Не реализовано |
+| События и ошибки границы | `EventBus` (`core/event-bus/`) | In-process + HTTP relay (`createHttpEventRelayTransport`, защита от echo-loop) |
+| Долговременная память (Memory) | Внешний доменный модуль (будущий) | Не реализовано (гейт Волны 4) |
+
+## 8. Гейт готовности к Волне 4 (НЕ выполнялась)
+Доменные модули (`Agents`, `Model Router`, интеграции провайдеров моделей, `Tools`, `Memory`, `Builder Core`) **намеренно не реализовывались** в рамках Волн 1–3. Начинать Волну 4 допустимо только при выполнении всех критериев:
+- [ ] **Волна 1 закрыта:** `PolicyGate` без обхода (`ANONYMOUS_PRINCIPAL`), `127.0.0.1` по умолчанию, отказ bind на `0.0.0.0`/`::` без `ONECORE_API_TOKEN`, CI проверяет безопасность и smoke 4 процессов.
+- [ ] **Волна 2 закрыта:** rollback при сбое `start()` после `init()`, неблокирующий `stop()`, `health() -> recover()`, единый `ports.hub` (`3100`), паритет режимов запуска, эксклюзивный `.lock` у `HubSessionStore`.
+- [ ] **Волна 3 закрыта:** `WorkerIsolatedAdapter` и `ProcessIsolatedAdapter` с краш-изоляцией и `recover()`, межпроцессный HTTP relay `EventBus`, опциональный `FileStatePersistence` для `StateStore` отдельно от `HubSessionStore`.
+- [ ] **Архитектурные инварианты соблюдены:** 0 доменных слов в `core/`, нет импортов между модулями и нет импортов из `servers/`/`modules/` в `core/`.
+- [ ] **Включение Policy:** перед подключением первого доменного модуля, выполняющего действия, `enforcePolicyOnInvoke` должен быть включён с боевым `PolicyEvaluator` (deny-by-default).
+
 

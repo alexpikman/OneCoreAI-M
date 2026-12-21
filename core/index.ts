@@ -6,6 +6,8 @@ export * from './capabilities/capability-registry.js';
 export * from './lifecycle/dependency-order.js';
 export * from './lifecycle/dependency-plan.js';
 export * from './isolation/error-boundary.js';
+export * from './isolation/worker-runner.js';
+export * from './isolation/process-runner.js';
 export * from './storage/isolated-stores.js';
 export * from './observability/health-aggregator.js';
 export * from './policy/contract.js';

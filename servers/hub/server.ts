@@ -1,6 +1,10 @@
-import type { SyncApiResponse } from '../../core/contracts/types.js';
+import { normalizeContractError } from '../../core/contracts/errors.js';
+import type { EventEnvelope, SyncApiResponse } from '../../core/contracts/types.js';
+import { assertEventEnvelope } from '../../core/contracts/validate.js';
+import type { EventBus } from '../../core/event-bus/event-bus.js';
 import type { SyncApi } from '../../core/sync-api/sync-api.js';
-import { invalidRequestError, notFoundError, readJsonBody, sendFailure, sendJson, startHttpServer } from '../shared/http-server.js';
+import { isRelayedEvent } from '../shared/event-relay.js';
+import { invalidRequestError, isAuthorizedRequest, notFoundError, readJsonBody, requestIdFrom, resolveApiToken, sendFailure, sendJson, startHttpServer, unauthorizedError } from '../shared/http-server.js';
 import type { RunningHttpServer } from '../shared/http-types.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
 import { HubSessionStore } from './store.js';
@@ -12,6 +16,8 @@ export interface HubServerOptions {
   storagePath?: string;
   store?: HubSessionStore;
   syncApi?: SyncApi;
+  eventBus?: EventBus;
+  apiToken?: string;
 }
 
 export interface RunningHubServer extends RunningHttpServer {
@@ -45,7 +51,9 @@ const VALID_TASK_STATUSES = new Set<HubTaskStatus>(['idle', 'running', 'paused',
 
 export async function createHubServer(options: HubServerOptions): Promise<RunningHubServer> {
   const store = options.store ?? new HubSessionStore(options.storagePath);
+  const ownsStore = options.store === undefined;
   const syncApi = options.syncApi ?? createHubSyncApi(store);
+  const apiToken = resolveApiToken(options.apiToken);
 
   const server = await startHttpServer(async (request, response) => {
     const rawUrl = request.url ?? '/';
@@ -65,6 +73,11 @@ export async function createHubServer(options: HubServerOptions): Promise<Runnin
       return;
     }
 
+    if (!isAuthorizedRequest(request, apiToken)) {
+      sendFailure(response, 'unknown', unauthorizedError(path), 401);
+      return;
+    }
+
     if (method === 'POST' && path === '/api/sync') {
       let body: unknown;
       try { body = await readJsonBody(request); }
@@ -74,6 +87,23 @@ export async function createHubServer(options: HubServerOptions): Promise<Runnin
       }
       const result: SyncApiResponse = await syncApi.execute(body);
       sendJson(response, 200, result);
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/events' && options.eventBus !== undefined) {
+      let body: unknown;
+      try { body = await readJsonBody(request); }
+      catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid JSON body'));
+        return;
+      }
+      try {
+        assertEventEnvelope(body);
+        const result = await options.eventBus.publish(body as EventEnvelope, { skipTransport: isRelayedEvent(request) });
+        sendJson(response, 200, result);
+      } catch (error) {
+        sendFailure(response, requestIdFrom(body), normalizeContractError(error, { target: 'event-bus' }), 400);
+      }
       return;
     }
 
@@ -287,5 +317,15 @@ export async function createHubServer(options: HubServerOptions): Promise<Runnin
     sendFailure(response, 'unknown', notFoundError(path), 404);
   }, options.port, options.host);
 
-  return { ...server, store };
+  return {
+    port: server.port,
+    store,
+    close: async () => {
+      try {
+        await server.close();
+      } finally {
+        if (ownsStore) store.close();
+      }
+    },
+  };
 }

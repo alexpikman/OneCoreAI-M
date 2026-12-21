@@ -10,16 +10,21 @@ import {
   CircuitBreaker,
   ConfigProvider,
   EventBus,
+  FileStatePersistence,
   HealthAggregator,
   ModuleRegistry,
   PolicyGate,
+  ProcessIsolatedAdapter,
   StateStore,
   SyncApi,
+  WorkerIsolatedAdapter,
   planModuleLaunch,
   runWithBoundary,
 } from '../core/index.js';
 import type { LifecycleAdapter } from '../core/lifecycle/dependency-plan.js';
 import type { ModuleManifest } from '../core/types.js';
+import { readdir } from 'node:fs/promises';
+import { HubSessionStore } from '../servers/hub/store.js';
 import { createMainServer } from '../servers/main/server.js';
 
 function manifest(overrides: Partial<ModuleManifest> & Pick<ModuleManifest, 'id'>): ModuleManifest {
@@ -295,6 +300,406 @@ test('BootstrapHost periodic health monitor updates status and stops cleanly', a
     await host.stop();
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(checks, checksBeforeStop);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('PolicyGate cannot be bypassed by omitting principal or callerId', async () => {
+  const seenPrincipals: string[] = [];
+  const policyGate = new PolicyGate({
+    check: request => {
+      seenPrincipals.push(request.principal.id);
+      return { allowed: request.principal.id === 'trusted', reason: 'policy check' };
+    },
+  });
+
+  const registry = new ModuleRegistry();
+  const capabilities = new CapabilityRegistry();
+  const sample = manifest({
+    id: 'sample.guarded',
+    provides: [{ name: 'sample.guarded', version: '1.0.0' }],
+  });
+  registry.register(sample);
+  registry.updateStatus('sample.guarded', 'running');
+  capabilities.registerFromManifest(sample, 'active');
+  capabilities.registerHandler('sample.guarded@1', 'sample.guarded', () => 'secret-result');
+
+  // Direct CapabilityRegistry.invoke() without principal must still invoke PolicyGate as anonymous.
+  const directDenied = await capabilities.invoke('sample.guarded@1', null, { policyGate });
+  assert.equal(directDenied.ok, false);
+  if (!directDenied.ok) assert.equal(directDenied.error.code, 'FORBIDDEN');
+  assert.deepEqual(seenPrincipals, ['anonymous']);
+
+  const main = await createMainServer({
+    port: 0,
+    builderPort: 1,
+    runtimePort: 1,
+    registry,
+    capabilities,
+    policyGate,
+    syncApi: new SyncApi(),
+    eventBus: new EventBus(),
+  });
+  try {
+    // Missing callerId on HTTP API must still run PolicyGate and be rejected.
+    const resNoCaller = await fetch(`http://127.0.0.1:${main.port}/api/capabilities/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: 'no-caller', address: 'sample.guarded@1', payload: null }),
+    });
+    const jsonNoCaller = await resNoCaller.json() as { ok: boolean; error: { code: string } };
+    assert.equal(jsonNoCaller.ok, false);
+    assert.equal(jsonNoCaller.error.code, 'FORBIDDEN');
+
+    const resTrusted = await fetch(`http://127.0.0.1:${main.port}/api/capabilities/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: 'trusted-1', address: 'sample.guarded@1', callerId: 'trusted', payload: null }),
+    });
+    const jsonTrusted = await resTrusted.json() as { ok: boolean; data: string };
+    assert.equal(jsonTrusted.ok, true);
+    assert.equal(jsonTrusted.data, 'secret-result');
+  } finally {
+    await main.close();
+  }
+});
+
+test('BootstrapHost rolls back initialized adapter on start failure and stops remaining modules on stop error', async () => {
+  const dir1 = await mkdtemp(join(tmpdir(), 'onecore-init-rb-'));
+  let failingStopped = 0;
+  try {
+    await writeFile(join(dir1, 'only.json'), JSON.stringify(manifest({ id: 'mod.init-fail' })));
+    const adapter: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: false, error: 'start boom' }),
+      stop: () => { failingStopped += 1; return { ok: true }; },
+      health: () => ({ state: 'unhealthy', checkedAt: new Date().toISOString() }),
+    };
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir1, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.init-fail': adapter },
+    );
+    await assert.rejects(() => host.run(), /mod\.init-fail/);
+    assert.equal(failingStopped, 1);
+  } finally {
+    await rm(dir1, { recursive: true, force: true });
+  }
+
+  const dir2 = await mkdtemp(join(tmpdir(), 'onecore-nonblock-stop-'));
+  const stopped: string[] = [];
+  try {
+    await writeFile(join(dir2, 'a.json'), JSON.stringify(manifest({ id: 'mod.first' })));
+    await writeFile(join(dir2, 'b.json'), JSON.stringify(manifest({
+      id: 'mod.second',
+      dependencies: [{ id: 'mod.first', version: '^1.0.0' }],
+    })));
+    const first: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: true }),
+      stop: () => { stopped.push('mod.first'); return { ok: true }; },
+      health: () => ({ state: 'healthy', checkedAt: new Date().toISOString() }),
+    };
+    const second: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: true }),
+      stop: () => { stopped.push('mod.second'); return { ok: false, error: 'stop boom' }; },
+      health: () => ({ state: 'healthy', checkedAt: new Date().toISOString() }),
+    };
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir2, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.first': first, 'mod.second': second },
+    );
+    await host.run();
+    await assert.rejects(() => host.stop(), /mod\.second/);
+    assert.deepEqual(stopped, ['mod.second', 'mod.first']);
+    assert.equal(host.registry.get('mod.first')?.status, 'stopped');
+    assert.equal(host.registry.get('mod.second')?.status, 'failed');
+  } finally {
+    await rm(dir2, { recursive: true, force: true });
+  }
+});
+
+test('Anonymous principal is allowed only when PolicyEvaluator explicitly allows it, and default PolicyGate denies', async () => {
+  const registry = new ModuleRegistry();
+  const capabilities = new CapabilityRegistry();
+  const sample = manifest({
+    id: 'sample.anon',
+    provides: [{ name: 'sample.anon', version: '1.0.0' }],
+  });
+  registry.register(sample);
+  registry.updateStatus('sample.anon', 'running');
+  capabilities.registerFromManifest(sample, 'active');
+  capabilities.registerHandler('sample.anon@1', 'sample.anon', () => 'public-ok');
+
+  // Default PolicyGate (no evaluator) denies anonymous invocation.
+  const defaultGate = new PolicyGate();
+  const defaultDenied = await capabilities.invoke('sample.anon@1', null, { policyGate: defaultGate });
+  assert.equal(defaultDenied.ok, false);
+  if (!defaultDenied.ok) assert.equal(defaultDenied.error.code, 'FORBIDDEN');
+
+  // Explicit allow for anonymous principal passes.
+  const seen: Array<{ id: string; authenticated: boolean }> = [];
+  const allowAnonGate = new PolicyGate({
+    check: request => {
+      seen.push({ id: request.principal.id, authenticated: request.principal.authenticated });
+      return { allowed: request.principal.id === 'anonymous' && request.principal.authenticated === false, reason: 'explicit anon allow' };
+    },
+  });
+  const allowed = await capabilities.invoke('sample.anon@1', null, { policyGate: allowAnonGate });
+  assert.equal(allowed.ok, true);
+  if (allowed.ok) assert.equal(allowed.value, 'public-ok');
+  assert.deepEqual(seen, [{ id: 'anonymous', authenticated: false }]);
+});
+
+test('BootstrapHost checkHealth() attempts recover() on unhealthy state across all three branches', async () => {
+  // 1. unhealthy + successful recover() -> running
+  const dirOk = await mkdtemp(join(tmpdir(), 'onecore-rec-ok-'));
+  try {
+    await writeFile(join(dirOk, 'a.json'), JSON.stringify(manifest({
+      id: 'mod.heal',
+      provides: [{ name: 'sample.heal', version: '1.0.0' }],
+    })));
+    let state: 'healthy' | 'unhealthy' = 'healthy';
+    let recoverCalls = 0;
+    const adapter: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: true }),
+      stop: () => ({ ok: true }),
+      health: () => ({ state, checkedAt: new Date().toISOString() }),
+      recover: () => { recoverCalls += 1; state = 'healthy'; return { ok: true }; },
+    };
+    const host = new BootstrapHost(
+      { manifestsDirectory: dirOk, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.heal': adapter },
+    );
+    await host.run();
+    state = 'unhealthy';
+    await host.checkHealth();
+    assert.equal(recoverCalls, 1);
+    assert.equal(host.registry.get('mod.heal')?.status, 'running');
+    assert.equal(host.capabilities.resolve('sample.heal@1').status, 'active');
+  } finally {
+    await rm(dirOk, { recursive: true, force: true });
+  }
+
+  // 2. unhealthy + no recover() -> failed, capability unavailable
+  const dirNo = await mkdtemp(join(tmpdir(), 'onecore-rec-no-'));
+  try {
+    await writeFile(join(dirNo, 'a.json'), JSON.stringify(manifest({
+      id: 'mod.noheal',
+      provides: [{ name: 'sample.noheal', version: '1.0.0' }],
+    })));
+    let state: 'healthy' | 'unhealthy' = 'healthy';
+    const adapter: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: true }),
+      stop: () => ({ ok: true }),
+      health: () => ({ state, checkedAt: new Date().toISOString() }),
+    };
+    const host = new BootstrapHost(
+      { manifestsDirectory: dirNo, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.noheal': adapter },
+    );
+    await host.run();
+    state = 'unhealthy';
+    await host.checkHealth();
+    assert.equal(host.registry.get('mod.noheal')?.status, 'failed');
+    assert.throws(() => host.capabilities.resolve('sample.noheal@1'), CapabilityUnavailableError);
+  } finally {
+    await rm(dirNo, { recursive: true, force: true });
+  }
+
+  // 3. unhealthy + failing recover() -> failed, capability unavailable
+  const dirFail = await mkdtemp(join(tmpdir(), 'onecore-rec-fail-'));
+  try {
+    await writeFile(join(dirFail, 'a.json'), JSON.stringify(manifest({
+      id: 'mod.failheal',
+      provides: [{ name: 'sample.failheal', version: '1.0.0' }],
+    })));
+    let state: 'healthy' | 'unhealthy' = 'healthy';
+    const adapter: LifecycleAdapter = {
+      init: () => ({ ok: true }),
+      start: () => ({ ok: true }),
+      stop: () => ({ ok: true }),
+      health: () => ({ state, checkedAt: new Date().toISOString() }),
+      recover: () => ({ ok: false, error: 'cannot recover' }),
+    };
+    const host = new BootstrapHost(
+      { manifestsDirectory: dirFail, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      { 'mod.failheal': adapter },
+    );
+    await host.run();
+    state = 'unhealthy';
+    await host.checkHealth();
+    assert.equal(host.registry.get('mod.failheal')?.status, 'failed');
+    assert.throws(() => host.capabilities.resolve('sample.failheal@1'), CapabilityUnavailableError);
+  } finally {
+    await rm(dirFail, { recursive: true, force: true });
+  }
+});
+
+test('BootstrapHost isolates worker modules, enforces memory limits, handles crashes without killing host, and recovers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-worker-iso-'));
+  try {
+    await writeFile(join(dir, 'worker.json'), JSON.stringify(manifest({
+      id: 'mod.worker',
+      provides: [{ name: 'sample.worker', version: '1.0.0' }],
+      resources: { memoryMb: 64, worker: true, isolation: 'worker' },
+    })));
+    const workerScript = `
+      import { parentPort } from 'node:worker_threads';
+      parentPort.on('message', (msg) => {
+        if (msg.op === 'init' || msg.op === 'start' || msg.op === 'stop') {
+          parentPort.postMessage({ id: msg.id, ok: true });
+          return;
+        }
+        if (msg.op === 'health') {
+          parentPort.postMessage({ id: msg.id, ok: true, value: { state: 'healthy', checkedAt: new Date().toISOString() } });
+          return;
+        }
+        if (msg.op === 'invoke') {
+          if (msg.payload && msg.payload.crash === true) {
+            throw new Error('worker intentional crash');
+          }
+          parentPort.postMessage({ id: msg.id, ok: true, value: { echoed: msg.payload, isolated: 'worker' } });
+        }
+      });
+    `;
+    const entryPath = join(dir, 'worker-entry.mjs');
+    await writeFile(entryPath, workerScript);
+
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      {},
+      { isolatedEntries: { 'mod.worker': { entryPath, requestTimeoutMs: 3_000 } } },
+    );
+
+    await host.run();
+    const adapter = host.getAdapter('mod.worker');
+    if (!(adapter instanceof WorkerIsolatedAdapter)) {
+      throw new Error('Expected WorkerIsolatedAdapter');
+    }
+    assert.equal(adapter.getMemoryLimitMb(), 64);
+    assert.ok(typeof adapter.getThreadId() === 'number');
+    assert.equal(host.registry.get('mod.worker')?.status, 'running');
+
+    const okCall = await host.invokeCapability('sample.worker@1', { value: 7 });
+    assert.equal(okCall.ok, true);
+    if (okCall.ok) assert.deepEqual(okCall.value, { echoed: { value: 7 }, isolated: 'worker' });
+
+    const crashCall = await host.invokeCapability('sample.worker@1', { crash: true });
+    assert.equal(crashCall.ok, false);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(host.registry.get('mod.worker')?.status, 'failed');
+    assert.throws(() => host.capabilities.resolve('sample.worker@1'), CapabilityUnavailableError);
+
+    const recovered = await host.recover('mod.worker');
+    assert.equal(recovered, true);
+    assert.equal(host.registry.get('mod.worker')?.status, 'running');
+    assert.equal(host.capabilities.resolve('sample.worker@1').status, 'active');
+
+    const afterRecover = await host.invokeCapability('sample.worker@1', { value: 99 });
+    assert.equal(afterRecover.ok, true);
+    if (afterRecover.ok) assert.deepEqual(afterRecover.value, { echoed: { value: 99 }, isolated: 'worker' });
+
+    await host.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('BootstrapHost isolates child-process modules over IPC, survives crashes, and recovers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-proc-iso-'));
+  try {
+    await writeFile(join(dir, 'proc.json'), JSON.stringify(manifest({
+      id: 'mod.proc',
+      provides: [{ name: 'sample.proc', version: '1.0.0' }],
+      resources: { memoryMb: 64, worker: false, isolation: 'process' },
+    })));
+    const procScript = `
+      process.on('message', (msg) => {
+        if (msg.op === 'init' || msg.op === 'start' || msg.op === 'stop') {
+          process.send({ id: msg.id, ok: true });
+          return;
+        }
+        if (msg.op === 'health') {
+          process.send({ id: msg.id, ok: true, value: { state: 'healthy', checkedAt: new Date().toISOString() } });
+          return;
+        }
+        if (msg.op === 'invoke') {
+          if (msg.payload && msg.payload.crash === true) {
+            process.exit(1);
+          }
+          process.send({ id: msg.id, ok: true, value: { pid: process.pid, echoed: msg.payload } });
+        }
+      });
+    `;
+    const entryPath = join(dir, 'proc-entry.mjs');
+    await writeFile(entryPath, procScript);
+
+    const host = new BootstrapHost(
+      { manifestsDirectory: dir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      {},
+      { isolatedEntries: { 'mod.proc': { entryPath, requestTimeoutMs: 3_000 } } },
+    );
+
+    await host.run();
+    const adapter = host.getAdapter('mod.proc');
+    if (!(adapter instanceof ProcessIsolatedAdapter)) {
+      throw new Error('Expected ProcessIsolatedAdapter');
+    }
+    const childPid = adapter.getPid();
+    assert.ok(typeof childPid === 'number' && childPid !== process.pid);
+
+    const okCall = await host.invokeCapability('sample.proc@1', { value: 12 });
+    assert.equal(okCall.ok, true);
+    if (okCall.ok) assert.deepEqual(okCall.value, { pid: childPid, echoed: { value: 12 } });
+
+    const crashCall = await host.invokeCapability('sample.proc@1', { crash: true });
+    assert.equal(crashCall.ok, false);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(host.registry.get('mod.proc')?.status, 'failed');
+    assert.throws(() => host.capabilities.resolve('sample.proc@1'), CapabilityUnavailableError);
+
+    const recovered = await host.recover('mod.proc');
+    assert.equal(recovered, true);
+    const newPid = adapter.getPid();
+    assert.ok(typeof newPid === 'number' && newPid !== process.pid && newPid !== childPid);
+    assert.equal(host.registry.get('mod.proc')?.status, 'running');
+
+    const afterRecover = await host.invokeCapability('sample.proc@1', { value: 34 });
+    assert.equal(afterRecover.ok, true);
+    if (afterRecover.ok) assert.deepEqual(afterRecover.value, { pid: newPid, echoed: { value: 34 } });
+
+    await host.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('StateStore with FileStatePersistence persists atomically and stays separate from HubSessionStore', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-state-persist-'));
+  try {
+    const stateFile = join(dir, 'core-state.json');
+    const hubFile = join(dir, 'hub-sessions.json');
+
+    const store1 = new StateStore({ persistence: new FileStatePersistence(stateFile) });
+    store1.forModule('mod.alpha').set('cursor', 42);
+    store1.forModule('mod.beta').set('flag', true);
+
+    const hubStore = new HubSessionStore(hubFile);
+    hubStore.createSession({ sessionId: 'sess-sep', agentId: 'a1', modelId: 'm1', goal: 'sep' });
+    hubStore.close();
+
+    // Reload from disk into a fresh StateStore instance.
+    const store2 = new StateStore({ persistence: new FileStatePersistence(stateFile) });
+    assert.equal(store2.get('mod.alpha', 'cursor'), 42);
+    assert.equal(store2.get('mod.beta', 'flag'), true);
+    assert.equal(store2.get('mod.alpha', 'flag'), undefined);
+
+    const files = await readdir(dir);
+    assert.ok(!files.some(name => name.endsWith('.tmp')), `stray temp files found: ${files.join(', ')}`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

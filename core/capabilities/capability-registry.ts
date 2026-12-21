@@ -1,6 +1,7 @@
 import { OneCoreError } from '../errors.js';
 import { CircuitBreaker, runWithBoundary } from '../isolation/error-boundary.js';
 import type { BoundaryResult } from '../isolation/error-boundary.js';
+import { ANONYMOUS_PRINCIPAL } from '../policy/contract.js';
 import type { PolicyGate, PolicyPrincipal } from '../policy/contract.js';
 import type { ModuleManifest } from '../types.js';
 
@@ -209,9 +210,9 @@ export class CapabilityRegistry {
     payload: TPayload,
     options: CapabilityInvokeOptions = {},
   ): Promise<BoundaryResult<TResult>> {
-    if (options.policyGate !== undefined && options.principal !== undefined) {
+    if (options.policyGate !== undefined) {
       const decision = await options.policyGate.check({
-        principal: options.principal,
+        principal: options.principal ?? ANONYMOUS_PRINCIPAL,
         action: 'capability.invoke',
         resource: address,
         ...(options.correlationId !== undefined ? { correlationId: options.correlationId } : {}),

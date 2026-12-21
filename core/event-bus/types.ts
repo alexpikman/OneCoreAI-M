@@ -4,8 +4,17 @@ export type EventHandler<TPayload = unknown> = (
   event: EventEnvelope<TPayload>,
 ) => void | Promise<void>;
 
+export interface EventTransport {
+  publish(event: EventEnvelope): Promise<void> | void;
+}
+
 export interface EventBusOptions {
   handlerTimeoutMs?: number;
+  transport?: EventTransport;
+}
+
+export interface PublishOptions {
+  skipTransport?: boolean;
 }
 
 export interface SubscriptionOptions {

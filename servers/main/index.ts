@@ -1,7 +1,9 @@
 import { loadBootstrapConfig } from '../../core/bootstrap/config.js';
 import { BootstrapHost } from '../../core/bootstrap/host.js';
 import { EventBus } from '../../core/event-bus/event-bus.js';
+import { resolveBindHost } from '../shared/http-server.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
+import { createSystemAdapters } from './diagnostics-adapter.js';
 import { createMainServer } from './server.js';
 
 function resolveHealthCheckIntervalMs(rawValue: string | undefined): number {
@@ -16,8 +18,10 @@ function resolveHealthCheckIntervalMs(rawValue: string | undefined): number {
 async function start(): Promise<void> {
   const configPath = process.env.BOOTSTRAP_CONFIG ?? 'config/bootstrap.example.json';
   const config = await loadBootstrapConfig(configPath);
+  const hostAddress = resolveBindHost();
   const healthCheckIntervalMs = resolveHealthCheckIntervalMs(process.env.HEALTH_CHECK_INTERVAL_MS);
-  const host = new BootstrapHost(config);
+  const enforcePolicyOnInvoke = process.env.ENFORCE_POLICY === 'true';
+  const host = new BootstrapHost(config, createSystemAdapters(), { enforcePolicyOnInvoke });
   await host.run();
   if (healthCheckIntervalMs > 0) {
     host.startHealthMonitor(healthCheckIntervalMs);
@@ -25,6 +29,7 @@ async function start(): Promise<void> {
   const hubHost = process.env.HUB_HOST;
   const server = await createMainServer({
     port: config.ports.mainServer,
+    host: hostAddress,
     hubPort: config.ports.hub,
     ...(hubHost !== undefined ? { hubHost } : {}),
     builderPort: config.ports.builder,
@@ -33,6 +38,7 @@ async function start(): Promise<void> {
     capabilities: host.capabilities,
     healthAggregator: host.healthAggregator,
     policyGate: host.policyGate,
+    enforcePolicyOnInvoke,
     syncApi: createServiceSyncApi('main'),
     eventBus: new EventBus(),
   });

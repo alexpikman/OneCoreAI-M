@@ -29,37 +29,86 @@ jobs:
       - name: Run full verification suite
         run: npm run check
 
-      - name: Start all four independent services
+      - name: Verify wildcard bind refuses startup without ONECORE_API_TOKEN
+        run: |
+          if ONECORE_HOST=0.0.0.0 ONECORE_API_TOKEN="" node dist/servers/main/index.js; then
+            echo "ERROR: Main started on 0.0.0.0 without ONECORE_API_TOKEN"
+            exit 1
+          fi
+          echo "OK: 0.0.0.0 without ONECORE_API_TOKEN was rejected."
+
+      - name: Start all four independent services with API token
+        env:
+          ONECORE_API_TOKEN: ci-smoke-token
         run: npm run services -- start
 
-      - name: Verify multi-process status and Main contour health
+      - name: Verify multi-process status, security, diagnostics parity, and capability invocation
+        env:
+          ONECORE_API_TOKEN: ci-smoke-token
         run: |
           node -e '
             const { execFileSync } = require("node:child_process");
-            const status = JSON.parse(execFileSync(process.execPath, ["scripts/services.mjs", "status", "--json"], { encoding: "utf8" }));
-            const expected = ["builder", "hub", "main", "runtime"];
-            const actual = status.services.map((s) => s.service).sort();
-            if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-              throw new Error("Unexpected services list: " + JSON.stringify(actual));
-            }
-            for (const s of status.services) {
-              if (s.status !== "online") {
-                throw new Error(`Service ${s.service} is not online: ${JSON.stringify(s)}`);
+            const token = process.env.ONECORE_API_TOKEN;
+            (async () => {
+              const status = JSON.parse(execFileSync(process.execPath, ["scripts/services.mjs", "status", "--json"], { encoding: "utf8" }));
+              const expected = ["builder", "hub", "main", "runtime"];
+              const actual = status.services.map((s) => s.service).sort();
+              if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+                throw new Error("Unexpected services list: " + JSON.stringify(actual));
               }
-            }
-            fetch("http://127.0.0.1:3101/status")
-              .then((res) => { if (!res.ok) throw new Error(`Main /status HTTP ${res.status}`); return res.json(); })
-              .then((body) => {
-                for (const key of ["hub", "builder", "runtime"]) {
-                  if (body?.contours?.[key]?.status !== "online") {
-                    throw new Error(`Main does not report ${key} online: ${JSON.stringify(body?.contours?.[key])}`);
-                  }
+              for (const s of status.services) {
+                if (s.status !== "online") {
+                  throw new Error(`Service ${s.service} is not online: ${JSON.stringify(s)}`);
                 }
-                console.log("Multi-process smoke check passed: hub, builder, runtime, main are online.");
-              })
-              .catch((err) => { console.error(err); process.exit(1); });
+              }
+
+              // GET /health must stay accessible without token.
+              const healthRes = await fetch("http://127.0.0.1:3101/health");
+              if (healthRes.status !== 200) throw new Error(`Expected /health 200, got ${healthRes.status}`);
+
+              // Protected endpoint without token or with wrong token must return 401.
+              const noTokenRes = await fetch("http://127.0.0.1:3101/api/capabilities/invoke", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ requestId: "ci-sec-1", address: "system.diagnostics@1", payload: null }),
+              });
+              if (noTokenRes.status !== 401) throw new Error(`Expected 401 without token, got ${noTokenRes.status}`);
+
+              const badTokenRes = await fetch("http://127.0.0.1:3101/api/capabilities/invoke", {
+                method: "POST",
+                headers: { "content-type": "application/json", authorization: "Bearer wrong" },
+                body: JSON.stringify({ requestId: "ci-sec-2", address: "system.diagnostics@1", payload: null }),
+              });
+              if (badTokenRes.status !== 401) throw new Error(`Expected 401 with wrong token, got ${badTokenRes.status}`);
+
+              const authHeaders = { "content-type": "application/json", authorization: `Bearer ${token}` };
+              const mainStatusRes = await fetch("http://127.0.0.1:3101/status", { headers: authHeaders });
+              if (!mainStatusRes.ok) throw new Error(`Main /status HTTP ${mainStatusRes.status}`);
+              const body = await mainStatusRes.json();
+              for (const key of ["hub", "builder", "runtime"]) {
+                if (body?.contours?.[key]?.status !== "online") {
+                  throw new Error(`Main does not report ${key} online: ${JSON.stringify(body?.contours?.[key])}`);
+                }
+              }
+              const diag = (body?.modules ?? []).find((m) => m?.manifest?.id === "system.diagnostics");
+              if (diag?.status !== "running") {
+                throw new Error(`Expected system.diagnostics to be running in standalone Main, got: ${JSON.stringify(diag)}`);
+              }
+              const invokeRes = await fetch("http://127.0.0.1:3101/api/capabilities/invoke", {
+                method: "POST",
+                headers: authHeaders,
+                body: JSON.stringify({ requestId: "ci-diag-1", address: "system.diagnostics@1", payload: null }),
+              });
+              const invokeBody = await invokeRes.json();
+              if (!invokeRes.ok || invokeBody?.ok !== true) {
+                throw new Error(`Capability invoke failed: ${JSON.stringify(invokeBody)}`);
+              }
+              console.log("Multi-process & security smoke check passed.");
+            })().catch((err) => { console.error(err); process.exit(1); });
           '
 
       - name: Stop all managed services
         if: always()
+        env:
+          ONECORE_API_TOKEN: ci-smoke-token
         run: npm run services -- stop

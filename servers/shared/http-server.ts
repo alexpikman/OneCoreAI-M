@@ -97,3 +97,76 @@ export function invalidRequestError(message: string): ContractError {
 export function notFoundError(path: string): ContractError {
   return createContractError('NOT_FOUND', `HTTP route not found: ${path}`, { target: path });
 }
+
+export function unauthorizedError(path: string): ContractError {
+  return createContractError('FORBIDDEN', 'Authentication required', { retryable: false, target: path });
+}
+
+export function resolveApiToken(explicit?: string): string | undefined {
+  const candidate = explicit ?? process.env.ONECORE_API_TOKEN;
+  if (typeof candidate !== 'string') return undefined;
+  const trimmed = candidate.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function headerValue(headers: IncomingMessage['headers'], name: string): string | undefined {
+  if (headers === undefined) return undefined;
+  const raw = headers[name] ?? headers[name.toLowerCase()];
+  if (typeof raw === 'string') return raw;
+  if (Array.isArray(raw)) return raw[0];
+  return undefined;
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const codeA = i < a.length ? a.charCodeAt(i) : 0;
+    const codeB = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= codeA ^ codeB;
+  }
+  return diff === 0;
+}
+
+export function extractAuthToken(request: IncomingMessage): string | undefined {
+  const auth = headerValue(request.headers, 'authorization');
+  if (auth !== undefined && auth.toLowerCase().startsWith('bearer ')) {
+    const token = auth.slice(7).trim();
+    return token.length > 0 ? token : undefined;
+  }
+  const direct = headerValue(request.headers, 'x-onecore-token');
+  if (direct !== undefined) {
+    const trimmed = direct.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  return undefined;
+}
+
+export function isAuthorizedRequest(request: IncomingMessage, expectedToken?: string): boolean {
+  if (expectedToken === undefined || expectedToken.length === 0) return true;
+  const provided = extractAuthToken(request);
+  if (provided === undefined) return false;
+  return constantTimeEquals(provided, expectedToken);
+}
+
+export function buildAuthHeaders(apiToken?: string, extra: Record<string, string> = {}): Record<string, string> {
+  if (apiToken === undefined || apiToken.length === 0) return extra;
+  return { ...extra, authorization: `Bearer ${apiToken}` };
+}
+
+export function isWildcardBindHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase();
+  return normalized === '0.0.0.0' || normalized === '::' || normalized === '[::]';
+}
+
+export function resolveBindHost(explicitHost?: string, apiToken?: string): string {
+  const raw = explicitHost ?? process.env.ONECORE_HOST ?? process.env.HOST ?? '127.0.0.1';
+  const host = raw.trim() || '127.0.0.1';
+  const effectiveToken = resolveApiToken(apiToken);
+  if (isWildcardBindHost(host) && effectiveToken === undefined) {
+    throw new Error(
+      `Refusing to bind to ${host} without ONECORE_API_TOKEN. Set ONECORE_API_TOKEN or bind to 127.0.0.1.`,
+    );
+  }
+  return host;
+}

@@ -19,6 +19,7 @@ import type {
 import { CircuitBreaker, runWithBoundary } from '../isolation/error-boundary.js';
 import type { CircuitBreakerOptions } from '../isolation/error-boundary.js';
 import type { HealthAggregator } from '../observability/health-aggregator.js';
+import { ANONYMOUS_PRINCIPAL } from '../policy/contract.js';
 import type { PolicyGate } from '../policy/contract.js';
 import type {
   SyncApiContext,
@@ -116,8 +117,11 @@ export class SyncApi {
       const correlationId = typeof validRequest.trace?.correlationId === 'string'
         ? validRequest.trace.correlationId
         : undefined;
+      const principal = typeof validRequest.callerId === 'string' && validRequest.callerId.trim().length > 0
+        ? { id: validRequest.callerId.trim(), kind: 'caller', authenticated: false }
+        : ANONYMOUS_PRINCIPAL;
       const decision = await this.policyGate.check({
-        principal: { id: validRequest.callerId ?? 'anonymous', kind: 'caller' },
+        principal,
         action: validRequest.action,
         resource: validRequest.contractName,
         ...(correlationId !== undefined ? { correlationId } : {}),
