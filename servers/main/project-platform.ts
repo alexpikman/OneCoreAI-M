@@ -123,6 +123,17 @@ function plainObject(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError(field + ' must be an object');
   return value as Record<string, unknown>;
 }
+function wouldCreatePlacementCycle(placements: readonly PlacementRecord[], placementId: string, parentId: string | null): boolean {
+  const visited = new Set<string>();
+  let current = parentId;
+  while (current !== null) {
+    if (current === placementId || visited.has(current)) return true;
+    visited.add(current);
+    current = placements.find(item => item.id === current)?.parentId ?? null;
+  }
+  return false;
+}
+
 function isSafeOrigin(request: IncomingMessage, trustedOrigins: ReadonlySet<string>): boolean {
   const origin = request.headers.origin;
   if (origin === undefined) return true;
@@ -342,6 +353,37 @@ export class MainProjectPlatform {
       if (collection === 'placements' && method === 'GET' && !recordId) {
         send(response, 200, { placements: projectData.placements }); return true;
       }
+      if (collection === 'placements' && method === 'PATCH' && !recordId) {
+        const body = await readBody(request);
+        if (!Array.isArray(body.placementIds) || body.placementIds.length === 0 || body.placementIds.length > 500 ||
+            body.placementIds.some(id => typeof id !== 'string') || new Set(body.placementIds).size !== body.placementIds.length) {
+          throw new TypeError('placementIds must be an array of 1 to 500 unique placement IDs');
+        }
+        const selected = projectData.placements.filter(item => body.placementIds!.includes(item.id));
+        if (selected.length !== body.placementIds.length) throw new TypeError('Every placement must belong to this project');
+        const parentId = body.parentId === undefined ? undefined : body.parentId === null ? null : validName(body.parentId, 'parentId', 80);
+        if (parentId !== undefined && parentId !== null &&
+            (!projectData.placements.some(item => item.id === parentId) || selected.some(item => item.id === parentId))) {
+          throw new TypeError('parentId must reference a placement outside the moved group');
+        }
+        if (parentId !== undefined && selected.some(item => wouldCreatePlacementCycle(projectData.placements, item.id, parentId))) {
+          throw new TypeError('Moving this group would create a placement cycle');
+        }
+        const positionStart = body.positionStart === undefined ? undefined : body.positionStart;
+        if (positionStart !== undefined && (typeof positionStart !== 'number' || !Number.isInteger(positionStart) || positionStart < 0)) {
+          throw new TypeError('positionStart must be a non-negative integer');
+        }
+        const region = body.region === undefined ? undefined : validName(body.region, 'region', 80);
+        const now = new Date().toISOString();
+        selected.forEach((item, index) => {
+          if (parentId !== undefined) item.parentId = parentId;
+          if (region !== undefined) item.region = region;
+          if (positionStart !== undefined) item.position = positionStart + index;
+          item.updatedAt = now;
+        });
+        projectData.project.updatedAt = now;
+        this.persist(); send(response, 200, { placements: selected }); return true;
+      }
       if (collection === 'placements' && method === 'POST' && !recordId) {
         const body = await readBody(request);
         const entityId = validName(body.entityId, 'entityId', 80);
@@ -369,7 +411,7 @@ export class MainProjectPlatform {
         }
         if (body.parentId !== undefined) {
           const parentId = body.parentId === null ? null : validName(body.parentId, 'parentId', 80);
-          if (parentId !== null && (parentId === placement.id || !projectData.placements.some(item => item.id === parentId))) throw new TypeError('parentId must reference another placement in this project');
+          if (parentId !== null && (!projectData.placements.some(item => item.id === parentId) || wouldCreatePlacementCycle(projectData.placements, placement.id, parentId))) throw new TypeError('parentId must reference another placement without creating a cycle');
           placement.parentId = parentId;
         }
         if (body.region !== undefined) placement.region = validName(body.region, 'region', 80);
