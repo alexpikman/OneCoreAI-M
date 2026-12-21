@@ -10,6 +10,7 @@ import { LogsDiagnostics } from './pages/LogsDiagnostics';
 import { Modules } from './pages/Modules';
 import { Overview } from './pages/Overview';
 import { Processes } from './pages/Processes';
+import { Projects } from './pages/Projects';
 
 function ActiveControlView(): ReactNode {
   const { tab } = usePlatform();
@@ -33,6 +34,8 @@ function ActiveControlView(): ReactNode {
       return <Events />;
     case 'logs':
       return <LogsDiagnostics />;
+    case 'projects':
+      return <Projects />;
     default:
       return <Overview />;
   }
