@@ -87,6 +87,7 @@ function closeServer(server: Server): Promise<void> {
       if (error !== undefined) reject(error);
       else resolve();
     });
+    server.closeIdleConnections();
   });
 }
 
