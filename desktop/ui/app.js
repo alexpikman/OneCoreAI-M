@@ -1,5 +1,6 @@
 const invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
 const services = ["main", "builder", "runtime"];
+const logServices = [...services, "previewProxy"];
 let busy = false;
 let refreshTimer = null;
 
@@ -55,7 +56,7 @@ function renderServices(items) {
 }
 function renderLogs(logs) {
   const selected = byId("log-service").value;
-  const keys = selected === "all" ? services : [selected];
+  const keys = selected === "all" ? logServices : [selected];
   const content = keys.map((name) => "===== " + name.toUpperCase() + " =====\n" + (logs[name] || "(no log output yet)")).join("\n\n");
   byId("log-output").textContent = content;
   const pre = byId("log-output");
