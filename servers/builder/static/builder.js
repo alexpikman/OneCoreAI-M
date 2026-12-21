@@ -60,15 +60,20 @@
       status('Раскладка сохранена', 'good');
     } catch (error) { status(error.message || 'Не удалось сохранить раскладку', 'bad'); }
   }
+  async function initializeWorkspace() {
+    let layoutIssue = '';
+    try { await loadLayout(); }
+    catch (error) { layoutIssue = error.message || 'Раскладка недоступна'; }
+    await loadProjects();
+    status(layoutIssue ? 'Проекты доступны; сохранение раскладки недоступно: ' + layoutIssue : 'Main подключён. OneCore Studio готов к работе.', layoutIssue ? 'bad' : 'good');
+  }
   async function loadAuth() {
     try {
       const data = await mainApi('/auth/status');
       authenticated = data.session === true;
       if (!data.configured) { status('Администратор не настроен. Задайте ONECORE_ADMIN_USERNAME и ONECORE_ADMIN_PASSWORD.', 'bad'); return; }
       if (!authenticated) { status('Войдите в Main, чтобы редактировать проекты.'); return; }
-      await loadLayout();
-      await loadProjects();
-      status('Main подключён. OneCore Studio готов к работе.', 'good');
+      await initializeWorkspace();
     } catch (error) { authenticated = false; status(error.message || 'Main недоступен', 'bad'); }
   }
   async function login() {
@@ -77,8 +82,7 @@
       await mainApi('/auth/login', { method: 'POST', body: JSON.stringify({ username: usernameInput.value, password: passwordInput.value }) });
       passwordInput.value = '';
       authenticated = true;
-      await loadLayout(); await loadProjects();
-      status('Вход выполнен. Проекты загружены.', 'good');
+      await initializeWorkspace();
     } catch (error) { authenticated = false; status(error.message || 'Ошибка входа', 'bad'); }
   }
   async function logout() {
