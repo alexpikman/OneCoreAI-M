@@ -8,6 +8,8 @@ import { invalidRequestError, isAuthorizedRequest, notFoundError, readJsonBody, 
 import type { RunningHttpServer } from '../shared/http-types.js';
 import { ProcessTelemetryTracker } from '../shared/process-telemetry.js';
 import type { SyncApi } from '../../core/sync-api/sync-api.js';
+import { BuilderLayoutStore } from './layout-store.js';
+import { resolveBuilderUiStaticDir, tryServeBuilderUiStatic } from './static-ui.js';
 
 export interface BuilderServerOptions {
   port: number;
@@ -15,12 +17,16 @@ export interface BuilderServerOptions {
   eventBus?: EventBus;
   host?: string;
   apiToken?: string;
+  layoutStoragePath?: string;
+  uiStaticDir?: string;
 }
 
 export async function createBuilderServer(options: BuilderServerOptions): Promise<RunningHttpServer> {
   const syncApi = options.syncApi ?? createServiceSyncApi('builder');
   const apiToken = resolveApiToken(options.apiToken);
   const telemetry = new ProcessTelemetryTracker('builder');
+  const layoutStore = new BuilderLayoutStore(options.layoutStoragePath);
+  const uiStaticDir = resolveBuilderUiStaticDir(options.uiStaticDir);
   let activePort = options.port;
 
   const server = await startHttpServer(async (request, response) => {
@@ -30,12 +36,31 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
       sendJson(response, 200, { service: 'builder', status: 'online' });
       return;
     }
+    if (tryServeBuilderUiStatic(request.method, path, response, uiStaticDir)) return;
     if (!isAuthorizedRequest(request, apiToken)) {
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
       return;
     }
     if (request.method === 'GET' && path === '/process') {
       sendJson(response, 200, telemetry.snapshot(activePort, { host: options.host ?? '127.0.0.1' }));
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/layout') {
+      sendJson(response, 200, { layout: layoutStore.get() });
+      return;
+    }
+    if (request.method === 'PUT' && path === '/api/layout') {
+      let body: unknown;
+      try {
+        body = await readJsonBody(request);
+        if (typeof body !== 'object' || body === null || !('layout' in body)) {
+          throw new TypeError('Request body must contain a layout object');
+        }
+        const layout = layoutStore.save(body.layout);
+        sendJson(response, 200, { layout });
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid layout'), 400);
+      }
       return;
     }
     if (request.method === 'POST' && path === '/api/sync') {
@@ -70,5 +95,11 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
     sendFailure(response, 'unknown', notFoundError(path), 404);
   }, options.port, options.host);
   activePort = server.port;
-  return server;
+  return {
+    port: server.port,
+    close: async () => {
+      try { await server.close(); }
+      finally { layoutStore.close(); }
+    },
+  };
 }

@@ -20,6 +20,7 @@ async function start(): Promise<void> {
     host,
     syncApi: createServiceSyncApi('builder'),
     eventBus,
+    layoutStoragePath: process.env.BUILDER_LAYOUT_STORAGE_PATH ?? '.onecoreai/builder/layout.json',
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
   let stopping = false;

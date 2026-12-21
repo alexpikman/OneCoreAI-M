@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111827" />
+  <title>OneCore Builder</title>
+  <link rel="stylesheet" href="/builder.css" />
+</head>
+<body>
+  <main class="workspace" id="workspace">
+    <aside class="panel side-panel" id="left-panel" aria-label="Левая панель">
+      <div class="panel-heading"><span class="panel-mark"></span>Левая панель</div>
+      <p class="panel-note">Область структуры</p>
+    </aside>
+    <div class="resize-handle vertical" data-resize="left" role="separator" aria-label="Изменить ширину левой панели" aria-orientation="vertical" tabindex="0"></div>
+    <section class="center-column" aria-label="Центральная рабочая область">
+      <header class="panel top-panel" id="top-panel">
+        <div class="topbar">
+          <div class="brand">
+            <span class="brand-mark">O</span>
+            <div><strong>OneCore Builder</strong><small>Рабочая область</small></div>
+          </div>
+          <div class="dimension-settings" aria-label="Настройки размеров панелей">
+            <label>Левая <input id="left-width" type="number" min="160" max="640" step="1" /> <span>px</span></label>
+            <label>Правая <input id="right-width" type="number" min="160" max="640" step="1" /> <span>px</span></label>
+            <label>Верхняя <input id="top-height" type="number" min="60" max="400" step="1" /> <span>px</span></label>
+            <label>Нижняя <input id="bottom-height" type="number" min="60" max="400" step="1" /> <span>px</span></label>
+          </div>
+          <div class="top-actions">
+            <label class="token-label" title="ONECORE_API_TOKEN"><input id="api-token" type="password" autocomplete="off" placeholder="API token" /></label>
+            <button id="save-token" type="button" class="quiet-button">Подключить</button>
+            <button id="reset-layout" type="button" class="quiet-button">Сбросить</button>
+          </div>
+        </div>
+        <div class="status-line"><span id="save-indicator" class="status-dot"></span><span id="save-status">Загрузка раскладки…</span></div>
+      </header>
+      <div class="resize-handle horizontal" data-resize="top" role="separator" aria-label="Изменить высоту верхней панели" aria-orientation="horizontal" tabindex="0"></div>
+      <section class="panel center-panel" id="center-panel">
+        <div class="center-placeholder"><span class="center-symbol">+</span><strong>Центральная панель</strong><span>Основная рабочая область Builder</span></div>
+      </section>
+      <div class="resize-handle horizontal" data-resize="bottom" role="separator" aria-label="Изменить высоту нижней панели" aria-orientation="horizontal" tabindex="0"></div>
+      <footer class="panel bottom-panel" id="bottom-panel">
+        <div class="panel-heading"><span class="panel-mark"></span>Нижняя панель</div>
+        <p class="panel-note">Область инструментов и состояния</p>
+      </footer>
+    </section>
+    <div class="resize-handle vertical" data-resize="right" role="separator" aria-label="Изменить ширину правой панели" aria-orientation="vertical" tabindex="0"></div>
+    <aside class="panel side-panel" id="right-panel" aria-label="Правая панель">
+      <div class="panel-heading"><span class="panel-mark"></span>Правая панель</div>
+      <p class="panel-note">Область свойств</p>
+    </aside>
+  </main>
+  <script src="/builder.js" defer></script>
+</body>
+</html>
