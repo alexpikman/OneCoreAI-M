@@ -1360,8 +1360,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     close: async () => {
       unsubscribeComms();
       sseHub.close();
-      await server.close();
-      projectPlatform.close();
+      try { await server.close(); }
+      finally { projectPlatform.close(); }
     },
   };
 }
