@@ -9,6 +9,7 @@ import type { RunningHttpServer } from '../shared/http-types.js';
 import { ProcessTelemetryTracker } from '../shared/process-telemetry.js';
 import type { SyncApi } from '../../core/sync-api/sync-api.js';
 import { BuilderLayoutStore } from './layout-store.js';
+import { verifyProjectScope } from '../shared/project-scope.js';
 import { resolveBuilderUiStaticDir, tryServeBuilderUiStatic } from './static-ui.js';
 
 export interface BuilderServerOptions {
@@ -19,11 +20,13 @@ export interface BuilderServerOptions {
   apiToken?: string;
   layoutStoragePath?: string;
   uiStaticDir?: string;
+  scopeSecret?: string;
 }
 
 export async function createBuilderServer(options: BuilderServerOptions): Promise<RunningHttpServer> {
   const syncApi = options.syncApi ?? createServiceSyncApi('builder');
   const apiToken = resolveApiToken(options.apiToken);
+  const scopeSecret = options.scopeSecret ?? process.env.ONECORE_INTERNAL_SECRET ?? apiToken ?? '';
   const telemetry = new ProcessTelemetryTracker('builder');
   const layoutStore = new BuilderLayoutStore(options.layoutStoragePath);
   const uiStaticDir = resolveBuilderUiStaticDir(options.uiStaticDir);
@@ -39,6 +42,24 @@ export async function createBuilderServer(options: BuilderServerOptions): Promis
     if (tryServeBuilderUiStatic(request.method, path, response, uiStaticDir)) return;
     if (!isAuthorizedRequest(request, apiToken)) {
       sendFailure(response, 'unknown', unauthorizedError(path), 401);
+      return;
+    }
+    if (request.method === 'POST' && path === '/internal/project-scope') {
+      const token = request.headers['x-onecore-project-scope'];
+      const scope = typeof token === 'string' ? verifyProjectScope(token, scopeSecret) : undefined;
+      if (!scope) {
+        sendFailure(response, 'unknown', unauthorizedError(path), 401);
+        return;
+      }
+      sendJson(response, 200, {
+        accepted: true,
+        scope: {
+          userId: scope.userId,
+          projectId: scope.projectId,
+          role: scope.role,
+          expiresAt: scope.expiresAt,
+        },
+      });
       return;
     }
     if (request.method === 'GET' && path === '/process') {
