@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { startHttpServer } from '../../servers/shared/http-server.js';
 import { MainProjectPlatform } from '../../servers/main/project-platform.js';
 import { signProjectScope, verifyProjectScope } from '../../servers/shared/project-scope.js';
+import { createBuilderServer } from '../../servers/builder/server.js';
 
 test('Main authentication, project isolation, entities, and movable placements persist', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'onecore-main-platform-'));
@@ -99,4 +100,45 @@ test('Main-to-Builder project scopes are signed, short-lived, and tamper resista
   assert.equal(verifyProjectScope(token + 'x', secret, 2000), undefined);
   assert.equal(verifyProjectScope(token, secret, 62_000), undefined);
   assert.equal(verifyProjectScope(token, 'wrong-secret-that-is-also-long-enough', 2000), undefined);
+});
+
+test('Builder accepts a valid signed project scope only behind its service credential', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'onecore-builder-scope-'));
+  const previousSecret = process.env.ONECORE_INTERNAL_SECRET;
+  process.env.ONECORE_INTERNAL_SECRET = 'builder-scope-test-secret-with-32-plus-characters';
+  const server = await createBuilderServer({
+    port: 0,
+    apiToken: 'builder-service-test-token',
+    scopeSecret: process.env.ONECORE_INTERNAL_SECRET,
+    layoutStoragePath: join(directory, 'layout.json'),
+  });
+  const base = 'http://127.0.0.1:' + server.port;
+  try {
+    const scope = signProjectScope({ userId: 'user-1', projectId: 'project-1', role: 'owner' }, process.env.ONECORE_INTERNAL_SECRET);
+    const denied = await fetch(base + '/internal/project-scope', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-onecore-project-scope': scope },
+      body: '{}',
+    });
+    assert.equal(denied.status, 401);
+
+    const accepted = await fetch(base + '/internal/project-scope', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer builder-service-test-token',
+        'content-type': 'application/json',
+        'x-onecore-project-scope': scope,
+      },
+      body: '{}',
+    });
+    assert.equal(accepted.status, 200);
+    const result = await accepted.json() as { accepted: boolean; scope: { userId: string; projectId: string } };
+    assert.equal(result.accepted, true);
+    assert.equal(result.scope.userId, 'user-1');
+    assert.equal(result.scope.projectId, 'project-1');
+  } finally {
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+    if (previousSecret === undefined) delete process.env.ONECORE_INTERNAL_SECRET;
+    else process.env.ONECORE_INTERNAL_SECRET = previousSecret;
+  }
 });
