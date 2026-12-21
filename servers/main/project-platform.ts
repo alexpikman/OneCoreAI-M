@@ -539,7 +539,7 @@ export class MainProjectPlatform {
       if (code !== 'EEXIST') throw error;
       let lockPid = '';
       try { lockPid = readFileSync(this.lockPath, 'utf8').trim(); } catch {}
-      if (/^\\d+$/.test(lockPid)) {
+      if (/^\d+$/.test(lockPid)) {
         let alive = true;
         try { process.kill(Number(lockPid), 0); }
         catch (probeError) {
