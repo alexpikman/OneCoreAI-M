@@ -83,7 +83,7 @@ function readCookie(request: IncomingMessage, name: string): string | undefined 
   for (const part of header.split(';')) {
     const index = part.indexOf('=');
     if (index < 0) continue;
-    if (part.slice(0, index).trim() === name) return decodeURIComponent(part.slice(index + 1).trim());
+    if (part.slice(0, index).trim() === name) { try { return decodeURIComponent(part.slice(index + 1).trim()); } catch { return undefined; } }
   }
   return undefined;
 }
@@ -185,6 +185,14 @@ export class MainProjectPlatform {
     try { unlinkSync(this.lockPath); } catch {}
   }
 
+  resolveProjectScope(request: IncomingMessage, projectId: string): ProjectScope | undefined {
+    const user = this.authenticate(request);
+    if (!user) return undefined;
+    const project = this.database.projects.find(item => item.project.id === projectId && item.project.ownerId === user.id);
+    if (!project) return undefined;
+    return { userId: user.id, projectId, role: 'owner', issuedAt: Date.now() };
+  }
+
   async handle(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
     const method = request.method ?? 'GET';
     const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
@@ -204,8 +212,8 @@ export class MainProjectPlatform {
         const supplied = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
         if (!safeEqualText(supplied, bootstrapToken)) { send(response, 401, { error: 'Invalid bootstrap token' }); return true; }
         const username = validName(body.username, 'username', 80);
-        const password = validName(body.password, 'password', 256);
-        if (password.length < 12) throw new TypeError('password must contain at least 12 characters');
+        const password = typeof body.password === 'string' ? body.password : '';
+        if (password.length < 12 || password.length > 256) throw new TypeError('password must contain at least 12 characters');
         const salt = randomBytes(16).toString('hex');
         const user: UserRecord = {
           id: randomUUID(), username, passwordSalt: salt,
