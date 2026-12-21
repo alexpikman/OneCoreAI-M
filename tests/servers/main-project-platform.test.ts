@@ -20,14 +20,15 @@ test('Main authentication, project isolation, entities, and movable placements p
   delete process.env.ONECORE_ADMIN_USERNAME;
   delete process.env.ONECORE_ADMIN_PASSWORD;
   process.env.ONECORE_ADMIN_BOOTSTRAP_TOKEN = 'test-bootstrap-secret';
-  const platform = new MainProjectPlatform(storagePath);
-  const server = await startHttpServer(async (request, response) => {
+  let platform = new MainProjectPlatform(storagePath);
+  let server = await startHttpServer(async (request, response) => {
     if (!await platform.handle(request, response)) {
       response.statusCode = 404;
       response.end();
     }
   }, 0, '127.0.0.1');
-  const base = 'http://127.0.0.1:' + server.port;
+  const testPort = server.port;
+  const base = 'http://127.0.0.1:' + testPort;
   try {
     const bootstrap = await fetch(base + '/api/auth/bootstrap', {
       method: 'POST', headers: { 'content-type': 'application/json' },
@@ -103,6 +104,24 @@ test('Main authentication, project isolation, entities, and movable placements p
     const scope = platform.resolveProjectScope({ headers: { cookie } } as never, project.id);
     assert.equal(scope?.projectId, project.id);
     assert.equal(scope?.role, 'owner');
+
+    await server.close();
+    platform.close();
+    platform = new MainProjectPlatform(storagePath);
+    server = await startHttpServer(async (request, response) => {
+      if (!await platform.handle(request, response)) {
+        response.statusCode = 404;
+        response.end();
+      }
+    }, testPort, '127.0.0.1');
+    const restoredProjects = await fetch(base + '/api/projects', { headers: { cookie: cookie! } });
+    assert.equal(restoredProjects.status, 200);
+    const restoredList = (await restoredProjects.json() as { projects: Array<{ id: string }> }).projects;
+    assert.equal(restoredList[0]?.id, project.id);
+    const restoredEntities = await fetch(base + '/api/projects/' + project.id + '/entities', { headers: { cookie: cookie! } });
+    assert.equal(restoredEntities.status, 200);
+    const restoredEntityList = (await restoredEntities.json() as { entities: Array<{ id: string }> }).entities;
+    assert.equal(restoredEntityList[0]?.id, entity.id);
   } finally {
     await server.close();
     platform.close();
