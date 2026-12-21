@@ -1,3 +1,6 @@
+import { CapabilityRegistry } from '../../core/capabilities/capability-registry.js';
+import type { CapabilityStatus } from '../../core/capabilities/capability-registry.js';
+import { HealthAggregator } from '../../core/observability/health-aggregator.js';
 import type { EventBus } from '../../core/event-bus/event-bus.js';
 import type { EventEnvelope, SyncApiRequest, SyncApiResponse } from '../../core/contracts/types.js';
 import { createContractError, normalizeContractError } from '../../core/contracts/errors.js';
@@ -16,6 +19,8 @@ export interface MainServerOptions {
   builderPort: number;
   runtimePort: number;
   registry: ModuleRegistry;
+  capabilities?: CapabilityRegistry;
+  healthAggregator?: HealthAggregator;
   syncApi?: SyncApi;
   eventBus: EventBus;
   statusTimeoutMs?: number;
@@ -194,6 +199,19 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) throw new TypeError('statusTimeoutMs must be a positive integer');
   if (!Number.isInteger(syncTimeoutMs) || syncTimeoutMs <= 0) throw new TypeError('syncTimeoutMs must be a positive integer');
   const syncApi = options.syncApi ?? createServiceSyncApi('main');
+  const capabilities = options.capabilities ?? (() => {
+    const fallback = new CapabilityRegistry();
+    for (const registered of options.registry.list()) {
+      const capStatus: CapabilityStatus = registered.status === 'running'
+        ? 'active'
+        : registered.status === 'degraded'
+          ? 'degraded'
+          : 'unavailable';
+      fallback.registerFromManifest(registered.manifest, capStatus);
+    }
+    return fallback;
+  })();
+  const healthAggregator = options.healthAggregator ?? new HealthAggregator(capabilities);
 
   let mainPort = options.port;
   const server = await startHttpServer(async (request, response) => {
@@ -252,6 +270,26 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       const requestedLimit = Number(url.searchParams.get('limit') ?? 100);
       const limit = Number.isInteger(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 100;
       sendJson(response, 200, { entries: diagnosticEntries(type, limit), count: diagnostics.length, limit });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/capabilities') {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const rawStatus = url.searchParams.get('status');
+      const status: CapabilityStatus | undefined = rawStatus === 'active' || rawStatus === 'degraded' || rawStatus === 'unavailable'
+        ? rawStatus
+        : undefined;
+      const providerModule = url.searchParams.get('provider') ?? undefined;
+      const prefix = url.searchParams.get('prefix') ?? undefined;
+      const entries = capabilities.list({
+        ...(status !== undefined ? { status } : {}),
+        ...(providerModule !== undefined ? { providerModule } : {}),
+        ...(prefix !== undefined ? { prefix } : {}),
+      });
+      sendJson(response, 200, { capabilities: entries, count: entries.length });
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/diagnostics/health') {
+      sendJson(response, 200, healthAggregator.snapshot());
       return;
     }
     if (request.method === 'DELETE' && path === '/api/diagnostics/events') {

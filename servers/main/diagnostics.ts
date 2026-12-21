@@ -14,7 +14,8 @@ export function diagnosticsHtml(): string {
 <body><main>
 <header><div><h1>OneCoreAI <span style="color:var(--muted);font-weight:400">/ Diagnostics</span></h1><div class="sub">Main control plane · technical overview</div></div><div class="actions"><button id="theme" type="button">Theme</button><button id="refresh" class="primary" type="button">Refresh</button></div></header>
 <section class="grid" id="contours" aria-label="Service status"><div class="panel">Loading service status…</div></section>
-<section class="panel section"><h2>Module Registry</h2><div class="toolbar"><input id="module-search" type="search" placeholder="Filter ID or name"><select id="module-status"><option value="">All statuses</option><option>registered</option><option>starting</option><option>running</option><option>stopped</option><option>failed</option></select></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Version</th><th>API</th><th>Status</th><th>Dependencies</th></tr></thead><tbody id="modules"><tr><td colspan="6" class="empty">Loading registry…</td></tr></tbody></table></div></section>
+<section class="panel section"><h2>Module Registry</h2><div class="toolbar"><input id="module-search" type="search" placeholder="Filter ID or name"><select id="module-status"><option value="">All statuses</option><option>registered</option><option>starting</option><option>running</option><option>degraded</option><option>stopped</option><option>failed</option></select></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Version</th><th>API</th><th>Status</th><th>Dependencies</th></tr></thead><tbody id="modules"><tr><td colspan="6" class="empty">Loading registry…</td></tr></tbody></table></div></section>
+<section class="panel section" aria-label="Capability registry"><h2>Capability Registry</h2><div class="toolbar"><select id="cap-status"><option value="">All statuses</option><option value="active">active</option><option value="degraded">degraded</option><option value="unavailable">unavailable</option></select></div><div class="table-wrap"><table><thead><tr><th>Address</th><th>Contract</th><th>Provider</th><th>Status</th><th>Reason</th></tr></thead><tbody id="capabilities"><tr><td colspan="5" class="empty">Loading capabilities…</td></tr></tbody></table></div></section>
 <section class="panel section" aria-label="Module topology"><h2>Module Topology</h2><div class="topology-generated" id="topology-updated">Waiting for topology refresh</div><div class="topology-grid" id="topology-modules"><div class="empty">Loading module topology…</div></div><h2 class="topology-links-title">Links</h2><div class="table-wrap"><table><thead><tr><th>Kind</th><th>From module</th><th>To module</th><th>Contract / Event</th></tr></thead><tbody id="topology-links"><tr><td colspan="4" class="empty">Loading links…</td></tr></tbody></table></div></section>
 <section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px"><h2 style="margin:0">Events &amp; Errors</h2><div class="actions"><button id="pause" type="button">Pause</button><button id="clear" type="button">Clear</button></div></div><div class="toolbar"><select id="event-filter"><option value="all">All entries</option><option value="event">Events</option><option value="error">Errors</option></select></div><div class="feed" id="feed"><div class="empty">No entries yet.</div></div><div class="foot" id="updated">Waiting for first refresh</div></section>
 </main>
@@ -112,6 +113,10 @@ export function diagnosticsHtml(): string {
   }
   $('topology-updated').textContent='Generated '+(topologyData.generatedAt?new Date(topologyData.generatedAt).toLocaleString():'—');
  }
+ async function refreshCapabilities(){
+  try{const status=$('cap-status').value;const url='/api/capabilities'+(status?'?status='+encodeURIComponent(status):'');const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();const body=$('capabilities');body.replaceChildren();const rows=data.capabilities??[];if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.className='empty';td.textContent='No matching capabilities';tr.append(td);body.append(tr);return;}for(const entry of rows){const tr=document.createElement('tr');for(const value of [entry.address,entry.contract,entry.providerModule,entry.status,entry.reason??'—']){const td=document.createElement('td');if(value===entry.status){const pill=document.createElement('span');pill.className='pill '+(entry.status==='active'?'online':entry.status==='degraded'?'':'offline');pill.textContent=value;td.replaceChildren(pill);}else{td.textContent=esc(value);}tr.append(td);}body.append(tr);}}
+  catch(error){const body=$('capabilities');body.replaceChildren();const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.className='empty';td.textContent='Unable to load capabilities: '+error.message;tr.append(td);body.append(tr);}
+ }
  async function refresh(){
   const mainCheck=(async()=>{const started=performance.now();const health=await fetch('/health',{cache:'no-store'});if(!health.ok)throw new Error('Main health HTTP '+health.status);return performance.now()-started;})();
   const statusRequest=(async()=>{
@@ -123,7 +128,7 @@ export function diagnosticsHtml(): string {
    catch(error){topologyData=null;topologyError=error.message;}
    renderTopology();
   })();
-  await Promise.all([statusRequest,topologyRequest,refreshFeed()]);
+  await Promise.all([statusRequest,topologyRequest,refreshCapabilities(),refreshFeed()]);
  }
  async function refreshFeed(){
   try{const response=await fetch('/api/diagnostics/events?type='+encodeURIComponent($('event-filter').value)+'&limit=100',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const result=await response.json();renderFeed(result.entries??[]);}
@@ -136,6 +141,7 @@ export function diagnosticsHtml(): string {
  }
  $('refresh').addEventListener('click',()=>void refresh());
  $('module-search').addEventListener('input',()=>{renderModules();renderTopology();});$('module-status').addEventListener('change',()=>{renderModules();renderTopology();});
+ $('cap-status').addEventListener('change',()=>void refreshCapabilities());
  $('event-filter').addEventListener('change',()=>void refreshFeed());
  $('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(timer)clearInterval(timer);if(!paused)timer=setInterval(()=>void refresh(),5000);});
  $('clear').addEventListener('click',async()=>{try{await fetch('/api/diagnostics/events',{method:'DELETE'});await refreshFeed();}catch(error){$('updated').textContent='Clear failed: '+error.message;}});

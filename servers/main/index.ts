@@ -11,7 +11,8 @@ async function start(): Promise<void> {
   await host.run();
   const server = await createMainServer({
     port: config.ports.mainServer, builderPort: config.ports.builder, runtimePort: config.ports.runtime,
-    registry: host.registry, syncApi: createServiceSyncApi('main'), eventBus: new EventBus(),
+    registry: host.registry, capabilities: host.capabilities, healthAggregator: host.healthAggregator,
+    syncApi: createServiceSyncApi('main'), eventBus: new EventBus(),
   });
 
   let stopping = false;
