@@ -468,7 +468,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const uiStaticDir = resolveUiStaticDir(options.uiStaticDir);
   const sseHub = createSseHub(options.eventBus);
   const trustedBuilderOrigins = [`http://127.0.0.1:${options.builderPort}`, `http://localhost:${options.builderPort}`];
-  const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins);
+  const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins, options.builderPort);
   projectPlatform.initialize();
   const unsubscribeComms = options.eventBus.observe((envelope) => {
     const payloadObj = typeof envelope.payload === 'object' && envelope.payload !== null
@@ -511,7 +511,19 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       return;
     }
     const requestOrigin = request.headers?.origin;
-    const allowedBuilderOrigin = typeof requestOrigin === 'string' && trustedBuilderOrigins.includes(requestOrigin);
+    const requestHost = request.headers?.host;
+    const allowedBuilderOrigin = typeof requestOrigin === 'string' && (
+      trustedBuilderOrigins.includes(requestOrigin) ||
+      (typeof requestHost === 'string' && (() => {
+        try {
+          const originUrl = new URL(requestOrigin);
+          const hostUrl = new URL('http://' + requestHost);
+          return originUrl.protocol === 'http:' &&
+            originUrl.hostname.toLowerCase() === hostUrl.hostname.toLowerCase() &&
+            originUrl.port === String(options.builderPort);
+        } catch { return false; }
+      })())
+    );
     if (allowedBuilderOrigin) {
       response.setHeader('access-control-allow-origin', requestOrigin);
       response.setHeader('access-control-allow-credentials', 'true');
