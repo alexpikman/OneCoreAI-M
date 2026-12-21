@@ -35,6 +35,7 @@ test('Main authentication, project isolation, entities, and movable placements p
       body: JSON.stringify({ bootstrapToken: 'test-bootstrap-secret', username: 'admin', password: 'a-very-long-test-password' }),
     });
     assert.equal(bootstrap.status, 201);
+    await bootstrap.text();
     const setCookie = bootstrap.headers.get('set-cookie') ?? '';
     assert.match(setCookie, /HttpOnly/);
     assert.match(setCookie, /SameSite=Strict/);
@@ -43,6 +44,7 @@ test('Main authentication, project isolation, entities, and movable placements p
 
     const denied = await fetch(base + '/api/projects');
     assert.equal(denied.status, 401);
+    await denied.text();
 
     const createProject = await fetch(base + '/api/projects', {
       method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
@@ -69,6 +71,7 @@ test('Main authentication, project isolation, entities, and movable placements p
       body: JSON.stringify({ entityId: entity.id }),
     });
     assert.equal(crossProjectPlacement.status, 400);
+    await crossProjectPlacement.text();
 
     const firstPlacementResponse = await fetch(base + '/api/projects/' + project.id + '/placements', {
       method: 'POST', headers: { cookie: cookie!, 'content-type': 'application/json' },
@@ -110,11 +113,13 @@ test('Main authentication, project isolation, entities, and movable placements p
       body: JSON.stringify({ parentId: secondPlacement.id }),
     });
     assert.equal(parentMove.status, 200);
+    await parentMove.text();
     const cycle = await fetch(base + '/api/projects/' + project.id + '/placements/' + secondPlacement.id, {
       method: 'PATCH', headers: { cookie: cookie!, 'content-type': 'application/json' },
       body: JSON.stringify({ parentId: firstPlacement.id }),
     });
     assert.equal(cycle.status, 400);
+    await cycle.text();
 
     const scope = platform.resolveProjectScope({ headers: { cookie } } as never, project.id);
     assert.equal(scope?.projectId, project.id);
@@ -179,6 +184,7 @@ test('Builder accepts a valid signed project scope only behind its service crede
       method: 'POST', headers: { 'x-onecore-project-scope': scope },
     });
     assert.equal(denied.status, 401);
+    await denied.text();
 
     const accepted = await fetch(base + '/internal/project-scope', {
       method: 'POST',
@@ -245,6 +251,7 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
     });
     assert.equal(bootstrap.status, 201);
     assert.equal(bootstrap.headers.get('access-control-allow-credentials'), 'true');
+    await bootstrap.text();
     const cookie = bootstrap.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie);
 
@@ -266,6 +273,7 @@ test('Main authenticates the user and forwards only a signed project scope to Bu
 
     const denied = await fetch(base + '/api/projects/' + project.id + '/builder-context');
     assert.equal(denied.status, 404);
+    await denied.text();
   } finally {
     await main.close();
     await builder.close();
