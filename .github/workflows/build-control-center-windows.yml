@@ -1,6 +1,13 @@
 name: Build Control Center (Windows)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/src-tauri/icons/**'
+      - 'desktop/ui/**'
+      - 'package.json'
+      - '.github/workflows/build-control-center-windows.yml'
   workflow_dispatch:
   release:
     types: [published]
