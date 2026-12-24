@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { BootstrapHost } from '../../core/bootstrap/host.js';
 import { CapabilityRegistry } from '../../core/capabilities/capability-registry.js';
 import { DirectionRegistry } from '../../core/direction-registry/direction-registry.js';
@@ -13,7 +13,8 @@ import { PolicyGate } from '../../core/policy/contract.js';
 import type { PolicyPrincipal } from '../../core/policy/contract.js';
 import { ModuleRegistry } from '../../core/registry/module-registry.js';
 import { SyncApi } from '../../core/sync-api/sync-api.js';
-import { createSystemAdapters } from '../../servers/main/diagnostics-adapter.js';
+import { chatPageHtml } from '../../servers/main/chat.js';
+import { createEcosystemAdapters, createSystemAdapters } from '../../servers/main/diagnostics-adapter.js';
 import { createMainServer } from '../../servers/main/server.js';
 import { resolveBindHost, sendJson, startHttpServer } from '../../servers/shared/http-server.js';
 
@@ -180,7 +181,7 @@ test('standalone Main and servers/all.ts share identical system adapter set', as
     readFile('servers/main/index.ts', 'utf8'),
     readFile('servers/all.ts', 'utf8'),
   ]);
-  assert.match(mainEntry, /createSystemAdapters\(\)/);
+  assert.match(mainEntry, /create(System|Ecosystem)Adapters\(\)/);
   assert.match(allEntry, /create(System|Ecosystem)Adapters\(\)/);
 });
 
@@ -460,3 +461,127 @@ test('Main read-only diagnostics endpoints expose process telemetry, logs, break
   }
 });
 
+test('POST /api/modules/:id/reload restarts built-in modules safely without unregistering them', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-builtin-reload-'));
+  try {
+    const emptyManifestsDir = join(dir, 'manifests');
+    await mkdir(emptyManifestsDir, { recursive: true });
+    const eventBus = new EventBus();
+    const directionRegistry = new DirectionRegistry();
+    const ecosystem = createEcosystemAdapters();
+    const host = new BootstrapHost(
+      {
+        manifestsDirectory: emptyManifestsDir,
+        additionalManifestDirectories: [resolve('modules', 'skills')],
+        pluginsDirectory: resolve('modules'),
+        autoStart: true,
+        ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 },
+      },
+      { skills: ecosystem.adapters.skills! },
+      { events: eventBus, directionRegistry },
+    );
+    await host.run();
+
+    const watcher = new ModuleWatcher({
+      modulesDirectory: resolve('modules'),
+      host,
+      directionRegistry,
+      autoStart: true,
+    });
+    const server = await createMainServer({
+      port: 0,
+      builderPort: 0,
+      runtimePort: 0,
+      registry: host.registry,
+      capabilities: host.capabilities,
+      healthAggregator: host.healthAggregator,
+      syncApi: new SyncApi(),
+      eventBus,
+      hostInstance: host,
+      directionRegistry,
+      watcher,
+      pluginsDirectory: resolve('modules'),
+    });
+
+    try {
+      const reloadRes = await fetch(`http://127.0.0.1:${server.port}/api/modules/skills/reload`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      assert.equal(reloadRes.status, 200);
+      const reloadJson = await reloadRes.json() as { ok: boolean; status: string };
+      assert.equal(reloadJson.ok, true);
+      assert.equal(reloadJson.status, 'running');
+      assert.equal(host.registry.get('skills')?.status, 'running');
+    } finally {
+      watcher.stop();
+      await server.close();
+      await host.stop();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ModuleWatcher.reloadModule preserves running plugin when replacement fails to load', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'onecore-safe-reload-'));
+  try {
+    const emptyManifestsDir = join(dir, 'manifests');
+    const pluginsDir = join(dir, 'plugins');
+    const pluginDir = join(pluginsDir, 'safe.demo');
+    await mkdir(emptyManifestsDir, { recursive: true });
+    await mkdir(join(pluginDir, 'src'), { recursive: true });
+    await writeFile(join(pluginDir, 'manifest.json'), JSON.stringify({
+      id: 'safe.demo',
+      name: 'Safe Demo',
+      description: 'Test plugin for safe reload',
+      version: '1.0.0',
+      apiVersion: '1.0.0',
+      provides: [{ name: 'safe.demo', version: '1.0.0' }],
+      requires: [],
+      permissions: ['capabilities.invoke'],
+      resources: { memoryMb: 32, isolation: 'shared' },
+    }));
+    await writeFile(
+      join(pluginDir, 'src', 'index.mjs'),
+      'export function createAdapter(){return{async init(ctx){ctx.capabilities.registerHandler("safe.demo@1","safe.demo",async()=>({ok:true}));return{ok:true};},async start(){return{ok:true};},async stop(){return{ok:true};},async health(){return{state:"healthy",checkedAt:new Date().toISOString()};}};}',
+    );
+
+    const eventBus = new EventBus();
+    const directionRegistry = new DirectionRegistry();
+    const host = new BootstrapHost(
+      { manifestsDirectory: emptyManifestsDir, pluginsDirectory: pluginsDir, autoStart: true, ports: { hub: 3100, mainServer: 3101, builder: 3102, runtime: 3103 } },
+      {},
+      { events: eventBus, directionRegistry },
+    );
+    await host.run();
+
+    const watcher = new ModuleWatcher({ modulesDirectory: pluginsDir, host, directionRegistry, autoStart: true });
+    const summary = await watcher.scan();
+    assert.equal(summary.registered.length, 1);
+    assert.equal(host.registry.get('safe.demo')?.status, 'running');
+
+    // Break the entry file and attempt reload; existing running module must remain registered and running.
+    await rm(join(pluginDir, 'src', 'index.mjs'));
+    await assert.rejects(() => watcher.reloadModule('safe.demo'));
+    assert.equal(host.registry.get('safe.demo')?.status, 'running');
+    await host.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('chatPageHtml exposes large overlay modals for all 9 left-menu items with valid embedded JS', () => {
+  const html = chatPageHtml();
+  assert.ok(html.includes('id="wsm-backdrop"'));
+  for (const key of ['context', 'providers', 'models', 'agents', 'integrations', 'settings', 'modules', 'system', 'journal']) {
+    assert.ok(html.includes(`${key}: {`), `missing OVERLAY_META entry for ${key}`);
+  }
+  const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(html);
+  const scriptBody = scriptMatch?.[1];
+  if (typeof scriptBody !== 'string' || scriptBody.length === 0) {
+    throw new Error('embedded script not found');
+  }
+  assert.doesNotThrow(() => new Function(scriptBody));
+});

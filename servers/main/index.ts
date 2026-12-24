@@ -7,7 +7,7 @@ import { ModuleWatcher } from '../../core/module-loader/watcher.js';
 import { createHttpEventRelayTransport, serviceBaseUrl } from '../shared/event-relay.js';
 import { resolveApiToken, resolveBindHost } from '../shared/http-server.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
-import { createSystemAdapters } from './diagnostics-adapter.js';
+import { createEcosystemAdapters } from './diagnostics-adapter.js';
 import { createMainServer } from './server.js';
 
 function resolveHealthCheckIntervalMs(rawValue: string | undefined): number {
@@ -38,7 +38,8 @@ async function start(): Promise<void> {
     }),
   });
   const directionRegistry = new DirectionRegistry();
-  const host = new BootstrapHost(config, createSystemAdapters(), {
+  const ecosystem = createEcosystemAdapters();
+  const host = new BootstrapHost(config, ecosystem.adapters, {
     events: eventBus,
     directionRegistry,
     enforcePolicyOnInvoke,
@@ -88,6 +89,8 @@ async function start(): Promise<void> {
     ...(watcher !== undefined ? { watcher } : {}),
     pluginsDirectory: pluginsDir ?? resolve('modules'),
     projectPlatformStoragePath: resolve(process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json'),
+    toolsModule: ecosystem.toolsModule,
+    tasksModule: ecosystem.tasksModule,
     ...(apiToken !== undefined ? { apiToken } : {}),
   });
 

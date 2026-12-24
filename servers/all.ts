@@ -97,7 +97,12 @@ async function start(): Promise<void> {
           console.warn('Module watcher error:', error instanceof Error ? error.message : String(error));
         },
       });
-      await watcher.scan();
+      const scanSummary = await watcher.scan();
+      if (scanSummary.failures.length > 0) {
+        for (const failure of scanSummary.failures) {
+          console.warn(`Plugin load failure (${failure.directory}): ${failure.error}`);
+        }
+      }
       watcher.startWatching();
     }
 

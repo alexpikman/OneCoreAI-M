@@ -1101,6 +1101,432 @@ export function chatPageHtml(): string {
   .clb-modal { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   .clb-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .clb-form { display: flex; flex-direction: column; gap: 8px; }
+
+  /* Large structured overlay settings modal (.wsm-*) */
+  .wsm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    animation: wsmFadeIn 0.14s ease-out;
+  }
+  .wsm-backdrop[hidden] { display: none; }
+  @keyframes wsmFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes wsmPopIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .wsm-dialog {
+    width: min(1140px, 95vw);
+    height: min(86vh, 820px);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    box-shadow: 0 24px 64px rgba(10, 20, 40, 0.28);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: wsmPopIn 0.16s ease-out;
+  }
+  .wsm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+    flex-shrink: 0;
+  }
+  .wsm-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .wsm-icon-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .wsm-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.25;
+  }
+  .wsm-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wsm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .wsm-close-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+  }
+  .wsm-close-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+    background: var(--surface-muted);
+  }
+  .wsm-banner {
+    padding: 8px 18px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .wsm-banner[hidden] { display: none; }
+  .wsm-banner.ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(19, 150, 110, 0.25); }
+  .wsm-banner.err { background: var(--err-soft); color: var(--err); border-color: rgba(209, 61, 86, 0.25); }
+  .wsm-banner.info { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+  .wsm-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .wsm-nav {
+    border-right: 1px solid var(--border);
+    background: var(--surface-subtle);
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+  }
+  .wsm-nav-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 4px 10px 6px;
+  }
+  .wsm-nav-btn {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 9px;
+    padding: 8px 10px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .wsm-nav-btn:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+  }
+  .wsm-nav-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .wsm-nav-count {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .wsm-nav-btn.active .wsm-nav-count {
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  .wsm-nav-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 10px 6px;
+  }
+  .wsm-switcher {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .wsm-switch-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 5px 10px;
+    border-radius: 7px;
+    text-align: left;
+    font-size: 11.5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .wsm-switch-btn:hover { background: var(--surface-muted); color: var(--text); }
+  .wsm-switch-btn.active { color: var(--accent); font-weight: 600; }
+  .wsm-content {
+    padding: 18px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .wsm-sec-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .wsm-sec-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .wsm-sec-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    line-height: 1.4;
+  }
+  .wsm-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .wsm-kpi {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 13px;
+  }
+  .wsm-kpi-label { font-size: 11px; color: var(--text-muted); }
+  .wsm-kpi-val { font-size: 20px; font-weight: 700; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .wsm-kpi-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+  .wsm-card {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .wsm-card.plain { background: var(--surface); }
+  .wsm-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .wsm-card-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .wsm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .wsm-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .wsm-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .wsm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .wsm-grow { flex: 1; min-width: 140px; }
+  .wsm-field { display: flex; flex-direction: column; gap: 4px; }
+  .wsm-field > label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+  .wsm-field input, .wsm-field select, .wsm-field textarea, .wsm-input, .wsm-select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    color: var(--text);
+  }
+  .wsm-field textarea { resize: vertical; min-height: 76px; font-family: inherit; line-height: 1.45; }
+  .wsm-field textarea.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px; }
+  .wsm-btn {
+    height: 31px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .wsm-btn:hover { background: var(--surface-muted); border-color: var(--accent-border); }
+  .wsm-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .wsm-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .wsm-btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .wsm-btn.danger { color: var(--err); border-color: rgba(209, 61, 86, 0.35); background: var(--err-soft); }
+  .wsm-btn.ok { color: var(--ok); border-color: rgba(19, 150, 110, 0.35); background: var(--ok-soft); }
+  .wsm-btn.sm { height: 26px; padding: 0 9px; font-size: 11px; border-radius: 7px; }
+  .wsm-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 10.5px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .wsm-tag.ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(19, 150, 110, 0.3); }
+  .wsm-tag.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(184, 110, 20, 0.3); }
+  .wsm-tag.err { background: var(--err-soft); color: var(--err); border-color: rgba(209, 61, 86, 0.3); }
+  .wsm-tag.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+  .wsm-table-wrap {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: auto;
+    background: var(--surface);
+  }
+  .wsm-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .wsm-table th, .wsm-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .wsm-table th {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    position: sticky;
+    top: 0;
+  }
+  .wsm-table tr:last-child td { border-bottom: 0; }
+  .wsm-pre {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 320px;
+    overflow-y: auto;
+    color: var(--text-secondary);
+  }
+  .wsm-item-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .wsm-item-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .wsm-item-card.err { border-color: rgba(209, 61, 86, 0.45); }
+  .wsm-empty {
+    padding: 26px 16px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    border: 1px dashed var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .wsm-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .wsm-toggle input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+  .wsm-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 18px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  @media (max-width: 820px) {
+    .wsm-backdrop { padding: 8px; }
+    .wsm-dialog { width: 100%; height: 94vh; border-radius: 12px; }
+    .wsm-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .wsm-nav {
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+      padding: 8px;
+      gap: 6px;
+    }
+    .wsm-nav-label, .wsm-nav-divider, .wsm-switcher { display: none; }
+    .wsm-nav-btn { width: auto; white-space: nowrap; flex-shrink: 0; }
+    .wsm-grid-2, .wsm-grid-3 { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -1262,6 +1688,35 @@ export function chatPageHtml(): string {
 
     <div id="right-body" class="right-scroll"></div>
   </aside>
+</div>
+
+<!-- LARGE STRUCTURED SETTINGS OVERLAY MODAL -->
+<div id="wsm-backdrop" class="wsm-backdrop" hidden aria-hidden="true">
+  <div id="wsm-dialog" class="wsm-dialog" role="dialog" aria-modal="true" aria-labelledby="wsm-title">
+    <div class="wsm-header">
+      <div class="wsm-header-left">
+        <div id="wsm-icon" class="wsm-icon-badge">О</div>
+        <div style="min-width:0;">
+          <div id="wsm-title" class="wsm-title">Настройки</div>
+          <div id="wsm-subtitle" class="wsm-subtitle">Рабочая область OneCoreAI-M</div>
+        </div>
+      </div>
+      <div class="wsm-header-actions">
+        <a id="wsm-ext-link" class="wsm-btn sm" href="/" hidden>Открыть страницу ↗</a>
+        <button id="wsm-refresh" class="wsm-btn sm" type="button">Обновить</button>
+        <button id="wsm-close" class="wsm-close-btn" type="button" aria-label="Закрыть окно">✕</button>
+      </div>
+    </div>
+    <div id="wsm-banner" class="wsm-banner" hidden></div>
+    <div class="wsm-body">
+      <aside id="wsm-nav" class="wsm-nav" aria-label="Подразделы"></aside>
+      <div id="wsm-content" class="wsm-content"></div>
+    </div>
+    <div class="wsm-footer">
+      <span id="wsm-footer-hint">Чат и черновик сообщения сохраняются под окном. Нажмите Esc для закрытия.</span>
+      <span id="wsm-footer-time" class="mono"></span>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -2664,6 +3119,7 @@ export function chatPageHtml(): string {
 
         if (item.type === 'menu_item') {
           const targetPage = item.targetId ? resolvePageIdFor(structureEntities.find(e => e.id === item.targetId)) : null;
+          const overlayKey = resolveOverlayKeyForMenuItem(item);
           if (targetPage) {
             const btn = el('button', {
               type: 'button',
@@ -2674,6 +3130,21 @@ export function chatPageHtml(): string {
               el('span', { className: 'chev', textContent: '›' }),
             ]);
             btn.addEventListener('click', () => openCustomPage(targetPage));
+            container.append(btn);
+          } else if (overlayKey) {
+            const btn = el('button', {
+              type: 'button',
+              className: 'menu-item' + (activeOverlayKey === overlayKey ? ' active' : ''),
+              'data-overlay': overlayKey,
+              style: 'padding-left:' + (10 + depth * 12) + 'px',
+            }, [
+              el('span', { textContent: item.name }),
+              el('span', { className: 'chev', textContent: '›' }),
+            ]);
+            btn.addEventListener('click', () => {
+              void openWorkspaceModal(overlayKey);
+              $('rail-left').classList.remove('mobile-open');
+            });
             container.append(btn);
           } else if (item.action && item.action.startsWith('drawer:')) {
             const drawer = item.action.slice(7);
@@ -2721,6 +3192,1623 @@ export function chatPageHtml(): string {
       renderChildren(rootNode.id, 0, nav);
     });
   }
+
+  // ===== Large Structured Overlay Settings Modals (all 9 left-menu items) =====
+  let activeOverlayKey = null;
+  let activeOverlaySub = '';
+  let wsmData = {
+    eco: null,
+    modules: [],
+    caps: [],
+    status: null,
+    procs: null,
+    journalEntries: [],
+    serverConsole: [],
+    diagLogs: [],
+    diagEvents: [],
+    loadedAt: '',
+  };
+  let wsmModuleFilter = 'all';
+  let wsmModuleSearch = '';
+  let wsmCapSearch = '';
+  let wsmCapStatus = '';
+  let wsmMemoryScope = 'all';
+  let wsmJournalSearch = '';
+  let wsmUploadManifest = '';
+  let wsmUploadCode = '';
+  let wsmUploadPreview = null;
+  let wsmLastContextPreview = null;
+  let wsmLastRouteResult = null;
+  let wsmLastToolResult = null;
+  let wsmLastAgentResult = null;
+  let wsmBannerTimer = 0;
+
+  const OVERLAY_META = {
+    context: {
+      icon: 'К',
+      title: 'Контекст, память и знания',
+      subtitle: 'Системный промпт, сборка context.build@1, 6 уровней памяти, база знаний и навыки SKILL.md',
+      extHref: '',
+      extLabel: '',
+      defaultSub: 'prompt',
+    },
+    providers: {
+      icon: 'П',
+      title: 'Провайдеры LLM',
+      subtitle: 'Выбор активного провайдера, read-only статус переменных окружения и диагностика',
+      extHref: '',
+      extLabel: '',
+      defaultSub: 'list',
+    },
+    models: {
+      icon: 'М',
+      title: 'Модели и маршрутизатор',
+      subtitle: 'Активная модель, параметры генерации и тестирование models.route@1',
+      extHref: '',
+      extLabel: '',
+      defaultSub: 'active',
+    },
+    agents: {
+      icon: 'А',
+      title: 'Агенты, оркестратор и задачи',
+      subtitle: 'Управление реестром агентов, жизненным циклом, DAG-оркестратором и задачами',
+      extHref: '/agents',
+      extLabel: 'Страница агентов ↗',
+      defaultSub: 'registry',
+    },
+    integrations: {
+      icon: 'И',
+      title: 'Интеграции, MCP и права',
+      subtitle: 'MCP-серверы, инструменты, политика безопасности и Approval Tickets',
+      extHref: '/ui/?tab=capabilities',
+      extLabel: 'Control Center ↗',
+      defaultSub: 'mcp',
+    },
+    settings: {
+      icon: 'Н',
+      title: 'Настройки рабочей области',
+      subtitle: 'Режим, тема, панели, видимость меню, голос и уведомления',
+      extHref: '/studio/?tab=chat-ui',
+      extLabel: 'OneCore Studio ↗',
+      defaultSub: 'workspace',
+    },
+    modules: {
+      icon: 'Пл',
+      title: 'Модули и плагины',
+      subtitle: 'Запуск, остановка, перезагрузка, диагностика зависимостей и загрузка новых модулей',
+      extHref: '/ui/?tab=modules',
+      extLabel: 'Экран модулей ↗',
+      defaultSub: 'list',
+    },
+    system: {
+      icon: 'С',
+      title: 'Система и диагностика',
+      subtitle: 'Контуры, процессы, capabilities, планировщик задач и оценка качества',
+      extHref: '/ui/',
+      extLabel: 'Центр управления ↗',
+      defaultSub: 'contours',
+    },
+    journal: {
+      icon: 'Ж',
+      title: 'Журнал и логи',
+      subtitle: 'Журнал действий, консоль сервера, системные логи, события и ошибки',
+      extHref: '/journal',
+      extLabel: 'Полный журнал ↗',
+      defaultSub: 'actions',
+    },
+  };
+
+  function resolveOverlayKeyForMenuItem(item) {
+    if (item && item.icon && Object.prototype.hasOwnProperty.call(OVERLAY_META, item.icon)) {
+      return item.icon;
+    }
+    if (item && item.action && item.action.startsWith('drawer:')) {
+      const k = item.action.slice(7);
+      if (Object.prototype.hasOwnProperty.call(OVERLAY_META, k)) return k;
+    }
+    return null;
+  }
+
+  function wsmNotify(msg, kind = 'info') {
+    const banner = $('wsm-banner');
+    if (!banner) return;
+    if (wsmBannerTimer) { clearTimeout(wsmBannerTimer); wsmBannerTimer = 0; }
+    if (!msg) { banner.hidden = true; banner.textContent = ''; return; }
+    banner.hidden = false;
+    banner.className = 'wsm-banner ' + kind;
+    banner.replaceChildren(
+      el('span', { textContent: msg }),
+      el('button', { type: 'button', className: 'wsm-btn sm', textContent: 'Скрыть', onclick: () => { banner.hidden = true; } }),
+    );
+    if (kind === 'ok') {
+      wsmBannerTimer = setTimeout(() => { banner.hidden = true; }, 3500);
+    }
+  }
+
+  function formatShortTime(ts) {
+    if (!ts) return '—';
+    try { return new Date(ts).toLocaleTimeString('ru-RU', { hour12: false }); }
+    catch { return String(ts).slice(11, 19); }
+  }
+
+  function prettyJson(val) {
+    try { return JSON.stringify(val, null, 2); } catch { return String(val); }
+  }
+
+  async function wsmSafe(url, opts) {
+    try { return await api(url, opts); } catch { return null; }
+  }
+
+  async function loadOverlayData(key, silent = false) {
+    if (!silent) wsmNotify('Загрузка данных…', 'info');
+    const jobs = [];
+    if (['context', 'agents', 'integrations', 'settings', 'system', 'models'].includes(key)) {
+      jobs.push(wsmSafe('/api/ecosystem/overview').then(r => { if (r) wsmData.eco = r; }));
+    }
+    if (['modules', 'system', 'providers'].includes(key)) {
+      jobs.push(wsmSafe('/api/modules').then(r => { if (r && Array.isArray(r.modules)) wsmData.modules = r.modules; }));
+      jobs.push(wsmSafe('/status').then(r => { if (r) wsmData.status = r; }));
+    }
+    if (key === 'system' || key === 'integrations') {
+      jobs.push(wsmSafe('/api/capabilities').then(r => { if (r && Array.isArray(r.capabilities)) wsmData.caps = r.capabilities; }));
+    }
+    if (key === 'system' || key === 'providers') {
+      jobs.push(wsmSafe('/api/diagnostics/processes').then(r => { if (r) wsmData.procs = r; }));
+    }
+    if (key === 'journal') {
+      jobs.push(
+        wsmSafe('/api/capabilities/invoke', {
+          method: 'POST',
+          body: JSON.stringify({ address: 'journal.query@1', payload: { limit: 100 } }),
+        }).then(r => {
+          const val = r && (r.value || r.result || r);
+          const items = Array.isArray(val?.entries) ? val.entries : (Array.isArray(val?.items) ? val.items : (Array.isArray(val) ? val : []));
+          wsmData.journalEntries = items;
+        }),
+      );
+      jobs.push(wsmSafe('/api/diagnostics/server-console?limit=150').then(r => { if (r && Array.isArray(r.entries)) wsmData.serverConsole = r.entries; else if (r && Array.isArray(r.lines)) wsmData.serverConsole = r.lines; }));
+      jobs.push(wsmSafe('/api/diagnostics/logs?limit=150').then(r => { if (r && Array.isArray(r.entries)) wsmData.diagLogs = r.entries; else if (r && Array.isArray(r.logs)) wsmData.diagLogs = r.logs; }));
+      jobs.push(wsmSafe('/api/diagnostics/events?type=all&limit=120').then(r => { if (r && Array.isArray(r.entries)) wsmData.diagEvents = r.entries; }));
+    }
+    await Promise.all(jobs);
+    wsmData.loadedAt = new Date().toLocaleTimeString('ru-RU', { hour12: false });
+    if ($('wsm-footer-time')) $('wsm-footer-time').textContent = 'Обновлено: ' + wsmData.loadedAt;
+    if (!silent) wsmNotify('');
+    if (activeOverlayKey === key) renderWorkspaceModal();
+  }
+
+  async function openWorkspaceModal(key, sub = '') {
+    if (!Object.prototype.hasOwnProperty.call(OVERLAY_META, key)) return;
+    activeOverlayKey = key;
+    activeOverlaySub = sub || OVERLAY_META[key].defaultSub;
+    const bg = $('wsm-backdrop');
+    bg.hidden = false;
+    bg.setAttribute('aria-hidden', 'false');
+    wsmNotify('');
+    renderDynamicMenu();
+    renderWorkspaceModal();
+    await loadOverlayData(key, true);
+  }
+
+  function closeWorkspaceModal() {
+    if (!activeOverlayKey) return;
+    activeOverlayKey = null;
+    const bg = $('wsm-backdrop');
+    bg.hidden = true;
+    bg.setAttribute('aria-hidden', 'true');
+    wsmNotify('');
+    renderDynamicMenu();
+  }
+
+  function wsmSubNavItems(key) {
+    const eco = wsmData.eco || {};
+    if (key === 'context') {
+      return [
+        { id: 'prompt', label: 'Промпт и превью', count: '' },
+        { id: 'memory', label: 'Память (6 scope)', count: (eco.memory || []).length },
+        { id: 'knowledge', label: 'База знаний', count: (eco.knowledge || []).length },
+        { id: 'skills', label: 'Навыки SKILL.md', count: (eco.skills || []).length },
+      ];
+    }
+    if (key === 'providers') {
+      return [
+        { id: 'list', label: 'Провайдеры', count: providers.length },
+        { id: 'env', label: 'Переменные ENV', count: '' },
+        { id: 'diag', label: 'Диагностика', count: '' },
+      ];
+    }
+    if (key === 'models') {
+      return [
+        { id: 'active', label: 'Активная модель', count: '' },
+        { id: 'router', label: 'Маршрутизатор', count: '' },
+        { id: 'policy', label: 'Fallback и лимиты', count: '' },
+      ];
+    }
+    if (key === 'agents') {
+      return [
+        { id: 'registry', label: 'Реестр агентов', count: (eco.agents || []).length },
+        { id: 'create', label: 'Создать агента', count: '' },
+        { id: 'orchestrator', label: 'Оркестратор DAG', count: (eco.orchestrator?.runs || []).length },
+        { id: 'tasks', label: 'Задачи', count: (eco.tasks || []).length },
+      ];
+    }
+    if (key === 'integrations') {
+      return [
+        { id: 'mcp', label: 'MCP-серверы', count: (eco.integrations || []).length },
+        { id: 'tools', label: 'Инструменты', count: (eco.tools || []).length },
+        { id: 'permissions', label: 'Права и Approval', count: (eco.permissions?.tickets || []).filter(t => t.status === 'pending').length },
+      ];
+    }
+    if (key === 'settings') {
+      return [
+        { id: 'workspace', label: 'Режим и стиль', count: '' },
+        { id: 'layout', label: 'Панели и размеры', count: '' },
+        { id: 'menu', label: 'Видимость меню', count: '' },
+        { id: 'interaction', label: 'Голос и уведомления', count: (eco.interaction?.notifications || []).length },
+      ];
+    }
+    if (key === 'modules') {
+      return [
+        { id: 'list', label: 'Все модули', count: wsmData.modules.length },
+        { id: 'upload', label: 'Подключить модуль', count: '' },
+        { id: 'plan', label: 'План запуска', count: wsmData.status?.launchPlan?.order?.length ?? '' },
+      ];
+    }
+    if (key === 'system') {
+      return [
+        { id: 'contours', label: 'Контуры и ресурсы', count: '' },
+        { id: 'caps', label: 'Capabilities', count: wsmData.caps.length },
+        { id: 'scheduler', label: 'Планировщик', count: (eco.scheduler || []).length },
+        { id: 'eval', label: 'Оценка и QA', count: '' },
+      ];
+    }
+    return [
+      { id: 'actions', label: 'Журнал действий', count: wsmData.journalEntries.length },
+      { id: 'console', label: 'Консоль сервера', count: wsmData.serverConsole.length },
+      { id: 'logs', label: 'Логи и события', count: wsmData.diagLogs.length + wsmData.diagEvents.length },
+      { id: 'errors', label: 'Ошибки', count: wsmData.diagEvents.filter(e => e.type === 'error').length },
+    ];
+  }
+
+  function wsmSecHead(title, desc, actions = []) {
+    return el('div', { className: 'wsm-sec-head' }, [
+      el('div', {}, [
+        el('div', { className: 'wsm-sec-title', textContent: title }),
+        desc ? el('div', { className: 'wsm-sec-desc', textContent: desc }) : null,
+      ]),
+      actions.length > 0 ? el('div', { className: 'wsm-row' }, actions) : null,
+    ]);
+  }
+
+  function wsmEcoAction(url, payload, okMsg, reloadKey) {
+    return api(url, { method: 'POST', body: JSON.stringify(payload || {}) })
+      .then(async (res) => {
+        wsmNotify(okMsg, 'ok');
+        await loadOverlayData(reloadKey || activeOverlayKey, true);
+        return res;
+      })
+      .catch((err) => {
+        wsmNotify('Ошибка: ' + (err?.message || String(err)), 'err');
+        throw err;
+      });
+  }
+
+  // ---- 1. CONTEXT ----
+  function renderWsmContext(c) {
+    const eco = wsmData.eco || {};
+    if (activeOverlaySub === 'prompt') {
+      c.append(wsmSecHead('Системный промпт и превью контекста', 'Настройте базовый промпт и проверьте, что именно попадёт в модель через context.build@1.'));
+      const ta = el('textarea', { rows: '7', placeholder: 'Инструкция для агента…' });
+      ta.value = workspaceConfig?.systemPrompt || '';
+      const taskIn = el('input', { type: 'text', placeholder: 'Тестовый запрос для сборки контекста…', value: 'Спроектируй новый модуль аналитики' });
+      const budgetIn = el('input', { type: 'number', min: '256', max: '32000', step: '256', value: String(workspaceConfig?.maxTokens || 2048) });
+      const previewWrap = el('div', {});
+      if (wsmLastContextPreview) {
+        previewWrap.append(el('pre', { className: 'wsm-pre', textContent: prettyJson(wsmLastContextPreview) }));
+      }
+      c.append(
+        el('div', { className: 'wsm-card' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Системный промпт рабочей области' }), ta]),
+          el('div', { className: 'wsm-row' }, [
+            el('button', {
+              type: 'button', className: 'wsm-btn primary', textContent: 'Сохранить промпт',
+              onclick: async () => { await saveFullConfig({ systemPrompt: ta.value }); wsmNotify('Системный промпт сохранён', 'ok'); },
+            }),
+          ]),
+        ]),
+        el('div', { className: 'wsm-card' }, [
+          el('div', { className: 'wsm-card-head' }, [el('span', { className: 'wsm-card-title', textContent: 'Предпросмотр сборки context.build@1' })]),
+          el('div', { className: 'wsm-grid-3' }, [
+            el('div', { className: 'wsm-field', style: 'grid-column: span 2;' }, [el('label', { textContent: 'Запрос / задача' }), taskIn]),
+            el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Бюджет токенов' }), budgetIn]),
+          ]),
+          el('div', { className: 'wsm-row' }, [
+            el('button', {
+              type: 'button', className: 'wsm-btn primary', textContent: 'Собрать контекст',
+              onclick: async () => {
+                try {
+                  const res = await api('/api/ecosystem/context/build', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      agentId: activeAgent()?.id || 'orchestrator',
+                      prompt: taskIn.value.trim(),
+                      tokenBudget: Number(budgetIn.value) || 2048,
+                    }),
+                  });
+                  wsmLastContextPreview = res.context || res;
+                  wsmNotify('Контекст собран', 'ok');
+                  renderWorkspaceModal();
+                } catch (err) {
+                  wsmNotify('Ошибка сборки: ' + err.message, 'err');
+                }
+              },
+            }),
+          ]),
+          previewWrap,
+        ]),
+      );
+      return;
+    }
+
+    if (activeOverlaySub === 'memory') {
+      const scopes = ['all', 'session', 'agent', 'project', 'user', 'global', 'episodic'];
+      const scopeSel = el('select', { className: 'wsm-select', style: 'width:auto;' });
+      for (const s of scopes) {
+        const opt = el('option', { value: s, textContent: s === 'all' ? 'Все уровни' : s });
+        if (s === wsmMemoryScope) opt.selected = true;
+        scopeSel.append(opt);
+      }
+      scopeSel.addEventListener('change', () => { wsmMemoryScope = scopeSel.value; renderWorkspaceModal(); });
+
+      c.append(wsmSecHead('Память (6 scope)', 'Хранение, повышение уровня и удаление записей долговременной и сессионной памяти.', [scopeSel]));
+
+      const memScopeIn = el('select');
+      for (const s of scopes.slice(1)) memScopeIn.append(el('option', { value: s, textContent: s }));
+      const memKeyIn = el('input', { type: 'text', placeholder: 'Ключ (например, coding.style)' });
+      const memValIn = el('textarea', { rows: '2', placeholder: 'Содержимое записи памяти…' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Добавить запись в память' }),
+        el('div', { className: 'wsm-grid-2' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Уровень (scope)' }), memScopeIn]),
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Ключ' }), memKeyIn]),
+        ]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Значение' }), memValIn]),
+        el('div', { className: 'wsm-row' }, [
+          el('button', {
+            type: 'button', className: 'wsm-btn primary', textContent: 'Сохранить в память',
+            onclick: () => {
+              const content = memValIn.value.trim();
+              if (!content) return wsmNotify('Введите текст записи', 'err');
+              void wsmEcoAction('/api/ecosystem/memory/save', {
+                scope: memScopeIn.value,
+                key: memKeyIn.value.trim() || ('note-' + Date.now()),
+                content,
+                ownerId: activeAgent()?.id || 'user',
+              }, 'Запись добавлена в память', 'context');
+            },
+          }),
+        ]),
+      ]));
+
+      const list = (eco.memory || []).filter(m => wsmMemoryScope === 'all' || m.scope === wsmMemoryScope);
+      if (list.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Записей памяти пока нет.' }));
+      } else {
+        const tbl = el('table', { className: 'wsm-table' }, [
+          el('thead', {}, [el('tr', {}, [
+            el('th', { textContent: 'Scope' }),
+            el('th', { textContent: 'Ключ / текст' }),
+            el('th', { textContent: 'Действия' }),
+          ])]),
+        ]);
+        const tb = el('tbody');
+        for (const m of list) {
+          const mid = m.entryId || m.id;
+          tb.append(el('tr', {}, [
+            el('td', {}, [el('span', { className: 'wsm-tag accent', textContent: m.scope || '—' })]),
+            el('td', {}, [
+              el('div', { className: 'mono', style: 'font-weight:600;font-size:11.5px;', textContent: m.key || mid }),
+              el('div', { style: 'color:var(--text-secondary);margin-top:2px;', textContent: String(m.content || m.value || '') }),
+            ]),
+            el('td', {}, [el('div', { className: 'wsm-row' }, [
+              el('button', {
+                type: 'button', className: 'wsm-btn sm', textContent: 'Promote',
+                onclick: () => void wsmEcoAction('/api/ecosystem/memory/promote', { entryId: mid, targetScope: 'project' }, 'Повышено до project', 'context'),
+              }),
+              el('button', {
+                type: 'button', className: 'wsm-btn sm danger', textContent: 'Удалить',
+                onclick: () => void wsmEcoAction('/api/ecosystem/memory/delete', { entryId: mid }, 'Запись удалена', 'context'),
+              }),
+            ])]),
+          ]));
+        }
+        tbl.append(tb);
+        c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      }
+      return;
+    }
+
+    if (activeOverlaySub === 'knowledge') {
+      c.append(wsmSecHead('База знаний', 'Черновики и утверждённые документы, подключаемые к контексту агентов.'));
+      const titleIn = el('input', { type: 'text', placeholder: 'Заголовок документа' });
+      const tagsIn = el('input', { type: 'text', placeholder: 'Теги через запятую' });
+      const bodyIn = el('textarea', { rows: '3', placeholder: 'Текст документа…' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Новый документ' }),
+        el('div', { className: 'wsm-grid-2' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Заголовок' }), titleIn]),
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Теги' }), tagsIn]),
+        ]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Содержание' }), bodyIn]),
+        el('button', {
+          type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Сохранить черновик',
+          onclick: () => {
+            if (!titleIn.value.trim() || !bodyIn.value.trim()) return wsmNotify('Заполните заголовок и содержание', 'err');
+            void wsmEcoAction('/api/ecosystem/knowledge/upsert', {
+              title: titleIn.value.trim(),
+              content: bodyIn.value.trim(),
+              tags: tagsIn.value.split(',').map(s => s.trim()).filter(Boolean),
+            }, 'Документ сохранён', 'context');
+          },
+        }),
+      ]));
+
+      const docs = eco.knowledge || [];
+      if (docs.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Документов в базе знаний пока нет.' }));
+      } else {
+        const grid = el('div', { className: 'wsm-grid-cards' });
+        for (const d of docs) {
+          const id = d.docId || d.id;
+          const approved = d.status === 'approved' || d.approved === true;
+          grid.append(el('div', { className: 'wsm-item-card' }, [
+            el('div', { className: 'wsm-card-head' }, [
+              el('span', { className: 'wsm-card-title', textContent: d.title || id }),
+              el('span', { className: 'wsm-tag ' + (approved ? 'ok' : 'warn'), textContent: approved ? 'approved' : (d.status || 'draft') }),
+            ]),
+            el('div', { style: 'font-size:12px;color:var(--text-secondary);line-height:1.4;', textContent: String(d.content || '').slice(0, 180) }),
+            !approved ? el('button', {
+              type: 'button', className: 'wsm-btn sm ok', style: 'align-self:flex-start;', textContent: 'Утвердить',
+              onclick: () => void wsmEcoAction('/api/ecosystem/knowledge/approve', { docId: id }, 'Документ утверждён', 'context'),
+            }) : null,
+          ]));
+        }
+        c.append(grid);
+      }
+      return;
+    }
+
+    // skills
+    c.append(wsmSecHead('Навыки (SKILL.md)', 'Включение/выключение встроенных и пользовательских навыков и импорт из Markdown.'));
+    const mdIn = el('textarea', { className: 'mono', rows: '4', placeholder: '---\\nname: my-skill\\ndescription: Описание\\n---\\nИнструкции навыка…' });
+    c.append(el('div', { className: 'wsm-card' }, [
+      el('div', { className: 'wsm-card-title', textContent: 'Импорт навыка SKILL.md' }),
+      el('div', { className: 'wsm-field' }, [mdIn]),
+      el('button', {
+        type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Импортировать навык',
+        onclick: () => {
+          if (!mdIn.value.trim()) return wsmNotify('Вставьте содержимое SKILL.md', 'err');
+          void wsmEcoAction('/api/ecosystem/skills/import', { markdown: mdIn.value }, 'Навык импортирован', 'context');
+        },
+      }),
+    ]));
+    const skills = eco.skills || [];
+    if (skills.length === 0) {
+      c.append(el('div', { className: 'wsm-empty', textContent: 'Навыки не найдены.' }));
+    } else {
+      const grid = el('div', { className: 'wsm-grid-cards' });
+      for (const sk of skills) {
+        grid.append(el('div', { className: 'wsm-item-card' }, [
+          el('div', { className: 'wsm-card-head' }, [
+            el('span', { className: 'wsm-card-title', textContent: sk.name || sk.skillId }),
+            el('span', { className: 'wsm-tag ' + (sk.enabled ? 'ok' : ''), textContent: sk.enabled ? 'включён' : 'выключен' }),
+          ]),
+          el('div', { style: 'font-size:12px;color:var(--text-secondary);', textContent: sk.description || '' }),
+          el('div', { className: 'wsm-row' }, [
+            el('span', { className: 'wsm-tag', textContent: 'trust: ' + (sk.trust || 'custom') }),
+            el('button', {
+              type: 'button', className: 'wsm-btn sm', textContent: sk.enabled ? 'Выключить' : 'Включить',
+              onclick: () => void wsmEcoAction('/api/ecosystem/skills/toggle', { skillId: sk.skillId, enabled: !sk.enabled }, 'Статус навыка обновлён', 'context'),
+            }),
+          ]),
+        ]));
+      }
+      c.append(grid);
+    }
+  }
+
+  // ---- 2. PROVIDERS ----
+  function renderWsmProviders(c) {
+    if (activeOverlaySub === 'env') {
+      c.append(wsmSecHead('Переменные окружения (read-only)', 'Ключи провайдеров читаются исключительно из переменных окружения сервера. В интерфейсе ключи не вводятся и не хранятся.'));
+      const tbl = el('table', { className: 'wsm-table' }, [
+        el('thead', {}, [el('tr', {}, [
+          el('th', { textContent: 'Провайдер' }),
+          el('th', { textContent: 'Переменная окружения' }),
+          el('th', { textContent: 'Статус' }),
+          el('th', { textContent: 'Модель по умолчанию' }),
+        ])]),
+      ]);
+      const tb = el('tbody');
+      for (const p of providers) {
+        tb.append(el('tr', {}, [
+          el('td', { style: 'font-weight:600;', textContent: p.name }),
+          el('td', { className: 'mono', textContent: p.envVar || '—' }),
+          el('td', {}, [el('span', { className: 'wsm-tag ' + (p.configured ? 'ok' : 'warn'), textContent: p.configured ? 'задана' : 'не задана' })]),
+          el('td', { className: 'mono', textContent: p.defaultModel || '—' }),
+        ]));
+      }
+      tbl.append(tb);
+      c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      return;
+    }
+
+    if (activeOverlaySub === 'diag') {
+      const ready = providers.filter(p => p.configured).length;
+      c.append(wsmSecHead('Диагностика провайдеров', 'Сводка готовности подключений и контуров обработки LLM-запросов.'));
+      c.append(el('div', { className: 'wsm-kpi-row' }, [
+        el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Всего провайдеров' }), el('div', { className: 'wsm-kpi-val', textContent: String(providers.length) })]),
+        el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Готовы к работе' }), el('div', { className: 'wsm-kpi-val', textContent: String(ready) })]),
+        el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Активный' }), el('div', { className: 'wsm-kpi-val', style: 'font-size:15px;', textContent: workspaceConfig?.activeProvider || '—' })]),
+        el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Модель' }), el('div', { className: 'wsm-kpi-val mono', style: 'font-size:12px;', textContent: workspaceConfig?.activeModel || '—' })]),
+      ]));
+      const mod = wsmData.modules.find(m => m.manifest?.id === 'models');
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Статус модуля models' }),
+        el('div', { className: 'wsm-row' }, [
+          el('span', { className: 'wsm-tag ' + (mod?.status === 'running' ? 'ok' : 'warn'), textContent: mod ? mod.status : 'загружается…' }),
+          el('span', { style: 'font-size:12px;color:var(--text-secondary);', textContent: mod ? ('Версия ' + mod.manifest.version + ' · источник: ' + (mod.sourceType || 'built-in')) : '' }),
+        ]),
+      ]));
+      return;
+    }
+
+    c.append(wsmSecHead('Подключённые провайдеры', 'Выберите активного провайдера для чата и новых агентов.'));
+    const grid = el('div', { className: 'wsm-grid-cards' });
+    for (const p of providers) {
+      const isAct = workspaceConfig?.activeProvider === p.id;
+      grid.append(el('div', { className: 'wsm-item-card' + (isAct ? ' active' : '') }, [
+        el('div', { className: 'wsm-card-head' }, [
+          el('span', { className: 'wsm-card-title', textContent: p.name }),
+          el('span', { className: 'wsm-tag ' + (p.configured ? 'ok' : 'warn'), textContent: p.configured ? 'Готов' : 'Нужен ENV' }),
+        ]),
+        el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: 'ENV: ' + (p.envVar || '—') }),
+        el('div', { style: 'font-size:12px;color:var(--text-secondary);line-height:1.4;', textContent: p.description || '' }),
+        el('div', { style: 'font-size:11px;color:var(--text-muted);', textContent: 'Моделей: ' + ((p.models || []).length) }),
+        el('button', {
+          type: 'button',
+          className: 'wsm-btn sm' + (isAct ? ' ok' : ' primary'),
+          textContent: isAct ? 'Активен' : 'Сделать активным',
+          onclick: async () => {
+            await saveFullConfig({ activeProvider: p.id, activeModel: p.defaultModel });
+            wsmNotify('Активный провайдер: ' + p.name, 'ok');
+            renderWorkspaceModal();
+          },
+        }),
+      ]));
+    }
+    c.append(grid);
+  }
+
+  // ---- 3. MODELS ----
+  function renderWsmModels(c) {
+    if (activeOverlaySub === 'router') {
+      c.append(wsmSecHead('Маршрутизатор моделей (models.route@1)', 'Проверьте автоматический выбор модели по сложности задачи и профилю.'));
+      const tierSel = el('select');
+      for (const t of ['lightweight', 'standard', 'strong']) tierSel.append(el('option', { value: t, textContent: t }));
+      const taskIn = el('input', { type: 'text', value: 'Архитектурный ревью микросервисов и поиск узких мест' });
+      const resWrap = el('div');
+      if (wsmLastRouteResult) resWrap.append(el('pre', { className: 'wsm-pre', textContent: prettyJson(wsmLastRouteResult) }));
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-grid-3' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Профиль (tier)' }), tierSel]),
+          el('div', { className: 'wsm-field', style: 'grid-column: span 2;' }, [el('label', { textContent: 'Описание задачи' }), taskIn]),
+        ]),
+        el('button', {
+          type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Запустить тест маршрутизации',
+          onclick: async () => {
+            try {
+              const res = await api('/api/ecosystem/models/route', {
+                method: 'POST',
+                body: JSON.stringify({ tier: tierSel.value, task: taskIn.value.trim(), preferredProvider: workspaceConfig?.activeProvider }),
+              });
+              wsmLastRouteResult = res.decision || res;
+              wsmNotify('Решение маршрутизатора получено', 'ok');
+              renderWorkspaceModal();
+            } catch (err) {
+              wsmNotify('Ошибка router: ' + err.message, 'err');
+            }
+          },
+        }),
+        resWrap,
+      ]));
+      return;
+    }
+
+    if (activeOverlaySub === 'policy') {
+      c.append(wsmSecHead('Fallback и лимиты', 'Текущая конфигурация резервного переключения и квот из модуля models.'));
+      const cfg = wsmData.eco?.models?.config || { activeProvider: workspaceConfig?.activeProvider, activeModel: workspaceConfig?.activeModel, temperature: workspaceConfig?.temperature, maxTokens: workspaceConfig?.maxTokens };
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Конфигурация моделей' }),
+        el('pre', { className: 'wsm-pre', textContent: prettyJson(cfg) }),
+      ]));
+      return;
+    }
+
+    c.append(wsmSecHead('Активная модель и параметры', 'Настройте модель, температуру и ограничение длины ответа для рабочей области.'));
+    const prov = providers.find(p => p.id === workspaceConfig?.activeProvider) || providers[0];
+    const presetSel = el('select');
+    for (const m of (prov?.models || ['gemini-2.5-flash'])) {
+      const opt = el('option', { value: m, textContent: m });
+      if (m === workspaceConfig?.activeModel) opt.selected = true;
+      presetSel.append(opt);
+    }
+    const customIn = el('input', { type: 'text', value: workspaceConfig?.activeModel || '' });
+    presetSel.addEventListener('change', () => { customIn.value = presetSel.value; });
+    const tempIn = el('input', { type: 'number', min: '0', max: '2', step: '0.1', value: String(workspaceConfig?.temperature ?? 0.5) });
+    const tokIn = el('input', { type: 'number', min: '64', max: '65536', step: '64', value: String(workspaceConfig?.maxTokens ?? 2048) });
+    c.append(el('div', { className: 'wsm-card' }, [
+      el('div', { className: 'wsm-grid-2' }, [
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Пресет (' + (prov?.name || 'LLM') + ')' }), presetSel]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'ID модели (можно свой)' }), customIn]),
+      ]),
+      el('div', { className: 'wsm-grid-2' }, [
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Temperature (0–2)' }), tempIn]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Max tokens' }), tokIn]),
+      ]),
+      el('button', {
+        type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Сохранить параметры модели',
+        onclick: async () => {
+          await saveFullConfig({
+            activeModel: customIn.value.trim() || presetSel.value,
+            temperature: Number(tempIn.value),
+            maxTokens: Number(tokIn.value),
+          });
+          wsmNotify('Параметры модели сохранены', 'ok');
+        },
+      }),
+    ]));
+  }
+
+  // ---- 4. AGENTS ----
+  function renderWsmAgents(c) {
+    const eco = wsmData.eco || {};
+    if (activeOverlaySub === 'create') {
+      c.append(wsmSecHead('Создать агента', 'Добавьте нового агента в реестр экосистемы или в быстрый список чата.'));
+      const nameIn = el('input', { type: 'text', placeholder: 'Например, Аналитик релизов' });
+      const roleIn = el('input', { type: 'text', placeholder: 'Например, reviewer / developer / analyst' });
+      const promptIn = el('textarea', { rows: '3', placeholder: 'Системные инструкции агента…' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-grid-2' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Имя агента' }), nameIn]),
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Роль / специализация' }), roleIn]),
+        ]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Инструкция' }), promptIn]),
+        el('div', { className: 'wsm-row' }, [
+          el('button', {
+            type: 'button', className: 'wsm-btn primary', textContent: 'Создать в экосистеме',
+            onclick: () => {
+              const name = nameIn.value.trim();
+              if (!name) return wsmNotify('Укажите имя агента', 'err');
+              void wsmEcoAction('/api/ecosystem/agents/create', {
+                name,
+                role: roleIn.value.trim() || 'assistant',
+                systemPrompt: promptIn.value.trim() || ('Ты — агент ' + name + '.'),
+              }, 'Агент создан в экосистеме', 'agents');
+            },
+          }),
+          el('button', {
+            type: 'button', className: 'wsm-btn', textContent: 'Добавить в профиль чата',
+            onclick: async () => {
+              const name = nameIn.value.trim();
+              if (!name || !workspaceConfig) return wsmNotify('Укажите имя агента', 'err');
+              const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('agent-' + Date.now());
+              const next = [...(workspaceConfig.agents || []), {
+                id, name, role: roleIn.value.trim() || 'Агент рабочей зоны',
+                provider: workspaceConfig.activeProvider, model: workspaceConfig.activeModel,
+                systemPrompt: promptIn.value.trim() || ('Ты — агент ' + name + '.'),
+                temperature: workspaceConfig.temperature, maxTokens: workspaceConfig.maxTokens,
+              }];
+              await saveFullConfig({ agents: next, activeAgentId: id });
+              wsmNotify('Агент добавлен в профиль чата', 'ok');
+            },
+          }),
+        ]),
+      ]));
+      return;
+    }
+
+    if (activeOverlaySub === 'orchestrator') {
+      c.append(wsmSecHead('Оркестратор DAG', 'Планирование, запуск и отмена многошаговых прогонов агентов.'));
+      const goalIn = el('input', { type: 'text', placeholder: 'Цель прогона (например, Подготовить план релиза v2)' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Запланировать новый прогон' }),
+        el('div', { className: 'wsm-row' }, [
+          el('div', { className: 'wsm-grow' }, [goalIn]),
+          el('button', {
+            type: 'button', className: 'wsm-btn primary', textContent: 'Создать план',
+            onclick: () => {
+              if (!goalIn.value.trim()) return wsmNotify('Введите цель прогона', 'err');
+              void wsmEcoAction('/api/ecosystem/orchestrator/plan', { goal: goalIn.value.trim() }, 'План оркестратора создан', 'agents');
+            },
+          }),
+        ]),
+      ]));
+      const runs = eco.orchestrator?.runs || [];
+      if (runs.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Прогонов оркестратора пока нет.' }));
+      } else {
+        for (const run of runs) {
+          const rid = run.runId || run.id;
+          c.append(el('div', { className: 'wsm-item-card' }, [
+            el('div', { className: 'wsm-card-head' }, [
+              el('span', { className: 'wsm-card-title', textContent: run.goal || rid }),
+              el('span', { className: 'wsm-tag ' + (run.status === 'completed' ? 'ok' : run.status === 'failed' ? 'err' : 'accent'), textContent: run.status || 'planned' }),
+            ]),
+            el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: 'ID: ' + rid + ' · шагов: ' + ((run.steps || run.nodes || []).length) }),
+            el('div', { className: 'wsm-row' }, [
+              el('button', { type: 'button', className: 'wsm-btn sm primary', textContent: 'Запустить', onclick: () => void wsmEcoAction('/api/ecosystem/orchestrator/run', { runId: rid }, 'Прогон запущен', 'agents') }),
+              el('button', { type: 'button', className: 'wsm-btn sm danger', textContent: 'Отменить', onclick: () => void wsmEcoAction('/api/ecosystem/orchestrator/cancel', { runId: rid }, 'Прогон отменён', 'agents') }),
+            ]),
+          ]));
+        }
+      }
+      return;
+    }
+
+    if (activeOverlaySub === 'tasks') {
+      c.append(wsmSecHead('Задачи', 'Очередь задач экосистемы с возможностью создания и отмены.'));
+      const titleIn = el('input', { type: 'text', placeholder: 'Название задачи' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-row' }, [
+          el('div', { className: 'wsm-grow' }, [titleIn]),
+          el('button', {
+            type: 'button', className: 'wsm-btn primary', textContent: 'Создать задачу',
+            onclick: () => {
+              if (!titleIn.value.trim()) return wsmNotify('Введите название задачи', 'err');
+              void wsmEcoAction('/api/ecosystem/tasks/create', { title: titleIn.value.trim(), assignee: activeAgent()?.id || 'orchestrator' }, 'Задача создана', 'agents');
+            },
+          }),
+        ]),
+      ]));
+      const tasks = eco.tasks || [];
+      if (tasks.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Активных задач нет.' }));
+      } else {
+        const tbl = el('table', { className: 'wsm-table' }, [
+          el('thead', {}, [el('tr', {}, [
+            el('th', { textContent: 'Задача' }),
+            el('th', { textContent: 'Статус' }),
+            el('th', { textContent: 'Исполнитель' }),
+            el('th', { textContent: 'Действие' }),
+          ])]),
+        ]);
+        const tb = el('tbody');
+        for (const t of tasks) {
+          const tid = t.taskId || t.id;
+          tb.append(el('tr', {}, [
+            el('td', { style: 'font-weight:600;', textContent: t.title || tid }),
+            el('td', {}, [el('span', { className: 'wsm-tag ' + (t.status === 'completed' ? 'ok' : t.status === 'cancelled' || t.status === 'failed' ? 'err' : 'accent'), textContent: t.status || 'pending' })]),
+            el('td', { className: 'mono', textContent: t.assignee || t.agentId || '—' }),
+            el('td', {}, [el('button', { type: 'button', className: 'wsm-btn sm danger', textContent: 'Отменить', onclick: () => void wsmEcoAction('/api/ecosystem/tasks/cancel', { taskId: tid }, 'Задача отменена', 'agents') })]),
+          ]));
+        }
+        tbl.append(tb);
+        c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      }
+      return;
+    }
+
+    // registry
+    c.append(wsmSecHead('Реестр агентов', 'Выберите активного агента для чата, управляйте паузой/возобновлением и запускайте быстрый тест.'));
+    const agents = eco.agents || [];
+    const grid = el('div', { className: 'wsm-grid-cards' });
+    for (const a of agents) {
+      const aid = a.agentId || a.id;
+      const status = a.status || a.lifecycleState || 'active';
+      const paused = status === 'paused';
+      const isChatActive = workspaceConfig?.activeAgentId === aid;
+      grid.append(el('div', { className: 'wsm-item-card' + (isChatActive ? ' active' : '') }, [
+        el('div', { className: 'wsm-card-head' }, [
+          el('span', { className: 'wsm-card-title', textContent: a.name || aid }),
+          el('span', { className: 'wsm-tag ' + (paused ? 'warn' : 'ok'), textContent: status }),
+        ]),
+        el('div', { style: 'font-size:12px;color:var(--text-secondary);', textContent: a.role || a.description || '' }),
+        el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: 'ID: ' + aid }),
+        el('div', { className: 'wsm-row' }, [
+          el('button', {
+            type: 'button', className: 'wsm-btn sm', textContent: paused ? 'Возобновить' : 'Пауза',
+            onclick: () => void wsmEcoAction('/api/ecosystem/agents/lifecycle', { agentId: aid, action: paused ? 'resume' : 'pause' }, paused ? 'Агент возобновлён' : 'Агент на паузе', 'agents'),
+          }),
+          el('button', {
+            type: 'button', className: 'wsm-btn sm primary', textContent: 'Тест',
+            onclick: async () => {
+              try {
+                const res = await api('/api/ecosystem/agents/execute', { method: 'POST', body: JSON.stringify({ agentId: aid, prompt: 'Кратко представься и назови свою роль.' }) });
+                wsmLastAgentResult = { agentId: aid, result: res.result || res };
+                wsmNotify('Ответ агента получен', 'ok');
+                renderWorkspaceModal();
+              } catch (err) {
+                wsmNotify('Ошибка запуска: ' + err.message, 'err');
+              }
+            },
+          }),
+        ]),
+      ]));
+    }
+    if (agents.length > 0) c.append(grid);
+    else c.append(el('div', { className: 'wsm-empty', textContent: 'Агенты экосистемы не загружены.' }));
+
+    if (wsmLastAgentResult) {
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Последний тестовый запуск (' + wsmLastAgentResult.agentId + ')' }),
+        el('pre', { className: 'wsm-pre', textContent: prettyJson(wsmLastAgentResult.result) }),
+      ]));
+    }
+  }
+
+  // ---- 5. INTEGRATIONS ----
+  function renderWsmIntegrations(c) {
+    const eco = wsmData.eco || {};
+    if (activeOverlaySub === 'tools') {
+      c.append(wsmSecHead('Инструменты', 'Зарегистрированные инструменты и тестовый запуск через tools.execute@1.'));
+      const tools = eco.tools || [];
+      if (tools.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Инструменты не найдены.' }));
+      } else {
+        const tbl = el('table', { className: 'wsm-table' }, [
+          el('thead', {}, [el('tr', {}, [
+            el('th', { textContent: 'Инструмент' }),
+            el('th', { textContent: 'Описание' }),
+            el('th', { textContent: 'Риск' }),
+            el('th', { textContent: 'Запуск' }),
+          ])]),
+        ]);
+        const tb = el('tbody');
+        for (const t of tools) {
+          const tid = t.toolId || t.id || t.name;
+          tb.append(el('tr', {}, [
+            el('td', { className: 'mono', style: 'font-weight:600;', textContent: tid }),
+            el('td', { style: 'color:var(--text-secondary);', textContent: t.description || '—' }),
+            el('td', {}, [el('span', { className: 'wsm-tag ' + (t.riskLevel === 'high' ? 'err' : t.riskLevel === 'medium' ? 'warn' : 'ok'), textContent: t.riskLevel || 'low' })]),
+            el('td', {}, [el('button', {
+              type: 'button', className: 'wsm-btn sm', textContent: 'Проверить',
+              onclick: async () => {
+                try {
+                  const res = await api('/api/ecosystem/tools/execute', { method: 'POST', body: JSON.stringify({ toolId: tid, input: {} }) });
+                  wsmLastToolResult = { toolId: tid, result: res.result || res };
+                  wsmNotify('Инструмент выполнен: ' + tid, 'ok');
+                  renderWorkspaceModal();
+                } catch (err) {
+                  wsmNotify('Ошибка: ' + err.message, 'err');
+                }
+              },
+            })]),
+          ]));
+        }
+        tbl.append(tb);
+        c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      }
+      if (wsmLastToolResult) {
+        c.append(el('div', { className: 'wsm-card' }, [
+          el('div', { className: 'wsm-card-title', textContent: 'Результат: ' + wsmLastToolResult.toolId }),
+          el('pre', { className: 'wsm-pre', textContent: prettyJson(wsmLastToolResult.result) }),
+        ]));
+      }
+      return;
+    }
+
+    if (activeOverlaySub === 'permissions') {
+      const tickets = eco.permissions?.tickets || [];
+      const policy = eco.permissions?.policy || {};
+      c.append(wsmSecHead('Права доступа и Approval Tickets', 'Политика выполнения операций и очередь запросов на подтверждение пользователем.'));
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Текущая политика безопасности' }),
+        el('pre', { className: 'wsm-pre', textContent: prettyJson(policy) }),
+      ]));
+      if (tickets.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Ожидающих тикетов нет.' }));
+      } else {
+        for (const tk of tickets) {
+          const id = tk.ticketId || tk.id;
+          c.append(el('div', { className: 'wsm-item-card' }, [
+            el('div', { className: 'wsm-card-head' }, [
+              el('span', { className: 'wsm-card-title', textContent: tk.action || tk.reason || id }),
+              el('span', { className: 'wsm-tag ' + (tk.status === 'approved' ? 'ok' : tk.status === 'denied' ? 'err' : 'warn'), textContent: tk.status || 'pending' }),
+            ]),
+            el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: 'ID: ' + id }),
+            tk.status === 'pending' ? el('div', { className: 'wsm-row' }, [
+              el('button', { type: 'button', className: 'wsm-btn sm ok', textContent: 'Одобрить', onclick: () => void wsmEcoAction('/api/ecosystem/permissions/approval/decide', { ticketId: id, decision: 'approve' }, 'Тикет одобрен', 'integrations') }),
+              el('button', { type: 'button', className: 'wsm-btn sm danger', textContent: 'Отклонить', onclick: () => void wsmEcoAction('/api/ecosystem/permissions/approval/decide', { ticketId: id, decision: 'deny' }, 'Тикет отклонён', 'integrations') }),
+            ]) : null,
+          ]));
+        }
+      }
+      return;
+    }
+
+    // mcp
+    c.append(wsmSecHead('MCP-серверы и внешние интеграции', 'Регистрация, проверка доступности и переключение MCP-подключений. Секреты указываются только именем переменной окружения.'));
+    const nameIn = el('input', { type: 'text', placeholder: 'Имя сервера (например, github-mcp)' });
+    const endpointIn = el('input', { type: 'text', placeholder: 'URL или команда запуска' });
+    const envNameIn = el('input', { type: 'text', placeholder: 'Имя ENV-переменной (не секрет!)' });
+    c.append(el('div', { className: 'wsm-card' }, [
+      el('div', { className: 'wsm-card-title', textContent: 'Зарегистрировать MCP-сервер' }),
+      el('div', { className: 'wsm-grid-3' }, [
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Имя' }), nameIn]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Endpoint / Transport' }), endpointIn]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'ENV-ссылка (опц.)' }), envNameIn]),
+      ]),
+      el('button', {
+        type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Добавить интеграцию',
+        onclick: () => {
+          if (!nameIn.value.trim() || !endpointIn.value.trim()) return wsmNotify('Укажите имя и endpoint', 'err');
+          void wsmEcoAction('/api/ecosystem/integrations/register', {
+            name: nameIn.value.trim(),
+            endpoint: endpointIn.value.trim(),
+            ...(envNameIn.value.trim() ? { authEnvVar: envNameIn.value.trim() } : {}),
+          }, 'Интеграция зарегистрирована', 'integrations');
+        },
+      }),
+    ]));
+
+    const list = eco.integrations || [];
+    if (list.length === 0) {
+      c.append(el('div', { className: 'wsm-empty', textContent: 'MCP-серверы пока не добавлены.' }));
+    } else {
+      const grid = el('div', { className: 'wsm-grid-cards' });
+      for (const s of list) {
+        const sid = s.serverId || s.id;
+        grid.append(el('div', { className: 'wsm-item-card' }, [
+          el('div', { className: 'wsm-card-head' }, [
+            el('span', { className: 'wsm-card-title', textContent: s.name || sid }),
+            el('span', { className: 'wsm-tag ' + (s.enabled ? 'ok' : ''), textContent: s.enabled ? 'включён' : 'выключен' }),
+          ]),
+          el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: s.endpoint || '—' }),
+          el('div', { className: 'wsm-row' }, [
+            el('button', { type: 'button', className: 'wsm-btn sm', textContent: 'Проверить', onclick: () => void wsmEcoAction('/api/ecosystem/integrations/inspect', { serverId: sid }, 'Проверка выполнена', 'integrations') }),
+            el('button', { type: 'button', className: 'wsm-btn sm', textContent: s.enabled ? 'Выключить' : 'Включить', onclick: () => void wsmEcoAction('/api/ecosystem/integrations/toggle', { serverId: sid, enabled: !s.enabled }, 'Статус обновлён', 'integrations') }),
+          ]),
+        ]));
+      }
+      c.append(grid);
+    }
+  }
+
+  // ---- 6. SETTINGS ----
+  function renderWsmSettings(c) {
+    const ui = getChatUi();
+    const eco = wsmData.eco || {};
+    const mkToggle = (label, key) => {
+      const inp = el('input', { type: 'checkbox' });
+      inp.checked = Boolean(ui[key]);
+      inp.addEventListener('change', () => { queuePersistChatUi({ [key]: inp.checked }); });
+      return el('label', { className: 'wsm-toggle' }, [el('span', { textContent: label }), inp]);
+    };
+
+    if (activeOverlaySub === 'layout') {
+      c.append(wsmSecHead('Панели и размеры', 'Управление шириной боковых колонок и отображением блоков на странице чата.'));
+      const lw = el('input', { type: 'number', min: '180', max: '420', value: String(ui.leftWidth || 248) });
+      const rw = el('input', { type: 'number', min: '240', max: '500', value: String(ui.rightWidth || 320) });
+      lw.addEventListener('change', () => queuePersistChatUi({ leftWidth: Number(lw.value) }));
+      rw.addEventListener('change', () => queuePersistChatUi({ rightWidth: Number(rw.value) }));
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-grid-2' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Левая панель (px)' }), lw]),
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Правая панель (px)' }), rw]),
+        ]),
+        el('div', { className: 'wsm-grid-2' }, [
+          mkToggle('Показывать левое меню', 'showLeftSidebar'),
+          mkToggle('Показывать правый монитор', 'showRightMonitor'),
+          mkToggle('Ресурсы системы', 'showSystemResources'),
+          mkToggle('Live-трейс событий', 'showLiveTrace'),
+          mkToggle('Карточка проекта', 'showProjectCard'),
+          mkToggle('Компактные сообщения', 'compactMessages'),
+        ]),
+      ]));
+      return;
+    }
+
+    if (activeOverlaySub === 'menu') {
+      c.append(wsmSecHead('Видимость пунктов левого меню', 'Скрывайте или показывайте разделы в левой колонке чата.'));
+      const labels = {
+        context: 'Контекст', providers: 'Провайдеры', models: 'Модели', agents: 'Агенты',
+        integrations: 'Интеграции', settings: 'Настройки', modules: 'Модули', system: 'Система', journal: 'Журнал',
+      };
+      const grid = el('div', { className: 'wsm-grid-2' });
+      const vis = ui.menuVisibility || {};
+      for (const [k, label] of Object.entries(labels)) {
+        const inp = el('input', { type: 'checkbox' });
+        inp.checked = vis[k] !== false;
+        inp.addEventListener('change', () => {
+          const next = { ...vis, [k]: inp.checked };
+          queuePersistChatUi({ menuVisibility: next });
+        });
+        grid.append(el('label', { className: 'wsm-toggle' }, [el('span', { textContent: label }), inp]));
+      }
+      c.append(el('div', { className: 'wsm-card' }, [grid]));
+      return;
+    }
+
+    if (activeOverlaySub === 'interaction') {
+      c.append(wsmSecHead('Голос и уведомления', 'Параметры interaction.voice и управление активными уведомлениями.'));
+      const voice = eco.interaction?.voice || {};
+      const enabledChk = el('input', { type: 'checkbox' });
+      enabledChk.checked = Boolean(voice.enabled);
+      const langIn = el('input', { type: 'text', value: voice.language || 'ru-RU' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Голосовой интерфейс' }),
+        el('label', { className: 'wsm-toggle' }, [el('span', { textContent: 'Включить голосовой режим' }), enabledChk]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Язык распознавания' }), langIn]),
+        el('button', {
+          type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Сохранить голос',
+          onclick: () => void wsmEcoAction('/api/ecosystem/interaction/voice', { enabled: enabledChk.checked, language: langIn.value.trim() || 'ru-RU' }, 'Настройки голоса обновлены', 'settings'),
+        }),
+      ]));
+      const notifs = eco.interaction?.notifications || [];
+      if (notifs.length === 0) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'Непрочитанных уведомлений нет.' }));
+      } else {
+        for (const n of notifs) {
+          const nid = n.notificationId || n.id;
+          c.append(el('div', { className: 'wsm-item-card' }, [
+            el('div', { className: 'wsm-card-head' }, [
+              el('span', { className: 'wsm-card-title', textContent: n.title || n.message || nid }),
+              el('span', { className: 'wsm-tag ' + (n.acknowledged ? 'ok' : 'accent'), textContent: n.acknowledged ? 'прочитано' : 'новое' }),
+            ]),
+            !n.acknowledged ? el('button', {
+              type: 'button', className: 'wsm-btn sm', style: 'align-self:flex-start;', textContent: 'Отметить прочитанным',
+              onclick: () => void wsmEcoAction('/api/ecosystem/interaction/ack', { notificationId: nid }, 'Уведомление подтверждено', 'settings'),
+            }) : null,
+          ]));
+        }
+      }
+      return;
+    }
+
+    // workspace
+    c.append(wsmSecHead('Режим, тема и акцент', 'Основные параметры поведения чата и визуального оформления.'));
+    const modeSel = el('select');
+    for (const m of ['chat', 'plan', 'act']) {
+      const opt = el('option', { value: m, textContent: m.toUpperCase() });
+      if (ui.activeMode === m) opt.selected = true;
+      modeSel.append(opt);
+    }
+    const profSel = el('select');
+    for (const p of ['lite', 'standard', 'profi']) {
+      const opt = el('option', { value: p, textContent: p.toUpperCase() });
+      if (ui.activeProfile === p) opt.selected = true;
+      profSel.append(opt);
+    }
+    const envSel = el('select');
+    for (const e of ['prod', 'debug']) {
+      const opt = el('option', { value: e, textContent: e.toUpperCase() });
+      if (ui.activeEnv === e) opt.selected = true;
+      envSel.append(opt);
+    }
+    const accentSel = el('select');
+    for (const a of [['blue', 'Синий'], ['indigo', 'Индиго'], ['teal', 'Бирюзовый'], ['rose', 'Розовый']]) {
+      const opt = el('option', { value: a[0], textContent: a[1] });
+      if ((ui.accentColor || 'blue') === a[0]) opt.selected = true;
+      accentSel.append(opt);
+    }
+    const phIn = el('input', { type: 'text', value: ui.composerPlaceholder || '', placeholder: 'По умолчанию по режиму…' });
+    modeSel.addEventListener('change', () => queuePersistChatUi({ activeMode: modeSel.value }));
+    profSel.addEventListener('change', () => queuePersistChatUi({ activeProfile: profSel.value }));
+    envSel.addEventListener('change', () => queuePersistChatUi({ activeEnv: envSel.value }));
+    accentSel.addEventListener('change', () => queuePersistChatUi({ accentColor: accentSel.value }));
+    phIn.addEventListener('change', () => queuePersistChatUi({ composerPlaceholder: phIn.value }));
+
+    c.append(el('div', { className: 'wsm-card' }, [
+      el('div', { className: 'wsm-grid-3' }, [
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Режим' }), modeSel]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Профиль' }), profSel]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Среда' }), envSel]),
+      ]),
+      el('div', { className: 'wsm-grid-2' }, [
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Акцентный цвет' }), accentSel]),
+        el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Плейсхолдер ввода' }), phIn]),
+      ]),
+      el('div', { className: 'wsm-row' }, [
+        el('button', {
+          type: 'button', className: 'wsm-btn',
+          textContent: root.dataset.theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему',
+          onclick: () => { $('theme-toggle').click(); renderWorkspaceModal(); },
+        }),
+      ]),
+    ]));
+  }
+
+  // ---- 7. MODULES ----
+  function renderWsmModules(c) {
+    if (activeOverlaySub === 'upload') {
+      c.append(wsmSecHead('Подключить новый модуль', 'Двухэтапная проверка: сначала превью манифеста и разрешений, затем установка и запуск.'));
+      const manifestTa = el('textarea', { className: 'mono', rows: '9', placeholder: '{"id":"demo.hello","name":"Demo Hello",...}' });
+      manifestTa.value = wsmUploadManifest;
+      manifestTa.addEventListener('input', () => { wsmUploadManifest = manifestTa.value; });
+      const codeTa = el('textarea', { className: 'mono', rows: '9', placeholder: 'export function createAdapter() { ... }' });
+      codeTa.value = wsmUploadCode;
+      codeTa.addEventListener('input', () => { wsmUploadCode = codeTa.value; });
+
+      const previewBox = el('div');
+      if (wsmUploadPreview) {
+        previewBox.append(el('div', { className: 'wsm-card plain' }, [
+          el('div', { className: 'wsm-card-head' }, [
+            el('span', { className: 'wsm-card-title', textContent: 'Результат проверки' }),
+            el('span', { className: 'wsm-tag ' + (wsmUploadPreview.valid ? 'ok' : 'err'), textContent: wsmUploadPreview.valid ? 'валиден' : 'ошибки' }),
+          ]),
+          el('pre', { className: 'wsm-pre', textContent: prettyJson(wsmUploadPreview) }),
+          wsmUploadPreview.valid ? el('button', {
+            type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Подтвердить и установить',
+            onclick: async () => {
+              try {
+                const res = await api('/api/modules/upload', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    confirm: true,
+                    files: [
+                      { path: 'manifest.json', content: wsmUploadManifest },
+                      { path: 'src/index.mjs', content: wsmUploadCode },
+                    ],
+                  }),
+                });
+                if (res.installed) {
+                  wsmNotify('Модуль установлен и запущен: ' + (res.preview?.moduleId || ''), 'ok');
+                  wsmUploadPreview = null;
+                  activeOverlaySub = 'list';
+                  await loadOverlayData('modules', true);
+                } else {
+                  wsmUploadPreview = res.preview;
+                  wsmNotify('Установка отклонена: ' + (res.preview?.errors || []).join('; '), 'err');
+                  renderWorkspaceModal();
+                }
+              } catch (err) {
+                wsmNotify('Ошибка установки: ' + err.message, 'err');
+              }
+            },
+          }) : null,
+        ]));
+      }
+
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-grid-2' }, [
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'manifest.json' }), manifestTa]),
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'src/index.mjs' }), codeTa]),
+        ]),
+        el('div', { className: 'wsm-row' }, [
+          el('button', {
+            type: 'button', className: 'wsm-btn primary', textContent: 'Проверить (превью)',
+            onclick: async () => {
+              try {
+                const res = await api('/api/modules/upload', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    confirm: false,
+                    files: [
+                      { path: 'manifest.json', content: wsmUploadManifest },
+                      { path: 'src/index.mjs', content: wsmUploadCode },
+                    ],
+                  }),
+                });
+                wsmUploadPreview = res.preview;
+                wsmNotify(res.preview?.valid ? 'Проверка пройдена' : 'Обнаружены ошибки в манифесте', res.preview?.valid ? 'ok' : 'err');
+                renderWorkspaceModal();
+              } catch (err) {
+                wsmNotify('Ошибка проверки: ' + err.message, 'err');
+              }
+            },
+          }),
+          el('button', {
+            type: 'button', className: 'wsm-btn', textContent: 'Подставить шаблон',
+            onclick: () => {
+              wsmUploadManifest = JSON.stringify({
+                id: 'demo.ping',
+                name: 'Demo Ping',
+                description: 'Минимальный подключаемый модуль',
+                version: '1.0.0',
+                apiVersion: '1.0.0',
+                provides: [{ name: 'demo.ping', version: '1.0.0' }],
+                requires: [],
+                permissions: ['capabilities.invoke'],
+                resources: { memoryMb: 32, isolation: 'shared' },
+              }, null, 2);
+              wsmUploadCode = 'export function createAdapter() {\\n  return {\\n    async init(ctx) {\\n      ctx.capabilities.registerHandler("demo.ping@1", "demo.ping", async (p) => ({ pong: true, input: p }));\\n      return { ok: true };\\n    },\\n    async start() { return { ok: true }; },\\n    async stop() { return { ok: true }; },\\n    async health() { return { state: "healthy", checkedAt: new Date().toISOString() }; }\\n  };\\n}\\n';
+              renderWorkspaceModal();
+            },
+          }),
+        ]),
+      ]), previewBox);
+      return;
+    }
+
+    if (activeOverlaySub === 'plan') {
+      const lp = wsmData.status?.launchPlan;
+      c.append(wsmSecHead('План запуска и зависимости', 'Порядок инициализации модулей, рассчитанный Dependency Planner.'));
+      if (!lp || !Array.isArray(lp.order)) {
+        c.append(el('div', { className: 'wsm-empty', textContent: 'План запуска недоступен.' }));
+      } else {
+        const tbl = el('table', { className: 'wsm-table' }, [
+          el('thead', {}, [el('tr', {}, [
+            el('th', { textContent: '#' }),
+            el('th', { textContent: 'Модуль' }),
+            el('th', { textContent: 'План' }),
+            el('th', { textContent: 'Причины / замечания' }),
+          ])]),
+        ]);
+        const tb = el('tbody');
+        lp.order.forEach((id, idx) => {
+          const st = (lp.statuses && lp.statuses[id]) || 'ready';
+          const reasons = (lp.reasons && lp.reasons[id]) || [];
+          tb.append(el('tr', {}, [
+            el('td', { className: 'mono', textContent: String(idx + 1) }),
+            el('td', { className: 'mono', style: 'font-weight:600;', textContent: id }),
+            el('td', {}, [el('span', { className: 'wsm-tag ' + (st === 'ready' ? 'ok' : st === 'degraded' ? 'warn' : 'err'), textContent: st })]),
+            el('td', { style: 'color:var(--text-secondary);', textContent: reasons.length ? reasons.join('; ') : '—' }),
+          ]));
+        });
+        tbl.append(tb);
+        c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      }
+      return;
+    }
+
+    // list
+    const searchIn = el('input', { type: 'text', className: 'wsm-input', style: 'width:200px;', placeholder: 'Поиск модуля…', value: wsmModuleSearch });
+    searchIn.addEventListener('input', () => { wsmModuleSearch = searchIn.value; renderWorkspaceModal(); });
+    const filterSel = el('select', { className: 'wsm-select', style: 'width:auto;' });
+    for (const f of [['all', 'Все'], ['built-in', 'Встроенные'], ['plugin', 'Плагины'], ['running', 'Running'], ['stopped', 'Stopped'], ['failed', 'Failed']]) {
+      const opt = el('option', { value: f[0], textContent: f[1] });
+      if (f[0] === wsmModuleFilter) opt.selected = true;
+      filterSel.append(opt);
+    }
+    filterSel.addEventListener('change', () => { wsmModuleFilter = filterSel.value; renderWorkspaceModal(); });
+
+    const running = wsmData.modules.filter(m => m.status === 'running').length;
+    const failed = wsmData.modules.filter(m => m.status === 'failed').length;
+    const plugins = wsmData.modules.filter(m => m.sourceType === 'plugin').length;
+    c.append(wsmSecHead('Зарегистрированные модули', 'Управление жизненным циклом встроенных модулей и подключаемых плагинов.', [searchIn, filterSel]));
+    c.append(el('div', { className: 'wsm-kpi-row' }, [
+      el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Всего' }), el('div', { className: 'wsm-kpi-val', textContent: String(wsmData.modules.length) })]),
+      el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Running' }), el('div', { className: 'wsm-kpi-val', textContent: String(running) })]),
+      el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Failed' }), el('div', { className: 'wsm-kpi-val', textContent: String(failed) })]),
+      el('div', { className: 'wsm-kpi' }, [el('div', { className: 'wsm-kpi-label', textContent: 'Плагины' }), el('div', { className: 'wsm-kpi-val', textContent: String(plugins) })]),
+    ]));
+
+    const q = wsmModuleSearch.trim().toLowerCase();
+    const list = wsmData.modules.filter(m => {
+      if (q && !(m.manifest.id.toLowerCase().includes(q) || (m.manifest.name || '').toLowerCase().includes(q))) return false;
+      if (wsmModuleFilter === 'built-in') return m.sourceType === 'built-in';
+      if (wsmModuleFilter === 'plugin') return m.sourceType === 'plugin';
+      if (['running', 'stopped', 'failed'].includes(wsmModuleFilter)) return m.status === wsmModuleFilter;
+      return true;
+    });
+
+    const runModAction = async (id, act) => {
+      try {
+        const res = await api('/api/modules/' + encodeURIComponent(id) + '/' + act, { method: 'POST', body: JSON.stringify({}) });
+        wsmNotify('Модуль ' + id + ': ' + act + ' → ' + (res.status || 'ok'), 'ok');
+        await loadOverlayData('modules', true);
+      } catch (err) {
+        wsmNotify('Ошибка ' + act + ' (' + id + '): ' + err.message, 'err');
+      }
+    };
+
+    const grid = el('div', { className: 'wsm-grid-cards' });
+    for (const m of list) {
+      const id = m.manifest.id;
+      const st = m.status || 'unknown';
+      const stCls = st === 'running' ? 'ok' : st === 'failed' ? 'err' : 'warn';
+      grid.append(el('div', { className: 'wsm-item-card' + (st === 'failed' ? ' err' : '') }, [
+        el('div', { className: 'wsm-card-head' }, [
+          el('span', { className: 'wsm-card-title', textContent: m.manifest.name || id }),
+          el('span', { className: 'wsm-tag ' + stCls, textContent: st }),
+        ]),
+        el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: id + ' · v' + m.manifest.version }),
+        el('div', { className: 'wsm-row' }, [
+          el('span', { className: 'wsm-tag accent', textContent: m.sourceType || 'built-in' }),
+          el('span', { className: 'wsm-tag', textContent: m.manifest.resources?.isolation || 'shared' }),
+          m.pendingReload ? el('span', { className: 'wsm-tag warn', textContent: 'pending reload' }) : null,
+        ]),
+        m.launchPlanReasons && m.launchPlanReasons.length > 0
+          ? el('div', { style: 'font-size:11px;color:var(--warn);', textContent: m.launchPlanReasons.join('; ') })
+          : null,
+        el('div', { className: 'wsm-row' }, [
+          st !== 'running' ? el('button', { type: 'button', className: 'wsm-btn sm ok', textContent: 'Старт', onclick: () => void runModAction(id, 'start') }) : null,
+          st === 'running' ? el('button', { type: 'button', className: 'wsm-btn sm', textContent: 'Стоп', onclick: () => void runModAction(id, 'stop') }) : null,
+          el('button', { type: 'button', className: 'wsm-btn sm', textContent: 'Перезагрузить', onclick: () => void runModAction(id, 'reload') }),
+          m.sourceType === 'plugin' ? el('button', {
+            type: 'button', className: 'wsm-btn sm danger', textContent: 'Удалить',
+            onclick: async () => {
+              try {
+                await api('/api/modules/' + encodeURIComponent(id), { method: 'DELETE' });
+                wsmNotify('Плагин удалён: ' + id, 'ok');
+                await loadOverlayData('modules', true);
+              } catch (err) {
+                wsmNotify('Ошибка удаления: ' + err.message, 'err');
+              }
+            },
+          }) : null,
+        ]),
+      ]));
+    }
+    if (list.length === 0) c.append(el('div', { className: 'wsm-empty', textContent: 'Подходящих модулей не найдено.' }));
+    else c.append(grid);
+  }
+
+  // ---- 8. SYSTEM ----
+  function renderWsmSystem(c) {
+    const eco = wsmData.eco || {};
+    if (activeOverlaySub === 'caps') {
+      const qIn = el('input', { type: 'text', className: 'wsm-input', style: 'width:220px;', placeholder: 'Поиск capability…', value: wsmCapSearch });
+      qIn.addEventListener('input', () => { wsmCapSearch = qIn.value; renderWorkspaceModal(); });
+      const stSel = el('select', { className: 'wsm-select', style: 'width:auto;' });
+      for (const s of [['', 'Все'], ['active', 'active'], ['degraded', 'degraded'], ['unavailable', 'unavailable']]) {
+        const opt = el('option', { value: s[0], textContent: s[1] });
+        if (s[0] === wsmCapStatus) opt.selected = true;
+        stSel.append(opt);
+      }
+      stSel.addEventListener('change', () => { wsmCapStatus = stSel.value; renderWorkspaceModal(); });
+      c.append(wsmSecHead('Capabilities', 'Реестр всех зарегистрированных возможностей платформы.', [qIn, stSel]));
+      const q = wsmCapSearch.trim().toLowerCase();
+      const caps = wsmData.caps.filter(x => (!wsmCapStatus || x.status === wsmCapStatus) && (!q || x.address.toLowerCase().includes(q) || (x.providerModule || '').toLowerCase().includes(q)));
+      const tbl = el('table', { className: 'wsm-table' }, [
+        el('thead', {}, [el('tr', {}, [
+          el('th', { textContent: 'Адрес' }),
+          el('th', { textContent: 'Провайдер' }),
+          el('th', { textContent: 'Статус' }),
+        ])]),
+      ]);
+      const tb = el('tbody');
+      for (const cap of caps) {
+        tb.append(el('tr', {}, [
+          el('td', { className: 'mono', textContent: cap.address }),
+          el('td', { className: 'mono', textContent: cap.providerModule || '—' }),
+          el('td', {}, [el('span', { className: 'wsm-tag ' + (cap.status === 'active' ? 'ok' : cap.status === 'degraded' ? 'warn' : 'err'), textContent: cap.status })]),
+        ]));
+      }
+      tbl.append(tb);
+      c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      return;
+    }
+
+    if (activeOverlaySub === 'scheduler') {
+      c.append(wsmSecHead('Планировщик задач', 'Регулярные фоновые задания, пауза, возобновление и ручной запуск.'));
+      const nameIn = el('input', { type: 'text', placeholder: 'Название задания' });
+      const intIn = el('input', { type: 'number', min: '10', value: '300' });
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-grid-3' }, [
+          el('div', { className: 'wsm-field', style: 'grid-column: span 2;' }, [el('label', { textContent: 'Имя задания' }), nameIn]),
+          el('div', { className: 'wsm-field' }, [el('label', { textContent: 'Интервал (сек)' }), intIn]),
+        ]),
+        el('button', {
+          type: 'button', className: 'wsm-btn primary', style: 'align-self:flex-start;', textContent: 'Создать задание',
+          onclick: () => {
+            if (!nameIn.value.trim()) return wsmNotify('Введите имя задания', 'err');
+            void wsmEcoAction('/api/ecosystem/scheduler/create', { name: nameIn.value.trim(), intervalSec: Number(intIn.value) || 300, action: 'health-check' }, 'Задание добавлено', 'system');
+          },
+        }),
+      ]));
+      const jobs = eco.scheduler || [];
+      if (jobs.length === 0) c.append(el('div', { className: 'wsm-empty', textContent: 'Заданий планировщика пока нет.' }));
+      else {
+        const grid = el('div', { className: 'wsm-grid-cards' });
+        for (const j of jobs) {
+          const jid = j.jobId || j.id;
+          const paused = j.status === 'paused' || j.enabled === false;
+          grid.append(el('div', { className: 'wsm-item-card' }, [
+            el('div', { className: 'wsm-card-head' }, [
+              el('span', { className: 'wsm-card-title', textContent: j.name || jid }),
+              el('span', { className: 'wsm-tag ' + (paused ? 'warn' : 'ok'), textContent: paused ? 'paused' : (j.status || 'active') }),
+            ]),
+            el('div', { className: 'wsm-row' }, [
+              el('button', { type: 'button', className: 'wsm-btn sm', textContent: paused ? 'Возобновить' : 'Пауза', onclick: () => void wsmEcoAction('/api/ecosystem/scheduler/toggle', { jobId: jid, action: paused ? 'resume' : 'pause' }, 'Статус задания обновлён', 'system') }),
+              el('button', { type: 'button', className: 'wsm-btn sm primary', textContent: 'Запустить', onclick: () => void wsmEcoAction('/api/ecosystem/scheduler/trigger', { jobId: jid }, 'Задание запущено', 'system') }),
+            ]),
+          ]));
+        }
+        c.append(grid);
+      }
+      return;
+    }
+
+    if (activeOverlaySub === 'eval') {
+      c.append(wsmSecHead('Оценка и QA', 'Сводка метрик качества и запуск контрольной оценки.'));
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-head' }, [
+          el('span', { className: 'wsm-card-title', textContent: 'Сводка evaluation.summary@1' }),
+          el('button', { type: 'button', className: 'wsm-btn sm primary', textContent: 'Запустить оценку', onclick: () => void wsmEcoAction('/api/ecosystem/evaluation/run', { suite: 'default' }, 'Оценка выполнена', 'system') }),
+        ]),
+        el('pre', { className: 'wsm-pre', textContent: prettyJson(eco.evaluation || {}) }),
+      ]));
+      return;
+    }
+
+    // contours
+    const st = wsmData.status || {};
+    const contours = st.contours || {};
+    c.append(wsmSecHead('Контуры и ресурсы', 'Состояние всех процессов OneCoreAI-M и системные метрики.'));
+    const cards = el('div', { className: 'wsm-grid-cards' });
+    cards.append(el('div', { className: 'wsm-item-card' }, [
+      el('div', { className: 'wsm-card-head' }, [el('span', { className: 'wsm-card-title', textContent: 'Main Server' }), el('span', { className: 'wsm-tag ok', textContent: 'online' })]),
+      el('div', { style: 'font-size:12px;color:var(--text-secondary);', textContent: 'Модулей: ' + wsmData.modules.length + ' · Capabilities: ' + wsmData.caps.length }),
+    ]));
+    for (const [name, info] of Object.entries(contours)) {
+      const ok = info && info.status === 'online';
+      cards.append(el('div', { className: 'wsm-item-card' }, [
+        el('div', { className: 'wsm-card-head' }, [
+          el('span', { className: 'wsm-card-title', textContent: name.toUpperCase() }),
+          el('span', { className: 'wsm-tag ' + (ok ? 'ok' : 'err'), textContent: ok ? 'online' : (info?.status || 'offline') }),
+        ]),
+        el('div', { className: 'mono', style: 'font-size:11px;color:var(--text-muted);', textContent: 'Latency: ' + (info?.latencyMs ?? '—') + ' ms' }),
+      ]));
+    }
+    c.append(cards);
+    if (wsmData.procs) {
+      c.append(el('div', { className: 'wsm-card' }, [
+        el('div', { className: 'wsm-card-title', textContent: 'Телеметрия процессов' }),
+        el('pre', { className: 'wsm-pre', textContent: prettyJson(wsmData.procs) }),
+      ]));
+    }
+  }
+
+  // ---- 9. JOURNAL ----
+  function renderWsmJournal(c) {
+    const qIn = el('input', { type: 'text', className: 'wsm-input', style: 'width:220px;', placeholder: 'Фильтр текста…', value: wsmJournalSearch });
+    qIn.addEventListener('input', () => { wsmJournalSearch = qIn.value; renderWorkspaceModal(); });
+    const q = wsmJournalSearch.trim().toLowerCase();
+
+    if (activeOverlaySub === 'console') {
+      c.append(wsmSecHead('Консоль сервера', 'Последние строки stdout/stderr текущего процесса.', [
+        qIn,
+        el('button', {
+          type: 'button', className: 'wsm-btn sm danger', textContent: 'Очистить консоль',
+          onclick: async () => {
+            try { await api('/api/diagnostics/server-console', { method: 'DELETE' }); wsmData.serverConsole = []; wsmNotify('Консоль очищена', 'ok'); renderWorkspaceModal(); }
+            catch (err) { wsmNotify('Ошибка: ' + err.message, 'err'); }
+          },
+        }),
+      ]));
+      const lines = wsmData.serverConsole.filter(x => !q || JSON.stringify(x).toLowerCase().includes(q));
+      if (lines.length === 0) c.append(el('div', { className: 'wsm-empty', textContent: 'Строк консоли нет.' }));
+      else c.append(el('pre', { className: 'wsm-pre', style: 'max-height:520px;', textContent: lines.map(l => (typeof l === 'string' ? l : (formatShortTime(l.timestamp) + ' [' + (l.level || l.stream || 'log') + '] ' + (l.message || l.text || JSON.stringify(l))))).join('\\n') }));
+      return;
+    }
+
+    if (activeOverlaySub === 'logs' || activeOverlaySub === 'errors') {
+      const onlyErr = activeOverlaySub === 'errors';
+      c.append(wsmSecHead(onlyErr ? 'Ошибки системы' : 'Логи и события', 'Диагностический поток событий платформы.', [qIn]));
+      const items = [...wsmData.diagEvents, ...wsmData.diagLogs]
+        .filter(e => (!onlyErr || e.type === 'error' || e.level === 'error'))
+        .filter(e => !q || JSON.stringify(e).toLowerCase().includes(q));
+      if (items.length === 0) c.append(el('div', { className: 'wsm-empty', textContent: onlyErr ? 'Ошибок не зафиксировано.' : 'Записей логов нет.' }));
+      else {
+        const tbl = el('table', { className: 'wsm-table' }, [
+          el('thead', {}, [el('tr', {}, [el('th', { textContent: 'Время' }), el('th', { textContent: 'Тип' }), el('th', { textContent: 'Сообщение' })])]),
+        ]);
+        const tb = el('tbody');
+        for (const item of items.slice(0, 120)) {
+          const isErr = item.type === 'error' || item.level === 'error';
+          tb.append(el('tr', {}, [
+            el('td', { className: 'mono', textContent: formatShortTime(item.timestamp || item.at) }),
+            el('td', {}, [el('span', { className: 'wsm-tag ' + (isErr ? 'err' : 'accent'), textContent: item.level || item.type || 'event' })]),
+            el('td', { style: 'word-break:break-word;', textContent: item.message || item.name || item.eventName || prettyJson(item) }),
+          ]));
+        }
+        tbl.append(tb);
+        c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+      }
+      return;
+    }
+
+    // actions
+    c.append(wsmSecHead('Журнал действий', 'Записи journal.query@1 и быстрое добавление ручной заметки.', [qIn]));
+    const msgIn = el('input', { type: 'text', placeholder: 'Текст ручной записи в журнал…' });
+    c.append(el('div', { className: 'wsm-card' }, [
+      el('div', { className: 'wsm-row' }, [
+        el('div', { className: 'wsm-grow' }, [msgIn]),
+        el('button', {
+          type: 'button', className: 'wsm-btn primary', textContent: 'Записать',
+          onclick: async () => {
+            const text = msgIn.value.trim();
+            if (!text) return wsmNotify('Введите текст записи', 'err');
+            try {
+              await api('/api/capabilities/invoke', {
+                method: 'POST',
+                body: JSON.stringify({ address: 'journal.record@1', payload: { kind: 'note', title: text, source: 'chat-ui' } }),
+              });
+              wsmNotify('Запись добавлена в журнал', 'ok');
+              await loadOverlayData('journal', true);
+            } catch (err) {
+              wsmNotify('Ошибка записи: ' + err.message, 'err');
+            }
+          },
+        }),
+      ]),
+    ]));
+    const entries = wsmData.journalEntries.filter(e => !q || JSON.stringify(e).toLowerCase().includes(q));
+    if (entries.length === 0) {
+      c.append(el('div', { className: 'wsm-empty', textContent: 'Записей в журнале действий пока нет.' }));
+    } else {
+      const tbl = el('table', { className: 'wsm-table' }, [
+        el('thead', {}, [el('tr', {}, [el('th', { textContent: 'Время' }), el('th', { textContent: 'Категория' }), el('th', { textContent: 'Описание' })])]),
+      ]);
+      const tb = el('tbody');
+      for (const e of entries.slice(0, 120)) {
+        tb.append(el('tr', {}, [
+          el('td', { className: 'mono', textContent: formatShortTime(e.timestamp || e.createdAt) }),
+          el('td', {}, [el('span', { className: 'wsm-tag', textContent: e.category || e.kind || 'entry' })]),
+          el('td', { textContent: e.title || e.summary || e.message || prettyJson(e) }),
+        ]));
+      }
+      tbl.append(tb);
+      c.append(el('div', { className: 'wsm-table-wrap' }, [tbl]));
+    }
+  }
+
+  function renderWorkspaceModal() {
+    if (!activeOverlayKey) return;
+    const meta = OVERLAY_META[activeOverlayKey];
+    $('wsm-icon').textContent = meta.icon;
+    $('wsm-title').textContent = meta.title;
+    $('wsm-subtitle').textContent = meta.subtitle;
+    const ext = $('wsm-ext-link');
+    if (meta.extHref) {
+      ext.hidden = false;
+      ext.setAttribute('href', meta.extHref);
+      ext.textContent = meta.extLabel || 'Открыть страницу ↗';
+    } else {
+      ext.hidden = true;
+    }
+
+    const nav = $('wsm-nav');
+    nav.replaceChildren();
+    nav.append(el('div', { className: 'wsm-nav-label', textContent: 'Подразделы' }));
+    const subs = wsmSubNavItems(activeOverlayKey);
+    if (!subs.some(s => s.id === activeOverlaySub)) activeOverlaySub = subs[0].id;
+    for (const s of subs) {
+      nav.append(el('button', {
+        type: 'button',
+        className: 'wsm-nav-btn' + (activeOverlaySub === s.id ? ' active' : ''),
+        onclick: () => { activeOverlaySub = s.id; renderWorkspaceModal(); },
+      }, [
+        el('span', { textContent: s.label }),
+        s.count !== '' && s.count !== undefined ? el('span', { className: 'wsm-nav-count', textContent: String(s.count) }) : null,
+      ]));
+    }
+
+    nav.append(el('div', { className: 'wsm-nav-divider' }));
+    nav.append(el('div', { className: 'wsm-nav-label', textContent: 'Быстрый переход' }));
+    const sw = el('div', { className: 'wsm-switcher' });
+    const switchLabels = {
+      context: 'Контекст', providers: 'Провайдеры', models: 'Модели', agents: 'Агенты',
+      integrations: 'Интеграции', settings: 'Настройки', modules: 'Модули', system: 'Система', journal: 'Журнал',
+    };
+    for (const [k, label] of Object.entries(switchLabels)) {
+      sw.append(el('button', {
+        type: 'button',
+        className: 'wsm-switch-btn' + (activeOverlayKey === k ? ' active' : ''),
+        onclick: () => void openWorkspaceModal(k),
+      }, [el('span', { textContent: label })]));
+    }
+    nav.append(sw);
+
+    const content = $('wsm-content');
+    content.replaceChildren();
+    if (activeOverlayKey === 'context') renderWsmContext(content);
+    else if (activeOverlayKey === 'providers') renderWsmProviders(content);
+    else if (activeOverlayKey === 'models') renderWsmModels(content);
+    else if (activeOverlayKey === 'agents') renderWsmAgents(content);
+    else if (activeOverlayKey === 'integrations') renderWsmIntegrations(content);
+    else if (activeOverlayKey === 'settings') renderWsmSettings(content);
+    else if (activeOverlayKey === 'modules') renderWsmModules(content);
+    else if (activeOverlayKey === 'system') renderWsmSystem(content);
+    else if (activeOverlayKey === 'journal') renderWsmJournal(content);
+  }
+
+  $('wsm-close').addEventListener('click', closeWorkspaceModal);
+  $('wsm-refresh').addEventListener('click', () => { if (activeOverlayKey) void loadOverlayData(activeOverlayKey, false); });
+  $('wsm-backdrop').addEventListener('click', (e) => { if (e.target === $('wsm-backdrop')) closeWorkspaceModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && activeOverlayKey) closeWorkspaceModal(); });
 
   async function refreshStructure() {
     try {
@@ -2804,7 +4892,7 @@ export function chatPageHtml(): string {
   $('btn-new-chat').addEventListener('click', () => { if (activePageId) closeCustomPage(); void createSession(); });
   $('empty-new-btn').addEventListener('click', () => void createSession());
   $('left-run-btn').addEventListener('click', () => { if (activePageId) closeCustomPage(); if (!activeSession) void createSession(); else $('chat-input').focus(); });
-  $('open-settings-quick').addEventListener('click', () => { rightView = 'models'; applyChatUi(); renderRightRail(); if (window.innerWidth <= 1100) $('rail-right').classList.add('mobile-open'); });
+  $('open-settings-quick').addEventListener('click', () => { void openWorkspaceModal('models'); });
 
   document.querySelectorAll('#mode-bar .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => queuePersistChatUi({ activeMode: btn.dataset.mode }));

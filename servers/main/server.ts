@@ -434,6 +434,12 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   };
 
   const trackedIds = (): Set<string> => new Set(options.watcher?.getTrackedModuleIds() ?? []);
+  const builtInSourceIds = new Set([
+    'journal', 'permissions', 'models', 'memory', 'knowledge', 'skills',
+    'integrations', 'interaction', 'tools', 'context', 'agents', 'tasks',
+    'evaluation', 'orchestrator', 'scheduler',
+  ]);
+  const builtInModuleIds = new Set(['system.diagnostics', ...builtInSourceIds]);
 
   const enrichModule = (record: RegisteredModule) => {
     const direction = inferModuleDirection(record.manifest);
@@ -444,13 +450,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     const launchPlanReasons = launchPlan?.reasons.get(record.manifest.id);
     const watcherTracked = trackedIds().has(record.manifest.id);
     const pendingReload = options.watcher?.hasPendingReload(record.manifest.id) ?? false;
-    const builtInIds = new Set([
-      'system.diagnostics', 'journal', 'permissions', 'models', 'memory', 'knowledge',
-      'skills', 'integrations', 'interaction', 'tools', 'context', 'agents', 'tasks',
-      'evaluation', 'orchestrator', 'scheduler',
-    ]);
     const sourceType: 'built-in' | 'plugin' | 'manifest' =
-      builtInIds.has(record.manifest.id)
+      builtInModuleIds.has(record.manifest.id)
         ? 'built-in'
         : watcherTracked
           ? 'plugin'
@@ -1243,12 +1244,16 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
             capabilities.markModuleUnavailable(moduleId, 'module stopped');
           }
         } else {
-          const pluginCandidate = join(pluginsDir, moduleId, 'manifest.json');
-          if (options.watcher !== undefined && existsSync(pluginCandidate)) {
+          const pluginDir = join(pluginsDir, moduleId);
+          const isBuiltIn = builtInModuleIds.has(moduleId);
+          const isWatcherTracked = trackedIds().has(moduleId);
+          const pluginCandidate = join(pluginDir, 'manifest.json');
+          const shouldReloadPlugin = (!isBuiltIn || isWatcherTracked) && existsSync(pluginCandidate);
+          if (shouldReloadPlugin && options.watcher !== undefined) {
             await options.watcher.reloadModule(moduleId);
-          } else if (hostInstance !== undefined && existsSync(pluginCandidate)) {
+          } else if (shouldReloadPlugin && hostInstance !== undefined) {
+            const loaded = await pluginLoader.loadFromDirectory(pluginDir, { expectedId: moduleId });
             await hostInstance.unregisterModule(moduleId);
-            const loaded = await pluginLoader.loadFromDirectory(join(pluginsDir, moduleId), { expectedId: moduleId });
             await hostInstance.registerDynamicModule(loaded.manifest, loaded.adapter, { autoStart: true });
           } else if (hostInstance !== undefined) {
             await hostInstance.stopModule(moduleId);
@@ -1316,11 +1321,6 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
 
         // Remove uploaded/external plugin directory if present (never destroy tracked built-in module sources).
         const pluginDir = resolve(pluginsDir, moduleId);
-        const builtInSourceIds = new Set([
-          'journal', 'permissions', 'models', 'memory', 'knowledge', 'skills',
-          'integrations', 'interaction', 'tools', 'context', 'agents', 'tasks',
-          'evaluation', 'orchestrator', 'scheduler',
-        ]);
         const isBuiltInSource = builtInSourceIds.has(moduleId);
         if (!isBuiltInSource && existsSync(pluginDir) && pluginDir.startsWith(pluginsDir + '/')) {
           await rm(pluginDir, { recursive: true, force: true }).catch(() => undefined);

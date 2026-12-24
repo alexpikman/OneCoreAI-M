@@ -173,14 +173,24 @@ export class ModuleWatcher {
   }
 
   async reloadModule(moduleId: string): Promise<RegisteredModule> {
-    const dir = this.trackedDirectories.get(moduleId) ?? join(this.modulesDirectory, moduleId);
+    const dir = resolve(this.trackedDirectories.get(moduleId) ?? join(this.modulesDirectory, moduleId));
     if (!existsSync(join(dir, 'manifest.json'))) {
       throw new Error(`Plugin directory not found for module reload: ${moduleId}`);
     }
+    // Load and validate the updated plugin BEFORE unregistering the live module,
+    // so a missing entry file, syntax error, or bad manifest leaves the current module intact.
+    const loaded = await this.loader.loadFromDirectory(dir, { expectedId: moduleId });
+    const manifestText = await readFile(join(dir, 'manifest.json'), 'utf8');
     if (this.host.registry.get(moduleId) !== undefined) {
       await this.host.unregisterModule(moduleId);
     }
-    return this.loadAndRegisterDirectory(dir, moduleId);
+    const record = await this.host.registerDynamicModule(loaded.manifest, loaded.adapter, {
+      autoStart: this.autoStart,
+    });
+    this.trackedDirectories.set(loaded.moduleId, dir);
+    this.lastManifestContent.set(loaded.moduleId, manifestText);
+    this.pendingReload.delete(loaded.moduleId);
+    return record;
   }
 
   async removeModule(moduleId: string): Promise<void> {
