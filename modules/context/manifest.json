@@ -1,0 +1,30 @@
+{
+  "id": "context",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "knowledge",
+  "name": "Context Builder",
+  "description": "Single unified server-side context builder with project isolation, deduplication, conflict detection, token budgeting, and reproducible context hashes.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [
+    { "id": "memory", "version": ">=1.0.0", "optional": true },
+    { "id": "knowledge", "version": ">=1.0.0", "optional": true },
+    { "id": "skills", "version": ">=1.0.0", "optional": true },
+    { "id": "tools", "version": ">=1.0.0", "optional": true }
+  ],
+  "provides": [
+    { "name": "context.build", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "context.built" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": false,
+  "resources": {
+    "memoryMb": 64,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

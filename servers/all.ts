@@ -6,7 +6,7 @@ import { EventBus } from '../core/event-bus/event-bus.js';
 import { ModuleWatcher } from '../core/module-loader/watcher.js';
 import { createBuilderServer } from './builder/server.js';
 import { createHubServer } from './hub/server.js';
-import { createSystemAdapters } from './main/diagnostics-adapter.js';
+import { createEcosystemAdapters } from './main/diagnostics-adapter.js';
 import { createMainServer } from './main/server.js';
 import { createRuntimeServer } from './runtime/server.js';
 import { resolveApiToken, resolveBindHost } from './shared/http-server.js';
@@ -78,7 +78,8 @@ async function start(): Promise<void> {
     });
 
     const directionRegistry = new DirectionRegistry();
-    host = new BootstrapHost(config, createSystemAdapters(), {
+    const ecosystem = createEcosystemAdapters();
+    host = new BootstrapHost(config, ecosystem.adapters, {
       events: eventBus,
       directionRegistry,
       enforcePolicyOnInvoke,
@@ -123,6 +124,8 @@ async function start(): Promise<void> {
       ...(watcher !== undefined ? { watcher } : {}),
       pluginsDirectory: pluginsDir ?? resolve('modules'),
       projectPlatformStoragePath: resolve(process.env.MAIN_PLATFORM_STORAGE_PATH ?? '.onecoreai/main/platform.json'),
+      toolsModule: ecosystem.toolsModule,
+      tasksModule: ecosystem.tasksModule,
       getPreviewTelemetry: () => previewProxy?.telemetry() ?? devPortProxy?.telemetry() ?? null,
       ...(apiToken !== undefined ? { apiToken } : {}),
     });

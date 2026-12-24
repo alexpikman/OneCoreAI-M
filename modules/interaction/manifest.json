@@ -1,0 +1,30 @@
+{
+  "id": "interaction",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "orchestration",
+  "name": "Interaction, Notifications & Voice",
+  "description": "User notifications, clarification/approval dialogue prompts, and honest voice capability/settings contracts.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "interaction.notify", "version": "1.0.0" },
+    { "name": "interaction.notifications", "version": "1.0.0" },
+    { "name": "interaction.ack", "version": "1.0.0" },
+    { "name": "interaction.prompts", "version": "1.0.0" },
+    { "name": "interaction.voice.get", "version": "1.0.0" },
+    { "name": "interaction.voice.update", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "interaction.notification.created" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 48,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "knowledge",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "knowledge",
+  "name": "Knowledge System",
+  "description": "Central approved documentation, policies, role instructions, procedures, and versioned reference knowledge separated from Memory.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "knowledge.upsert", "version": "1.0.0" },
+    { "name": "knowledge.get", "version": "1.0.0" },
+    { "name": "knowledge.search", "version": "1.0.0" },
+    { "name": "knowledge.list", "version": "1.0.0" },
+    { "name": "knowledge.approve", "version": "1.0.0" },
+    { "name": "knowledge.delete", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "knowledge.updated" },
+    { "name": "knowledge.approved" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 64,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

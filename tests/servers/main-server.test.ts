@@ -158,13 +158,30 @@ test('API token rejects missing/wrong token with 401 and maps valid token to aut
 
 test('standalone Main and servers/all.ts share identical system adapter set', async () => {
   const adapters = createSystemAdapters();
-  assert.deepEqual(Object.keys(adapters).sort(), ['journal', 'system.diagnostics']);
+  assert.deepEqual(Object.keys(adapters).sort(), [
+    'agents',
+    'context',
+    'evaluation',
+    'integrations',
+    'interaction',
+    'journal',
+    'knowledge',
+    'memory',
+    'models',
+    'orchestrator',
+    'permissions',
+    'scheduler',
+    'skills',
+    'system.diagnostics',
+    'tasks',
+    'tools',
+  ]);
   const [mainEntry, allEntry] = await Promise.all([
     readFile('servers/main/index.ts', 'utf8'),
     readFile('servers/all.ts', 'utf8'),
   ]);
   assert.match(mainEntry, /createSystemAdapters\(\)/);
-  assert.match(allEntry, /createSystemAdapters\(\)/);
+  assert.match(allEntry, /create(System|Ecosystem)Adapters\(\)/);
 });
 
 test('Main HTTP API supports directions, module listing/detail, upload preview/install, lifecycle actions, and delete (D.9)', async () => {

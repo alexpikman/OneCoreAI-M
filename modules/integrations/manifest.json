@@ -1,0 +1,29 @@
+{
+  "id": "integrations",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "tools",
+  "name": "Integration & MCP System",
+  "description": "MCP server registry, discovered tool schemas, health checks, enable/disable controls, and secret env-var references.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "integrations.list", "version": "1.0.0" },
+    { "name": "integrations.register", "version": "1.0.0" },
+    { "name": "integrations.toggle", "version": "1.0.0" },
+    { "name": "integrations.inspect", "version": "1.0.0" },
+    { "name": "integrations.remove", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "integrations.updated" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 48,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

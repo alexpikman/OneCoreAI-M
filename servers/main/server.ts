@@ -44,11 +44,15 @@ import {
 import type { RunningHttpServer } from '../shared/http-types.js';
 import { ProcessTelemetryTracker, type ProcessTelemetrySnapshot } from '../shared/process-telemetry.js';
 import { createServiceSyncApi } from '../shared/sync-api.js';
+import { agentsPageHtml } from './agents-page.js';
 import { chatPageHtml } from './chat.js';
 import { diagnosticsHtml } from './diagnostics.js';
+import { handleEcosystemRoute } from './ecosystem-routes.js';
 import { homeHtml } from './home.js';
 import { journalPageHtml } from './journal-page.js';
 import { projectHomeHtml } from './project-home.js';
+import type { TasksModule } from '../../modules/tasks/index.js';
+import type { ToolsModule } from '../../modules/tools/index.js';
 import { createSseHub } from './sse.js';
 import { resolveUiStaticDir, tryServeUiStatic } from './static-ui.js';
 import { buildDiagnosticsTopology } from './topology.js';
@@ -109,6 +113,8 @@ export interface MainServerOptions {
   stateStore?: StateStore;
   getPreviewTelemetry?: () => ProcessTelemetrySnapshot | null;
   projectPlatformStoragePath?: string;
+  toolsModule?: ToolsModule;
+  tasksModule?: TasksModule;
 }
 
 interface ContourStatus {
@@ -438,8 +444,13 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
     const launchPlanReasons = launchPlan?.reasons.get(record.manifest.id);
     const watcherTracked = trackedIds().has(record.manifest.id);
     const pendingReload = options.watcher?.hasPendingReload(record.manifest.id) ?? false;
+    const builtInIds = new Set([
+      'system.diagnostics', 'journal', 'permissions', 'models', 'memory', 'knowledge',
+      'skills', 'integrations', 'interaction', 'tools', 'context', 'agents', 'tasks',
+      'evaluation', 'orchestrator', 'scheduler',
+    ]);
     const sourceType: 'built-in' | 'plugin' | 'manifest' =
-      record.manifest.id === 'system.diagnostics' || record.manifest.id === 'journal'
+      builtInIds.has(record.manifest.id)
         ? 'built-in'
         : watcherTracked
           ? 'plugin'
@@ -513,6 +524,59 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
   const projectPlatform = new MainProjectPlatform(options.projectPlatformStoragePath, trustedBuilderOrigins, options.builderPort);
   try { projectPlatform.initialize(); }
   catch (error) { projectPlatform.close(); throw error; }
+
+  // Bind real host Builder / OneCore Studio tools into the unified Tools module
+  if (options.toolsModule !== undefined) {
+    options.toolsModule.registerHostHandler('builder.projects.list', () => ({
+      projects: projectPlatform.listProjectsForAgent(),
+    }));
+    options.toolsModule.registerHostHandler('builder.project.create', (input, ctx) => {
+      const name = typeof input.name === 'string' ? input.name : '';
+      const description = typeof input.description === 'string' ? input.description : undefined;
+      return projectPlatform.createProjectForAgent({
+        name,
+        ...(description !== undefined ? { description } : {}),
+        ownerId: ctx.callerId,
+      });
+    });
+    options.toolsModule.registerHostHandler('builder.project.delete', (input) => {
+      const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
+      return projectPlatform.deleteProjectForAgent(projectId);
+    });
+    options.toolsModule.registerHostHandler('builder.structure.get', () => structureStore.get());
+    options.toolsModule.registerHostHandler('builder.entity.create', (input) => {
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      if (!name) throw new TypeError('builder.entity.create requires name');
+      const rawType = typeof input.type === 'string' ? input.type.trim() : 'block';
+      const entityType: StructureEntityType = ENTITY_TYPES.has(rawType as StructureEntityType)
+        ? (rawType as StructureEntityType)
+        : 'block';
+      return structureStore.createEntity({
+        name,
+        type: entityType,
+        ...(typeof input.description === 'string' ? { description: input.description } : {}),
+      });
+    });
+  }
+
+  // Bind optional HUB session task sync hook into Tasks module
+  if (options.tasksModule !== undefined && options.hubPort !== undefined) {
+    const hubPortRef = options.hubPort;
+    options.tasksModule.setHubSyncHook(async (task) => {
+      if (!task.sessionId) return;
+      await fetch(`http://${hubHost}:${hubPortRef}/api/hub/sessions/${encodeURIComponent(task.sessionId)}/task`, {
+        method: 'PATCH',
+        headers: buildAuthHeaders(apiToken, { 'content-type': 'application/json' }),
+        body: JSON.stringify({
+          operationId: task.operationId,
+          status: task.status,
+          progress: task.progress,
+          title: task.title,
+        }),
+        signal: AbortSignal.timeout(3000),
+      }).catch(() => undefined);
+    });
+  }
   const unsubscribeComms = options.eventBus.observe((envelope) => {
     const payloadObj = typeof envelope.payload === 'object' && envelope.payload !== null
       ? envelope.payload as Record<string, unknown>
@@ -565,6 +629,16 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       response.setHeader('content-type', 'text/html; charset=utf-8');
       response.setHeader('cache-control', 'no-store');
       response.end(journalPageHtml());
+      return;
+    }
+    if (request.method === 'GET' && path === '/agents') {
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
+      response.end(agentsPageHtml());
+      return;
+    }
+    if (await handleEcosystemRoute(request, response, path, capabilities, projectPlatform)) {
       return;
     }
     if (request.method === 'GET' && path === '/diagnostics') {
@@ -1240,9 +1314,14 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
           capabilities.unregisterModule(moduleId);
         }
 
-        // Remove uploaded/external plugin directory if present (never destroy tracked core journal sources).
+        // Remove uploaded/external plugin directory if present (never destroy tracked built-in module sources).
         const pluginDir = resolve(pluginsDir, moduleId);
-        const isBuiltInSource = moduleId === 'journal';
+        const builtInSourceIds = new Set([
+          'journal', 'permissions', 'models', 'memory', 'knowledge', 'skills',
+          'integrations', 'interaction', 'tools', 'context', 'agents', 'tasks',
+          'evaluation', 'orchestrator', 'scheduler',
+        ]);
+        const isBuiltInSource = builtInSourceIds.has(moduleId);
         if (!isBuiltInSource && existsSync(pluginDir) && pluginDir.startsWith(pluginsDir + '/')) {
           await rm(pluginDir, { recursive: true, force: true }).catch(() => undefined);
         }
@@ -2042,27 +2121,71 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
             typeof m?.content === 'string' &&
             (m.role === 'system' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
           .map(m => ({ role: m.role, content: m.content }));
-        steps.push({
-          label: 'Контекст',
-          target: 'conversation-context',
-          status: 'ok',
-          durationMs: Math.round(performance.now() - t0),
-          detail: `Загружено сообщений: ${history.length}; лимит maxTokens: ${requestedMaxTokens}`,
-        });
+        // Unified Context Builder (falls back gracefully to raw history if module is disabled)
+        let builtSystemPrompt = requestedSystemPrompt;
+        let builtMessages: ChatTurnMessage[] = history;
+        let contextHash: string | undefined;
+        const ctxBuildRes = await capabilities.invoke<unknown, { systemPrompt: string; messages: ChatTurnMessage[]; contextHash: string; memoryCount: number; knowledgeCount: number; deduplicatedCount: number }>('context.build@1', {
+          userMessage: messageText,
+          sessionId,
+          agentId,
+          agentName: agent?.name ?? agentId,
+          role: agent?.role ?? 'custom',
+          systemPrompt: requestedSystemPrompt,
+          mode: chatMode.toLowerCase(),
+          history,
+          tokenBudget: Math.min(12000, requestedMaxTokens * 2),
+        }, { timeoutMs: 4000 }).catch(() => null);
+        if (ctxBuildRes && ctxBuildRes.ok) {
+          builtSystemPrompt = ctxBuildRes.value.systemPrompt;
+          builtMessages = ctxBuildRes.value.messages;
+          contextHash = ctxBuildRes.value.contextHash;
+          steps.push({
+            label: 'Контекст',
+            target: 'context.build@1',
+            status: 'ok',
+            durationMs: Math.round(performance.now() - t0),
+            detail: `hash=${contextHash}; memory=${ctxBuildRes.value.memoryCount}; knowledge=${ctxBuildRes.value.knowledgeCount}; dedup=${ctxBuildRes.value.deduplicatedCount}`,
+          });
+        } else {
+          steps.push({
+            label: 'Контекст',
+            target: 'conversation-context',
+            status: 'ok',
+            durationMs: Math.round(performance.now() - t0),
+            detail: `Загружено сообщений: ${history.length}; лимит maxTokens: ${requestedMaxTokens}`,
+          });
+        }
 
         t0 = performance.now();
-        const completion = await runProviderChat({
+        // Unified Model Router + Provider (falls back gracefully to runProviderChat if models module is disabled)
+        const routedChatRes = await capabilities.invoke<unknown, {
+          ok: boolean; configured: boolean; provider: ProviderId; model: string; role: 'assistant' | 'system'; reply: string; error?: string;
+        }>('models.chat@1', {
           provider: requestedProvider,
           model: requestedModel,
-          systemPrompt: requestedSystemPrompt,
+          systemPrompt: builtSystemPrompt,
           temperature: requestedTemp,
           maxTokens: requestedMaxTokens,
-          messages: history,
-        });
+          messages: builtMessages,
+          agentId,
+          role: agent?.role ?? 'custom',
+          ...(contextHash !== undefined ? { contextHash } : {}),
+        }, { timeoutMs: 45000 }).catch(() => null);
+        const completion = routedChatRes && routedChatRes.ok
+          ? routedChatRes.value
+          : await runProviderChat({
+              provider: requestedProvider,
+              model: requestedModel,
+              systemPrompt: builtSystemPrompt,
+              temperature: requestedTemp,
+              maxTokens: requestedMaxTokens,
+              messages: builtMessages,
+            });
         const providerMs = Math.round(performance.now() - t0);
         steps.push({
           label: agent?.name ?? 'Агент',
-          target: `${requestedProvider}/${requestedModel}`,
+          target: `${completion.provider}/${completion.model}`,
           status: !completion.ok ? 'error' : completion.configured ? 'ok' : 'warn',
           durationMs: providerMs,
           detail: completion.configured

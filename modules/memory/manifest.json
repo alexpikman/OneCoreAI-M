@@ -1,0 +1,32 @@
+{
+  "id": "memory",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "memory",
+  "name": "Memory System",
+  "description": "Structured 6-scope memory (global, agent, role, project, session, task) with TTL, privacy, provenance, archive, and controlled promotion. Strictly separated from HUB chat history.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "memory.save", "version": "1.0.0" },
+    { "name": "memory.search", "version": "1.0.0" },
+    { "name": "memory.list", "version": "1.0.0" },
+    { "name": "memory.update", "version": "1.0.0" },
+    { "name": "memory.delete", "version": "1.0.0" },
+    { "name": "memory.promote", "version": "1.0.0" },
+    { "name": "memory.archive", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "memory.saved" },
+    { "name": "memory.promoted" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 64,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

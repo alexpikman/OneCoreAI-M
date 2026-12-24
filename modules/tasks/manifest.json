@@ -1,0 +1,33 @@
+{
+  "id": "tasks",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "orchestration",
+  "name": "Task & Operation System",
+  "description": "Hierarchical task and operation queue built on top of HUB contracts with dependencies, priorities, checkpoints, cancel, retry, and recovery.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "tasks.create", "version": "1.0.0" },
+    { "name": "tasks.list", "version": "1.0.0" },
+    { "name": "tasks.get", "version": "1.0.0" },
+    { "name": "tasks.update", "version": "1.0.0" },
+    { "name": "tasks.cancel", "version": "1.0.0" },
+    { "name": "tasks.retry", "version": "1.0.0" },
+    { "name": "tasks.checkpoint", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "tasks.created" },
+    { "name": "tasks.updated" },
+    { "name": "tasks.checkpoint" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 64,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

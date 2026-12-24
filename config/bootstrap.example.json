@@ -1,7 +1,21 @@
 {
   "manifestsDirectory": "./examples/modules",
   "additionalManifestDirectories": [
-    "./modules/journal"
+    "./modules/journal",
+    "./modules/permissions",
+    "./modules/models",
+    "./modules/memory",
+    "./modules/knowledge",
+    "./modules/skills",
+    "./modules/integrations",
+    "./modules/interaction",
+    "./modules/tools",
+    "./modules/context",
+    "./modules/agents",
+    "./modules/tasks",
+    "./modules/evaluation",
+    "./modules/orchestrator",
+    "./modules/scheduler"
   ],
   "pluginsDirectory": "./modules",
   "autoStart": true,
@@ -16,6 +30,45 @@
       "storagePath": ".onecoreai/journal/entries.json",
       "maxEntries": 5000,
       "rotateKeepEntries": 2500
+    },
+    "permissions": {
+      "storagePath": ".onecoreai/permissions/state.json"
+    },
+    "models": {
+      "storagePath": ".onecoreai/models/config.json"
+    },
+    "memory": {
+      "storagePath": ".onecoreai/memory/entries.json"
+    },
+    "knowledge": {
+      "storagePath": ".onecoreai/knowledge/docs.json"
+    },
+    "skills": {
+      "storagePath": ".onecoreai/skills/registry.json"
+    },
+    "integrations": {
+      "storagePath": ".onecoreai/integrations/mcp.json"
+    },
+    "interaction": {
+      "storagePath": ".onecoreai/interaction/state.json"
+    },
+    "tools": {
+      "storagePath": ".onecoreai/tools/registry.json"
+    },
+    "agents": {
+      "storagePath": ".onecoreai/agents/registry.json"
+    },
+    "tasks": {
+      "storagePath": ".onecoreai/tasks/tasks.json"
+    },
+    "evaluation": {
+      "storagePath": ".onecoreai/evaluation/metrics.json"
+    },
+    "orchestrator": {
+      "storagePath": ".onecoreai/orchestrator/runs.json"
+    },
+    "scheduler": {
+      "storagePath": ".onecoreai/scheduler/jobs.json"
     }
   }
 }

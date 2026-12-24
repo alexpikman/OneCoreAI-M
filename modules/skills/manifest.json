@@ -1,0 +1,31 @@
+{
+  "id": "skills",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "knowledge",
+  "name": "Skills System",
+  "description": "Skill registry with SKILL.md parser/validator, provenance/trust, versions, assignments, and on-demand instruction resolution. Advisory only — never grants permissions.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "skills.register", "version": "1.0.0" },
+    { "name": "skills.import-md", "version": "1.0.0" },
+    { "name": "skills.list", "version": "1.0.0" },
+    { "name": "skills.get", "version": "1.0.0" },
+    { "name": "skills.assign", "version": "1.0.0" },
+    { "name": "skills.toggle", "version": "1.0.0" },
+    { "name": "skills.resolve", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "skills.updated" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 48,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

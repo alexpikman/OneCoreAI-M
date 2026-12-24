@@ -712,6 +712,36 @@ export class MainProjectPlatform {
     return { entities: createdEntities, placements: createdPlacements };
   }
 
+  listProjectsForAgent(): ProjectRecord[] {
+    return this.database.projects.map(p => structuredClone(p.project));
+  }
+
+  createProjectForAgent(input: { name: string; description?: string; ownerId?: string }): ProjectRecord {
+    const name = input.name.trim().slice(0, 120);
+    if (!name) throw new TypeError('Project name is required');
+    const now = new Date().toISOString();
+    const project: ProjectRecord = {
+      id: randomUUID(),
+      name,
+      description: (input.description ?? '').trim().slice(0, 500),
+      ownerId: input.ownerId ?? LOCAL_WORKSPACE_USER.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const projectData: ProjectData = { project, entities: [], placements: [] };
+    this.database.projects.push(projectData);
+    this.persist();
+    return structuredClone(project);
+  }
+
+  deleteProjectForAgent(projectId: string): { deleted: boolean; projectId: string } {
+    const idx = this.database.projects.findIndex(p => p.project.id === projectId);
+    if (idx < 0) throw new Error(`Project not found: ${projectId}`);
+    this.database.projects.splice(idx, 1);
+    this.persist();
+    return { deleted: true, projectId };
+  }
+
   private persist(): void {
     if (this.storagePath === undefined) return;
     const temporary = this.storagePath + '.' + process.pid + '.' + randomUUID() + '.tmp';

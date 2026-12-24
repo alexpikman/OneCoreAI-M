@@ -1,0 +1,40 @@
+{
+  "id": "agents",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "agents",
+  "name": "Agent System",
+  "description": "Agent registry, factory, lifecycle, configuration, role profiles, programmatic subagent creation, and unified execution pipeline.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [
+    { "id": "models", "version": ">=1.0.0", "optional": false },
+    { "id": "tools", "version": ">=1.0.0", "optional": false },
+    { "id": "permissions", "version": ">=1.0.0", "optional": false },
+    { "id": "context", "version": ">=1.0.0", "optional": false }
+  ],
+  "provides": [
+    { "name": "agents.list", "version": "1.0.0" },
+    { "name": "agents.get", "version": "1.0.0" },
+    { "name": "agents.create", "version": "1.0.0" },
+    { "name": "agents.update", "version": "1.0.0" },
+    { "name": "agents.delete", "version": "1.0.0" },
+    { "name": "agents.lifecycle", "version": "1.0.0" },
+    { "name": "agents.assign", "version": "1.0.0" },
+    { "name": "agents.execute", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "agents.created" },
+    { "name": "agents.updated" },
+    { "name": "agents.state.changed" },
+    { "name": "agents.executed" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 96,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

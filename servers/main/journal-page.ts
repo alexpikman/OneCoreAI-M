@@ -305,6 +305,7 @@ export function journalPageHtml(): string {
       <a class="nav-link" href="/studio/">2. OneCore Studio</a>
       <a class="nav-link" href="/ui/">3. Управление системой</a>
       <a class="nav-link active" href="/journal">4. Журнал</a>
+      <a class="nav-link" href="/agents">5. Агенты</a>
     </nav>
 
     <div class="top-actions">

@@ -1,0 +1,35 @@
+{
+  "id": "orchestrator",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "orchestration",
+  "name": "Agent Orchestrator",
+  "description": "Multi-agent orchestration DAG planner & runner with concurrency limits, retries, cancel chain, and Manager-only finalization.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [
+    { "id": "agents", "version": ">=1.0.0", "optional": false },
+    { "id": "tasks", "version": ">=1.0.0", "optional": false },
+    { "id": "evaluation", "version": ">=1.0.0", "optional": true }
+  ],
+  "provides": [
+    { "name": "orchestrator.plan", "version": "1.0.0" },
+    { "name": "orchestrator.run", "version": "1.0.0" },
+    { "name": "orchestrator.cancel", "version": "1.0.0" },
+    { "name": "orchestrator.status", "version": "1.0.0" },
+    { "name": "orchestrator.runs", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "orchestrator.planned" },
+    { "name": "orchestrator.completed" },
+    { "name": "orchestrator.cancelled" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 96,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "models",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "models",
+  "name": "Model Provider & Router System",
+  "description": "Unified model provider registry, capability-profile router, fallback routing, error normalization, and server-side chat adapters.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "models.providers.list", "version": "1.0.0" },
+    { "name": "models.route", "version": "1.0.0" },
+    { "name": "models.chat", "version": "1.0.0" },
+    { "name": "models.config.update", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "models.routed" },
+    { "name": "models.completed" },
+    { "name": "models.failed" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 64,
+    "worker": false,
+    "isolation": "shared"
+  }
+}

@@ -645,6 +645,7 @@ export function homeHtml(options: HomePageOptions): string {
         <a href="/studio/">2. OneCore Studio</a>
         <a href="/ui/">3. Управление системой</a>
         <a href="/journal">4. Журнал</a>
+        <a href="/agents">5. Агенты</a>
       </nav>
 
       <div class="top-actions">
