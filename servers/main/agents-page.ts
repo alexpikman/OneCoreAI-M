@@ -127,6 +127,7 @@ export function agentsPageHtml(): string {
       <a class="nav-link" href="/ui/">3. Система</a>
       <a class="nav-link" href="/journal">4. Журнал</a>
       <a class="nav-link active" href="/agents">5. Агенты</a>
+      <a class="nav-link" href="/roadmap">6. Дорожная карта</a>
     </nav>
     <div class="top-actions">
       <button id="refresh-btn" class="btn" type="button">Обновить</button>

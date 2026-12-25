@@ -4,6 +4,7 @@
     "./modules/journal",
     "./modules/permissions",
     "./modules/models",
+    "./modules/local-runtime",
     "./modules/memory",
     "./modules/knowledge",
     "./modules/skills",
@@ -36,6 +37,9 @@
     },
     "models": {
       "storagePath": ".onecoreai/models/config.json"
+    },
+    "local-runtime": {
+      "storagePath": ".onecoreai/local-runtime/state.json"
     },
     "memory": {
       "storagePath": ".onecoreai/memory/entries.json"

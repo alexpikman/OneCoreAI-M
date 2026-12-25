@@ -119,10 +119,107 @@ export async function handleEcosystemRoute(
       sendJson(response, 200, { result: await invoke('agents.execute@1', { ...body, callerId: 'user' }, 60000) });
       return true;
     }
+    if (method === 'GET' && path === '/api/ecosystem/models/registry') {
+      sendJson(response, 200, await invoke('models.registry.list@1', {}));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/models/provider/upsert') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('models.provider.upsert@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/models/provider/delete') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('models.provider.delete@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/models/model/upsert') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('models.model.upsert@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/models/model/delete') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('models.model.delete@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/models/model/toggle') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('models.model.toggle@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/models/test') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('models.test@1', body, 15000));
+      return true;
+    }
     if (method === 'POST' && path === '/api/ecosystem/models/route') {
       if (!(await requireTrusted())) return true;
       const body = await readBodyObject(request);
       sendJson(response, 200, { decision: await invoke('models.route@1', body) });
+      return true;
+    }
+    if (method === 'GET' && path === '/api/ecosystem/runtime/status') {
+      sendJson(response, 200, await invoke('local-runtime.status@1', {}, 15000));
+      return true;
+    }
+    if (method === 'GET' && path === '/api/ecosystem/runtime/hardware') {
+      sendJson(response, 200, { hardware: await invoke('local-runtime.hardware@1', {}, 10000) });
+      return true;
+    }
+    if (method === 'GET' && path === '/api/ecosystem/runtime/folders') {
+      sendJson(response, 200, await invoke('local-runtime.folders.list@1', {}));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/folders') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('local-runtime.folders.set@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/scan') {
+      if (!(await requireTrusted())) return true;
+      sendJson(response, 200, await invoke('local-runtime.models.scan@1', {}, 30000));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/estimate') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, { estimate: await invoke('local-runtime.models.estimate@1', body, 15000) });
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/load') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('local-runtime.models.load@1', body, 30000));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/unload') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('local-runtime.models.unload@1', body));
+      return true;
+    }
+    if (method === 'GET' && path === '/api/ecosystem/runtime/runtimes') {
+      sendJson(response, 200, await invoke('local-runtime.runtimes.list@1', {}, 10000));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/select') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('local-runtime.runtimes.select@1', body));
+      return true;
+    }
+    if (method === 'POST' && path === '/api/ecosystem/runtime/configure') {
+      if (!(await requireTrusted())) return true;
+      const body = await readBodyObject(request);
+      sendJson(response, 200, await invoke('local-runtime.runtimes.configure@1', body));
       return true;
     }
     if (method === 'POST' && path === '/api/ecosystem/tools/execute') {

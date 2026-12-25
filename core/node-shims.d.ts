@@ -1,5 +1,5 @@
-declare module 'node:fs/promises' { export function readFile(path: string | URL, encoding: string): Promise<string>; export function readdir(path: string): Promise<string[]>; export function stat(path: string): Promise<{ isDirectory(): boolean; isFile(): boolean }>; export function mkdtemp(prefix: string): Promise<string>; export function mkdir(path: string, options?: unknown): Promise<void>; export function writeFile(path: string, data: string): Promise<void>; export function rm(path: string, options?: unknown): Promise<void>; }
-declare module 'node:fs' { export interface FSWatcher { close(): void; on(event: string, listener: (...args: unknown[]) => void): this; } export function closeSync(fd: number): void; export function existsSync(path: string): boolean; export function mkdirSync(path: string, options?: unknown): void; export function openSync(path: string, flags: string, mode?: number): number; export function readFileSync(path: string, encoding: string): string; export function readFileSync(path: string): Uint8Array; export function renameSync(oldPath: string, newPath: string): void; export function statSync(path: string): { isFile(): boolean; isDirectory(): boolean }; export function unlinkSync(path: string): void; export function watch(filename: string, options?: { persistent?: boolean; recursive?: boolean }, listener?: (eventType: string, filename: string | null) => void): FSWatcher; export function writeFileSync(path: string | number, data: string, encoding?: string): void; }
+declare module 'node:fs/promises' { export function readFile(path: string | URL, encoding: string): Promise<string>; export function readdir(path: string): Promise<string[]>; export function stat(path: string): Promise<{ isDirectory(): boolean; isFile(): boolean }>; export function mkdtemp(prefix: string): Promise<string>; export function mkdir(path: string, options?: unknown): Promise<void>; export function writeFile(path: string, data: string | Uint8Array): Promise<void>; export function rm(path: string, options?: unknown): Promise<void>; }
+declare module 'node:fs' { export interface Dirent { name: string; isFile(): boolean; isDirectory(): boolean; } export interface FSWatcher { close(): void; on(event: string, listener: (...args: unknown[]) => void): this; } export function closeSync(fd: number): void; export function existsSync(path: string): boolean; export function mkdirSync(path: string, options?: unknown): void; export function openSync(path: string, flags: string, mode?: number): number; export function readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: number | null): number; export function readdirSync(path: string): string[]; export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[]; export function readFileSync(path: string, encoding: string): string; export function readFileSync(path: string): Uint8Array; export function renameSync(oldPath: string, newPath: string): void; export function statSync(path: string): { isFile(): boolean; isDirectory(): boolean; size: number; mtime: Date }; export function unlinkSync(path: string): void; export function watch(filename: string, options?: { persistent?: boolean; recursive?: boolean }, listener?: (eventType: string, filename: string | null) => void): FSWatcher; export function writeFileSync(path: string | number, data: string | Uint8Array, encoding?: string): void; }
 declare module 'node:crypto' {
   export interface Hash {
     update(data: string | Uint8Array): Hash;
@@ -12,9 +12,9 @@ declare module 'node:crypto' {
   export function createHash(algorithm: string): Hash;
   export function createHmac(algorithm: string, key: string | Uint8Array): Hash;
 }
-declare module 'node:path' { export function dirname(path: string): string; export function extname(path: string): string; export function join(...parts: string[]): string; export function resolve(...parts: string[]): string; export const sep: string; }
+declare module 'node:path' { export function basename(path: string, suffix?: string): string; export function dirname(path: string): string; export function extname(path: string): string; export function join(...parts: string[]): string; export function resolve(...parts: string[]): string; export const sep: string; }
 declare module 'node:url' { export function fileURLToPath(url: string | URL): string; export function pathToFileURL(path: string): URL; }
-declare module 'node:os' { export function tmpdir(): string; }
+declare module 'node:os' { export function arch(): string; export function cpus(): Array<{ model: string }>; export function freemem(): number; export function platform(): string; export function tmpdir(): string; export function totalmem(): number; }
 declare module 'node:worker_threads' {
   export interface WorkerResourceLimits {
     maxOldGenerationSizeMb?: number;
@@ -49,6 +49,7 @@ declare module 'node:child_process' {
     removeListener(event: 'exit', listener: (code: number | null, signal: string | null) => void): this;
   }
   export function fork(modulePath: string, args?: readonly string[], options?: { execArgv?: string[]; silent?: boolean }): ChildProcess;
+  export function execFile(file: string, args: readonly string[], options: { timeout?: number }, callback: (error: Error | null, stdout: string, stderr: string) => void): ChildProcess;
 }
 declare module 'node:http' {
   export interface IncomingMessage {
@@ -92,8 +93,19 @@ declare const process: {
 };
 interface ImportMeta { url: string }
 
-interface Buffer extends Uint8Array { toString(encoding?: string): string; }
+interface Buffer extends Uint8Array {
+  toString(encoding?: string): string;
+  subarray(start?: number, end?: number): Buffer;
+  readUInt32LE(offset?: number): number;
+  readInt32LE(offset?: number): number;
+  readBigUInt64LE(offset?: number): bigint;
+  write(value: string, offset?: number, encoding?: string): number;
+  writeUInt32LE(value: number, offset?: number): number;
+  writeBigUInt64LE(value: bigint, offset?: number): number;
+}
 declare const Buffer: {
+  alloc(size: number): Buffer;
+  allocUnsafe(size: number): Buffer;
   from(value: string | Uint8Array, encoding?: string): Buffer;
   concat(values: readonly Uint8Array[]): Buffer;
   isBuffer(value: unknown): value is Buffer;

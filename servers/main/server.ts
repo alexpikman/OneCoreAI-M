@@ -51,6 +51,7 @@ import { handleEcosystemRoute } from './ecosystem-routes.js';
 import { homeHtml } from './home.js';
 import { journalPageHtml } from './journal-page.js';
 import { projectHomeHtml } from './project-home.js';
+import { computeLiveRoadmap, roadmapPageHtml, saveRoadmapNote } from './roadmap.js';
 import type { TasksModule } from '../../modules/tasks/index.js';
 import type { ToolsModule } from '../../modules/tools/index.js';
 import { createSseHub } from './sse.js';
@@ -435,7 +436,7 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
 
   const trackedIds = (): Set<string> => new Set(options.watcher?.getTrackedModuleIds() ?? []);
   const builtInSourceIds = new Set([
-    'journal', 'permissions', 'models', 'memory', 'knowledge', 'skills',
+    'journal', 'permissions', 'models', 'local-runtime', 'memory', 'knowledge', 'skills',
     'integrations', 'interaction', 'tools', 'context', 'agents', 'tasks',
     'evaluation', 'orchestrator', 'scheduler',
   ]);
@@ -637,6 +638,45 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       response.setHeader('content-type', 'text/html; charset=utf-8');
       response.setHeader('cache-control', 'no-store');
       response.end(agentsPageHtml());
+      return;
+    }
+    if (request.method === 'GET' && path === '/roadmap') {
+      response.statusCode = 200;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.setHeader('cache-control', 'no-store');
+      response.end(roadmapPageHtml());
+      return;
+    }
+    if (request.method === 'GET' && path === '/api/roadmap') {
+      const snapshot = await computeLiveRoadmap({
+        registry,
+        capabilities,
+        contourHealth: async () => {
+          const [hubS, builderS, runtimeS] = await Promise.all([
+            options.hubPort !== undefined ? checkContour('hub', options.hubPort, timeoutMs, hubHost) : Promise.resolve({ status: 'offline' as const }),
+            checkContour('builder', options.builderPort, timeoutMs),
+            checkContour('runtime', options.runtimePort, timeoutMs),
+          ]);
+          const online = 1 + (hubS.status === 'online' ? 1 : 0) + (builderS.status === 'online' ? 1 : 0) + (runtimeS.status === 'online' ? 1 : 0);
+          return { online, total: 4 };
+        },
+      });
+      sendJson(response, 200, snapshot);
+      return;
+    }
+    if (request.method === 'POST' && path === '/api/roadmap/notes') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        await readJsonBody(request).catch(() => undefined);
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(request);
+        const saved = saveRoadmapNote(body);
+        sendJson(response, 200, { ok: true, notesCount: Object.keys(saved.notes).length });
+      } catch (error) {
+        sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid roadmap note'));
+      }
       return;
     }
     if (await handleEcosystemRoute(request, response, path, capabilities, projectPlatform)) {
@@ -1436,14 +1476,21 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       return;
     }
     if (request.method === 'DELETE' && path === '/api/diagnostics/server-console') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
       clearServerConsoleLogs();
       sendJson(response, 200, { cleared: true });
       return;
     }
     if (request.method === 'GET' && path === '/api/workspace/config') {
+      const regRes = await capabilities.invoke<unknown, { providers?: unknown[] }>('models.registry.list@1', {}, { timeoutMs: 2500 }).catch(() => null);
       sendJson(response, 200, {
         config: workspaceStore.get(),
-        providers: getProviderStatuses(),
+        providers: regRes?.ok && Array.isArray(regRes.value.providers) && regRes.value.providers.length > 0
+          ? regRes.value.providers
+          : getProviderStatuses(),
       });
       return;
     }
@@ -1456,9 +1503,12 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       try {
         const body = await readJsonBody(request);
         const config = workspaceStore.update(body);
+        const regRes = await capabilities.invoke<unknown, { providers?: unknown[] }>('models.registry.list@1', {}, { timeoutMs: 2500 }).catch(() => null);
         sendJson(response, 200, {
           config,
-          providers: getProviderStatuses(),
+          providers: regRes?.ok && Array.isArray(regRes.value.providers) && regRes.value.providers.length > 0
+            ? regRes.value.providers
+            : getProviderStatuses(),
         });
       } catch (error) {
         sendFailure(response, 'unknown', invalidRequestError(error instanceof Error ? error.message : 'Invalid workspace config'));
@@ -2049,9 +2099,8 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
         ? body.agentId.trim()
         : currentConfig.activeAgentId;
       const agent = currentConfig.agents.find(a => a.id === agentId);
-      const validProviders = new Set<ProviderId>(['gemini', 'openai', 'anthropic', 'local']);
-      const requestedProvider = typeof body.provider === 'string' && validProviders.has(body.provider as ProviderId)
-        ? (body.provider as ProviderId)
+      const requestedProvider: ProviderId = typeof body.provider === 'string' && body.provider.trim().length > 0
+        ? body.provider.trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, '-').slice(0, 64)
         : (agent?.provider ?? currentConfig.activeProvider);
       const requestedModel = typeof body.model === 'string' && body.model.trim().length > 0
         ? body.model.trim().slice(0, 120)
@@ -2245,6 +2294,10 @@ export async function createMainServer(options: MainServerOptions): Promise<Runn
       return;
     }
     if (request.method === 'DELETE' && path === '/api/diagnostics/events') {
+      if (!projectPlatform.isTrustedBrowserRequest(request)) {
+        sendJson(response, 403, { error: 'Origin check failed' });
+        return;
+      }
       diagnostics.length = 0;
       sendJson(response, 200, { cleared: true });
       return;

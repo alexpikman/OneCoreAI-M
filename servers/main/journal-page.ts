@@ -306,6 +306,7 @@ export function journalPageHtml(): string {
       <a class="nav-link" href="/ui/">3. Управление системой</a>
       <a class="nav-link active" href="/journal">4. Журнал</a>
       <a class="nav-link" href="/agents">5. Агенты</a>
+      <a class="nav-link" href="/roadmap">6. Дорожная карта</a>
     </nav>
 
     <div class="top-actions">

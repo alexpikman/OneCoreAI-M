@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 
-export type ProviderId = 'gemini' | 'openai' | 'anthropic' | 'local';
+export type ProviderId = 'gemini' | 'openai' | 'anthropic' | 'local' | string;
 
 export interface ProviderDescriptor {
   id: ProviderId;
@@ -126,7 +126,11 @@ const DEFAULT_AGENTS: AgentProfile[] = [
   },
 ];
 
-const VALID_PROVIDERS = new Set<ProviderId>(['gemini', 'openai', 'anthropic', 'local']);
+function sanitizeProviderId(value: unknown, fallback: ProviderId = 'gemini'): ProviderId {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, '-').slice(0, 64);
+  return cleaned || fallback;
+}
 
 export function getProviderStatuses(): ProviderDescriptor[] {
   return [
@@ -187,9 +191,7 @@ function sanitizeAgent(input: unknown): AgentProfile | null {
   const id = cleanString(rec.id, '', 64).replace(/[^a-zA-Z0-9._-]/g, '-');
   const name = cleanString(rec.name, '', 80);
   if (!id || !name) return null;
-  const provider: ProviderId = typeof rec.provider === 'string' && VALID_PROVIDERS.has(rec.provider as ProviderId)
-    ? (rec.provider as ProviderId)
-    : 'gemini';
+  const provider: ProviderId = sanitizeProviderId(rec.provider, 'gemini');
   return {
     id,
     name,
@@ -354,9 +356,7 @@ export class WorkspaceConfigStore {
       ? patch.agents.map(sanitizeAgent).filter((a): a is AgentProfile => a !== null).slice(0, 50)
       : this.config.agents;
     const agents = nextAgents.length > 0 ? nextAgents : this.config.agents;
-    const activeProvider: ProviderId = typeof patch.activeProvider === 'string' && VALID_PROVIDERS.has(patch.activeProvider as ProviderId)
-      ? (patch.activeProvider as ProviderId)
-      : this.config.activeProvider;
+    const activeProvider: ProviderId = sanitizeProviderId(patch.activeProvider, this.config.activeProvider);
     const activeAgentId = cleanString(patch.activeAgentId, this.config.activeAgentId, 64);
     return {
       version: 1,

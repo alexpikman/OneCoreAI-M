@@ -6,6 +6,7 @@ import { createIntegrationsAdapter } from '../../modules/integrations/index.js';
 import { createInteractionAdapter } from '../../modules/interaction/index.js';
 import { createJournalAdapter } from '../../modules/journal/index.js';
 import { createKnowledgeAdapter } from '../../modules/knowledge/index.js';
+import { createLocalRuntimeAdapter } from '../../modules/local-runtime/index.js';
 import { createMemoryAdapter } from '../../modules/memory/index.js';
 import { createModelsAdapter } from '../../modules/models/index.js';
 import { createOrchestratorAdapter } from '../../modules/orchestrator/index.js';
@@ -57,6 +58,7 @@ export function createEcosystemAdapters(): EcosystemAdaptersBundle {
       journal: createJournalAdapter(),
       permissions: createPermissionsAdapter(),
       models: createModelsAdapter(),
+      'local-runtime': createLocalRuntimeAdapter(),
       memory: createMemoryAdapter(),
       knowledge: createKnowledgeAdapter(),
       skills: createSkillsAdapter(),

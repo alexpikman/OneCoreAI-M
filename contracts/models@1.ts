@@ -1,5 +1,9 @@
-export type ModelProviderId = 'gemini' | 'openai' | 'anthropic' | 'local';
+export type BuiltInModelProviderId = 'gemini' | 'openai' | 'anthropic' | 'local';
+export type ModelProviderId = BuiltInModelProviderId | string;
+export type ModelProviderKind = 'cloud' | 'local';
+export type ModelProviderProtocol = 'gemini' | 'openai-compatible' | 'anthropic' | 'ollama' | 'gguf-runtime';
 export type ModelCapabilityProfile = 'lightweight' | 'standard' | 'strong';
+export type ModelRuntimeProfileId = 'embedded-local' | 'isolated-cluster';
 export type ModelTaskKind =
   | 'chat'
   | 'planning'
@@ -15,14 +19,60 @@ export type ModelTaskKind =
 export interface ModelProviderInfo {
   id: ModelProviderId;
   name: string;
+  kind: ModelProviderKind;
+  protocol: ModelProviderProtocol;
   envVar: string;
+  baseUrl?: string;
   configured: boolean;
+  enabled: boolean;
+  builtIn: boolean;
   defaultModel: string;
   models: string[];
   supportsStreaming: boolean;
   supportsTools: boolean;
   localEndpoint: boolean;
+  runtimeProfile?: ModelRuntimeProfileId;
   description: string;
+}
+
+export interface CustomProviderEntry {
+  id: string;
+  name: string;
+  kind: ModelProviderKind;
+  protocol: ModelProviderProtocol;
+  baseUrl?: string;
+  /** Environment variable NAME only (never a raw secret value). */
+  envVar: string;
+  defaultModel: string;
+  models: string[];
+  enabled: boolean;
+  runtimeProfile?: ModelRuntimeProfileId;
+  supportsStreaming?: boolean;
+  supportsTools?: boolean;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomModelEntry {
+  id: string;
+  providerId: ModelProviderId;
+  name: string;
+  displayName?: string;
+  kind: ModelProviderKind;
+  profile: ModelCapabilityProfile;
+  enabled: boolean;
+  runtimeProfile?: ModelRuntimeProfileId;
+  ggufPath?: string;
+  contextLength?: number;
+  quantization?: string;
+  estimatedRamMb?: number;
+  gpuLayers?: number;
+  maxTokens?: number;
+  notes?: string;
+  source: 'built-in' | 'custom' | 'gguf-scan';
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ModelRouteRule {
@@ -93,4 +143,23 @@ export interface ModelChatResponse {
   estimatedOutputTokens: number;
   error?: string;
   errorCode?: 'NOT_CONFIGURED' | 'TIMEOUT' | 'RATE_LIMIT' | 'UPSTREAM_ERROR' | 'INVALID_REQUEST' | 'NETWORK_ERROR';
+}
+
+export interface ModelRegistrySnapshot {
+  providers: ModelProviderInfo[];
+  customProviders: CustomProviderEntry[];
+  models: CustomModelEntry[];
+  defaultProfile: ModelCapabilityProfile;
+  rules: ModelRouteRule[];
+  updatedAt: string;
+}
+
+export interface ModelTestResult {
+  ok: boolean;
+  providerId: ModelProviderId;
+  model: string;
+  latencyMs: number;
+  configured: boolean;
+  status: 'reachable' | 'unconfigured' | 'error';
+  message: string;
 }

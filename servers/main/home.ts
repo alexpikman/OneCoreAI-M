@@ -646,6 +646,7 @@ export function homeHtml(options: HomePageOptions): string {
         <a href="/ui/">3. Управление системой</a>
         <a href="/journal">4. Журнал</a>
         <a href="/agents">5. Агенты</a>
+        <a href="/roadmap">6. Дорожная карта</a>
       </nav>
 
       <div class="top-actions">
@@ -898,6 +899,8 @@ export function homeHtml(options: HomePageOptions): string {
         <a href="/studio/">OneCore Studio (/studio/)</a>
         <a href="/ui/">Управление системой (/ui/)</a>
         <a href="/journal">Журнал (/journal)</a>
+        <a href="/agents">Агенты (/agents)</a>
+        <a href="/roadmap">Дорожная карта (/roadmap)</a>
         <a href="/diagnostics">Diagnostics (/diagnostics)</a>
         <a class="mono" href="/health">/health</a>
       </div>

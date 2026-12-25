@@ -157,3 +157,13 @@ npm run control-center:build:windows
 Файл `.env.example` содержит справочные значения. Проект пока не загружает файлы `.env` автоматически.
 
 Существующие команды `npm run start:hub`, `npm run start:main`, `npm run start:builder` и `npm run start:runtime` сохранены для ручного запуска каждого процесса.
+
+## Документация, локальные рантаймы и дорожная карта
+
+- **Интерактивная дорожная карта**: `/roadmap` (API: `GET /api/roadmap`) — автоматически считает готовность проекта по модулям, Capabilities, контрактам, контурам, рантаймам, документам и тестам.
+- **Отчёт полного аудита**: [docs/AUDIT-REPORT.md](docs/AUDIT-REPORT.md)
+- **Локальные рантаймы (Embedded Local / Isolated Cluster), GGUF и защита ресурсов**: [docs/RUNTIMES-AND-LOCAL-MODELS.md](docs/RUNTIMES-AND-LOCAL-MODELS.md)
+- **Каталог всех 17 модулей**: [docs/MODULES-CATALOG.md](docs/MODULES-CATALOG.md)
+- **Справочник API**: [docs/API-REFERENCE.md](docs/API-REFERENCE.md)
+- **Описание этапов дорожной карты**: [docs/ROADMAP.md](docs/ROADMAP.md)
+

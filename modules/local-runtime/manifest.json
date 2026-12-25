@@ -1,0 +1,36 @@
+{
+  "id": "local-runtime",
+  "version": "1.0.0",
+  "apiVersion": "1.0.0",
+  "direction": "models",
+  "name": "Local Model Runtime & Resource Guard",
+  "description": "Manages dual local runtime deployment profiles (embedded-local and isolated-cluster), GGUF model folders, hardware/GPU probing, and RAM/VRAM safety guards.",
+  "lifecycle": ["init", "start", "stop", "health"],
+  "dependencies": [],
+  "provides": [
+    { "name": "local-runtime.status", "version": "1.0.0" },
+    { "name": "local-runtime.hardware", "version": "1.0.0" },
+    { "name": "local-runtime.folders.list", "version": "1.0.0" },
+    { "name": "local-runtime.folders.set", "version": "1.0.0" },
+    { "name": "local-runtime.models.scan", "version": "1.0.0" },
+    { "name": "local-runtime.models.estimate", "version": "1.0.0" },
+    { "name": "local-runtime.models.load", "version": "1.0.0" },
+    { "name": "local-runtime.models.unload", "version": "1.0.0" },
+    { "name": "local-runtime.runtimes.list", "version": "1.0.0" },
+    { "name": "local-runtime.runtimes.select", "version": "1.0.0" },
+    { "name": "local-runtime.runtimes.configure", "version": "1.0.0" }
+  ],
+  "consumes": [],
+  "publishes": [
+    { "name": "local-runtime.scanned" },
+    { "name": "local-runtime.loaded" }
+  ],
+  "subscribes": [],
+  "permissions": [],
+  "requiresPersistence": true,
+  "resources": {
+    "memoryMb": 128,
+    "worker": false,
+    "isolation": "process"
+  }
+}

@@ -167,6 +167,7 @@ test('standalone Main and servers/all.ts share identical system adapter set', as
     'interaction',
     'journal',
     'knowledge',
+    'local-runtime',
     'memory',
     'models',
     'orchestrator',
